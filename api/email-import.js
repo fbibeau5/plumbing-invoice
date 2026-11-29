@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { runNormalize } from './_normalize.js';
 
 // Vérifie Gmail (lecture seule) tous les 2 jours, lit les factures PDF des fournisseurs
 // et les ajoute dans l'onglet Achats avec le statut « à vérifier ».
@@ -172,6 +173,35 @@ export default async function handler(req, res) {
   PDF_TIMEOUT_MS = req.query && req.query.slow ? 52000 : 30000; // ?slow=1: un seul gros PDF à la fois
   const summary = { scanned: 0, added: 0, skipped: 0, errors: [], leftover: 0 };
 
+  // Mode catalogue: ?normalize=1 donne un nom standard à chaque item (se relance seul avec chain=1)
+  if (req.query && req.query.normalize) {
+    try {
+      const n = (parseInt(req.query.n, 10) || 0) + 1;
+      const r = await runNormalize(redis, started);
+      let chained = false;
+      if (req.query.chain && !req.query.auto && !r.busy && r.remaining > 0 && r.processed > 0 && n < 80 && secret) {
+        // Relance du prochain passage depuis le serveur: aucun onglet à garder ouvert
+        const url = `https://${req.headers.host}/api/email-import?normalize=1&chain=1&n=${n}`;
+        const c = new AbortController();
+        setTimeout(() => c.abort(), 2500);
+        await fetch(url, { headers: { Authorization: 'Bearer ' + secret }, signal: c.signal }).catch(() => {});
+        chained = true;
+      }
+      if (req.query.auto) {
+        const u = new URL(req.url, 'https://x.local');
+        u.searchParams.set('n', String(n));
+        const again = r.remaining !== 0 && (r.busy || r.processed > 0) && n < 120;
+        const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.status(200).send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${again ? `<meta http-equiv="refresh" content="${r.busy ? 8 : 1};url=${esc(u.pathname + u.search)}">` : ''}<title>Catalogue</title></head><body style="font-family:system-ui;padding:24px;max-width:560px;margin:auto"><h2>${again ? '⏳ Normalisation des noms…' : r.remaining === 0 ? '✅ Terminé' : '⚠️ Arrêté'}</h2><p>Passage ${n} : ${r.processed || 0} items nommés.</p><p><b>Reste : ${r.remaining < 0 ? '…' : r.remaining}</b></p>${r.errors && r.errors.length ? `<p style="color:#b45309">Erreurs : ${esc(r.errors.join(' | ')).slice(0, 400)}</p>` : ''}</body></html>`);
+      }
+      return res.status(200).json({ normalize: true, pass: n, ...r, chained });
+    } catch (e) {
+      console.error('normalize error:', e);
+      return res.status(500).json({ error: e.message });
+    }
+  }
+
   try {
     const token = await getAccessToken();
     const since = req.query && /^\d{4}\/\d{2}\/\d{2}$/.test(req.query.since || '') ? req.query.since : '';
@@ -291,8 +321,16 @@ export default async function handler(req, res) {
       const u = new URL(req.url, 'https://x.local');
       u.searchParams.delete('rebuild'); // le nettoyage ne doit se faire qu'au premier passage
       u.searchParams.set('n', String(n));
-      const again = summary.leftover > 0 && summary.scanned > 0 && n < 40;
-      const next = u.pathname + u.search;
+      let next = u.pathname + u.search;
+      const finishedAll = summary.leftover === 0 && summary.errors.length === 0 && !req.query.slow;
+      if (finishedAll) {
+        const v = new URL(req.url, 'https://x.local');
+        ['since', 'rebuild', 'n', 'days', 'slow'].forEach((k) => v.searchParams.delete(k));
+        v.searchParams.set('normalize', '1');
+        v.searchParams.set('auto', '1');
+        next = v.pathname + v.search;
+      }
+      const again = (summary.leftover > 0 && summary.scanned > 0 && n < 40) || (finishedAll && n < 40);
       const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.status(200).send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${again ? `<meta http-equiv="refresh" content="1;url=${esc(next)}">` : ''}<title>Import</title></head><body style="font-family:system-ui;padding:24px;max-width:560px;margin:auto"><h2>${again ? '⏳ Lecture en cours…' : summary.leftover === 0 ? '✅ Terminé' : '⚠️ Arrêté'}</h2><p>Passage ${n} : ${summary.scanned} courriels lus, ${summary.added} factures ajoutées.</p><p><b>Reste à lire : ${summary.leftover}</b></p>${summary.errors.length ? `<p style="color:#b45309">Erreurs (réessayées au prochain passage) : ${summary.errors.length}<br>${esc(summary.errors.join(' | ')).slice(0, 600)}</p>` : ''}${again ? '<p>Ne ferme pas cette page, elle se recharge toute seule.</p>' : ''}</body></html>`);
