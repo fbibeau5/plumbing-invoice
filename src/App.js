@@ -513,6 +513,25 @@ export default function App() {
     }).catch(() => {});
   };
 
+  // Met à jour le coût d'un produit du catalogue (depuis les derniers prix payés aux fournisseurs)
+  const updateProductCost = (code, newCost) => {
+    const key = String(code);
+    const base = { ...(PRODUCTS[key] || {}), ...(customProducts[key] || {}) };
+    if (!base.name || !(newCost > 0)) return false;
+    const cost = Math.round(newCost * 100) / 100;
+    const sell = getSellPrice(cost, base.category, base.overrideMargin);
+    const product = { ...base, cost, sell };
+    const updated = { ...customProducts, [key]: product };
+    setCustomProducts(updated);
+    localStorage.setItem('customProducts', JSON.stringify(updated));
+    fetch('/api/catalog-data', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'save', product }),
+    }).catch(() => {});
+    return { cost, sell };
+  };
+
   const deleteCustomProduct = (code) => {
     const updated = { ...customProducts };
     delete updated[code];
@@ -1442,7 +1461,7 @@ export default function App() {
           })()}
 
           {/* HISTORY TAB - mobile */}
-          {tab === 'achats' && <Achats C={C} isMobile={true} />}
+          {tab === 'achats' && <Achats C={C} isMobile={true} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} />}
           {tab === 'history' && (
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
@@ -2079,7 +2098,7 @@ export default function App() {
         })()}
 
         {/* HISTORY TAB */}
-        {tab === "achats" && <Achats C={C} isMobile={false} />}
+        {tab === "achats" && <Achats C={C} isMobile={false} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} />}
         {tab === "history" && (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>

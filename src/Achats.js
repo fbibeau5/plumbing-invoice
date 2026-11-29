@@ -1,5 +1,6 @@
 import { EmailPdfs } from "./PdfPages";
 import CatalogueFournisseurs from "./CatalogueFournisseurs";
+import Taxes from "./Taxes";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 
 // ── Catégories d'achats ──────────────────────────────────────────────────────
@@ -210,7 +211,7 @@ function Bars({ C, entries }) {
 }
 
 // ── Composant principal ──────────────────────────────────────────────────────
-export default function Achats({ C, isMobile }) {
+export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
   const [allReceipts, setAllReceipts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -464,11 +465,12 @@ export default function Achats({ C, isMobile }) {
       </datalist>
 
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-        {[["recus", "🧾 Reçus"], ["catalogue", "📦 Catalogue fournisseurs"]].map(([id, label]) => (
+        {[["recus", "🧾 Reçus"], ["catalogue", "📦 Fournisseurs"], ["taxes", "🧮 Taxes"]].map(([id, label]) => (
           <button key={id} onClick={() => setSection(id)} style={{ flex: 1, padding: "10px 8px", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer", border: `1px solid ${section === id ? C.accent : C.border}`, background: section === id ? C.accent : "transparent", color: section === id ? "#fff" : C.text }}>{label}</button>
         ))}
       </div>
-      {section === "catalogue" && <CatalogueFournisseurs C={C} />}
+      {section === "catalogue" && <CatalogueFournisseurs C={C} catalog={catalog} onUpdateCost={onUpdateCost} />}
+      {section === "taxes" && <Taxes C={C} receipts={receipts} history={history} />}
       <div style={{ display: section === "recus" ? "block" : "none" }}>
       {/* En-tête + bouton d'ajout */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 10, flexWrap: "wrap" }}>

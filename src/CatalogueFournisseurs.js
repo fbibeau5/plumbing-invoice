@@ -6,7 +6,7 @@ const slugOf = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
 
 // Catalogue des items facturés par les fournisseurs (lu depuis les factures PDF importées)
-export default function CatalogueFournisseurs({ C }) {
+export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost }) {
   const [suppliers, setSuppliers] = useState(null);
   const [slug, setSlug] = useState("");
   const [items, setItems] = useState(null);
@@ -16,6 +16,7 @@ export default function CatalogueFournisseurs({ C }) {
   const [viewId, setViewId] = useState("");
   const [mode, setMode] = useState("fournisseur");
   const [allItems, setAllItems] = useState(null);
+  const [applied, setApplied] = useState({});
 
   useEffect(() => {
     fetch("/api/receipts-data?suppliers=1")
@@ -42,7 +43,7 @@ export default function CatalogueFournisseurs({ C }) {
   }, []);
 
   useEffect(() => {
-    if (mode !== "tous" || !suppliers || allItems) return;
+    if (mode === "fournisseur" || !suppliers || allItems) return;
     Promise.all(
       Object.keys(suppliers).map((sl) =>
         fetch("/api/receipts-data?items=" + encodeURIComponent(sl)).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : []).map((it) => ({ ...it, _sl: sl }))).catch(() => [])
@@ -93,6 +94,42 @@ export default function CatalogueFournisseurs({ C }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allItems, q]);
 
+  // Hausses / baisses: dernier prix payé comparé à la moyenne des 3 achats précédents (au moins 8 % d'écart, dans les 6 derniers mois)
+  const changes = useMemo(() => {
+    if (!allItems) return null;
+    const limit = new Date(Date.now() - 183 * 86400000).toISOString().slice(0, 10);
+    const out = [];
+    for (const it of allItems) {
+      const h = it.h || [];
+      if (h.length < 2 || !h[0] || h[0][0] < limit) continue;
+      const prev = h.slice(1, 4).map((x) => x[1]).filter((x) => x > 0);
+      if (!prev.length || !(h[0][1] > 0)) continue;
+      const base = prev.reduce((a, b) => a + b, 0) / prev.length;
+      const pct = (h[0][1] - base) / base;
+      if (Math.abs(pct) >= 0.08) out.push({ it, base, last: h[0][1], date: h[0][0], pct });
+    }
+    return out.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, 200);
+  }, [allItems]);
+
+  // Coûts du catalogue Plomberie Révolution vs dernier prix payé (items reconnus par la normalisation)
+  const costDiffs = useMemo(() => {
+    if (!allItems) return null;
+    const best = new Map();
+    for (const it of allItems) {
+      if (!it.sc || !(it.p > 0)) continue;
+      const cur = best.get(String(it.sc));
+      if (!cur || it.dt > cur.dt) best.set(String(it.sc), it);
+    }
+    const out = [];
+    for (const [code, it] of best) {
+      const p = catalog[code];
+      if (!p || !(p.cost > 0)) continue;
+      const pct = (it.p - p.cost) / p.cost;
+      if (Math.abs(pct) >= 0.05) out.push({ code, p, it, pct });
+    }
+    return out.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, 200);
+  }, [allItems, catalog]);
+
   const chip = (active) => ({
     padding: "8px 12px", borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: "pointer",
     border: `1px solid ${active ? C.accent : C.border}`, background: active ? C.accent : "transparent", color: active ? "#fff" : C.text,
@@ -111,8 +148,8 @@ export default function CatalogueFournisseurs({ C }) {
   return (
     <div>
       <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-        {[["fournisseur", "Par fournisseur"], ["tous", "Comparer les prix"]].map(([id, label]) => (
-          <button key={id} onClick={() => setMode(id)} style={{ ...chip(mode === id), flex: 1 }}>{label}</button>
+        {[["fournisseur", "Par fournisseur"], ["tous", "Comparer"], ["hausses", "📈 Prix"], ["couts", "💲 Coûts"]].map(([id, label]) => (
+          <button key={id} onClick={() => setMode(id)} style={{ ...chip(mode === id), flex: 1, padding: "8px 6px", fontSize: 12 }}>{label}</button>
         ))}
       </div>
       {mode === "fournisseur" && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
@@ -122,7 +159,7 @@ export default function CatalogueFournisseurs({ C }) {
           </button>
         ))}
       </div>}
-      <form onSubmit={(e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); }} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
+      {(mode === "fournisseur" || mode === "tous") && <form onSubmit={(e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); }} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
         <input
           type="search"
           enterKeyHint="search"
@@ -135,7 +172,7 @@ export default function CatalogueFournisseurs({ C }) {
         />
         <button type="submit" style={{ padding: "0 14px", borderRadius: 10, border: "none", background: C.accent, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>Chercher</button>
         {q && <button type="button" onClick={() => setQ("")} style={{ padding: "0 12px", borderRadius: 10, border: `1px solid ${C.border}`, background: "transparent", color: C.text, fontSize: 15, cursor: "pointer" }}>✕</button>}
-      </form>
+      </form>}
       {mode === "fournisseur" && items && <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>{q.trim() ? shown.length + " résultat(s) pour « " + q.trim() + " » sur " + items.length + " items" : items.length + " items"}</div>}
       {mode === "fournisseur" && items === null && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Chargement…</div>}
       {mode === "fournisseur" && items && !shown.length && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Aucun item.</div>}
@@ -196,6 +233,56 @@ export default function CatalogueFournisseurs({ C }) {
           </div>
         </div>
       ))}
+      {mode === "hausses" && changes === null && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Chargement…</div>}
+      {mode === "hausses" && changes && !changes.length && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Aucune variation de prix de 8 % ou plus dans les 6 derniers mois.</div>}
+      {mode === "hausses" && changes && changes.map((c) => (
+        <div key={c.it._sl + c.it.k} style={{ background: C.card, border: `1px solid ${c.pct > 0 ? "#dc2626" : "#16a34a"}`, borderRadius: 10, padding: "10px 12px", marginBottom: 6 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{title(c.it)}</div>
+              <div style={{ fontSize: 12, color: C.textMuted }}>{(suppliers[c.it._sl] || {}).name} · dernier achat {c.date}</div>
+            </div>
+            <div style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: c.pct > 0 ? "#dc2626" : "#16a34a" }}>{c.pct > 0 ? "▲ +" : "▼ "}{(c.pct * 100).toFixed(0)} %</div>
+              <div style={{ fontSize: 12, color: C.textMuted }}>{money(c.base)} → {money(c.last)}</div>
+            </div>
+          </div>
+        </div>
+      ))}
+      {mode === "hausses" && changes && <div style={{ fontSize: 11, color: C.textMuted, marginTop: 6 }}>Dernier prix payé comparé à la moyenne des 3 achats précédents. Vérifie l'unité (pièce, boîte, pied) avant de t'inquiéter.</div>}
+
+      {mode === "couts" && costDiffs === null && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Chargement…</div>}
+      {mode === "couts" && costDiffs && !costDiffs.length && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Aucun écart de 5 % ou plus entre ton catalogue et les derniers prix payés (ou la normalisation des noms n'est pas terminée).</div>}
+      {mode === "couts" && costDiffs && costDiffs.map((d) => (
+        <div key={d.code} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", marginBottom: 6 }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{d.p.name}{d.p.dim ? " " + d.p.dim : ""} <span style={{ fontSize: 11, color: C.textMuted }}>· {d.p.category}</span></div>
+          <div style={{ fontSize: 12, color: C.textMuted, margin: "2px 0 6px" }}>
+            Dernier prix payé chez {(suppliers[d.it._sl] || {}).name} le {d.it.dt} ({d.it.d})
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <div style={{ fontSize: 13, color: C.text }}>
+              Coût catalogue {money(d.p.cost)} → <b>{money(d.it.p)}</b>{" "}
+              <span style={{ color: d.pct > 0 ? "#dc2626" : "#16a34a", fontWeight: 700 }}>({d.pct > 0 ? "+" : ""}{(d.pct * 100).toFixed(0)} %)</span>
+            </div>
+            {applied[d.code] ? (
+              <span style={{ fontSize: 12, color: "#16a34a", fontWeight: 700 }}>✅ Mis à jour (vente {money(applied[d.code].sell)})</span>
+            ) : (
+              <button
+                onClick={() => {
+                  if (!onUpdateCost) return;
+                  if (!window.confirm("Mettre le coût de « " + d.p.name + " » à " + money(d.it.p) + " ? Le prix de vente sera recalculé avec ta marge actuelle.")) return;
+                  const r = onUpdateCost(d.code, d.it.p);
+                  if (r) setApplied((a) => ({ ...a, [d.code]: r }));
+                }}
+                style={{ padding: "8px 10px", borderRadius: 8, border: "none", background: C.accent, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
+              >
+                Mettre à jour
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+      {mode === "couts" && costDiffs && <div style={{ fontSize: 11, color: C.textMuted, marginTop: 6 }}>Chaque mise à jour demande ta confirmation. Vérifie que l'unité est la même (pièce vs boîte vs pied) avant d'appliquer.</div>}
       {mode === "fournisseur" && shown.length === 300 && <div style={{ fontSize: 12, color: C.textMuted, textAlign: "center" }}>300 premiers résultats — précise ta recherche.</div>}
       {viewId && (
         <div style={{ position: "fixed", inset: 0, zIndex: 300, background: C.card, display: "flex", flexDirection: "column", paddingTop: "env(safe-area-inset-top, 0px)" }}>
