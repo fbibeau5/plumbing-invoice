@@ -285,6 +285,18 @@ export default async function handler(req, res) {
 
     summary.added = added.length;
     summary.leftover = queue.length;
+    if (req.query && req.query.auto) {
+      // Page qui se recharge toute seule tant qu'il reste des factures (max 40 passages)
+      const n = (parseInt(req.query.n, 10) || 0) + 1;
+      const u = new URL(req.url, 'https://x.local');
+      u.searchParams.delete('rebuild'); // le nettoyage ne doit se faire qu'au premier passage
+      u.searchParams.set('n', String(n));
+      const again = summary.leftover > 0 && summary.scanned > 0 && n < 40;
+      const next = u.pathname + u.search;
+      const esc = (t) => String(t).replace(/[<>&]/g, '');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.status(200).send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${again ? `<meta http-equiv="refresh" content="1;url=${esc(next)}">` : ''}<title>Import</title></head><body style="font-family:system-ui;padding:24px;max-width:560px;margin:auto"><h2>${again ? '⏳ Lecture en cours…' : summary.leftover === 0 ? '✅ Terminé' : '⚠️ Arrêté'}</h2><p>Passage ${n} : ${summary.scanned} courriels lus, ${summary.added} factures ajoutées.</p><p><b>Reste à lire : ${summary.leftover}</b></p>${summary.errors.length ? `<p style="color:#b45309">Erreurs (réessayées au prochain passage) : ${summary.errors.length}<br>${esc(summary.errors.join(' | ')).slice(0, 600)}</p>` : ''}${again ? '<p>Ne ferme pas cette page, elle se recharge toute seule.</p>' : ''}</body></html>`);
+    }
     return res.status(200).json(summary);
   } catch (e) {
     console.error('email-import error:', e);
