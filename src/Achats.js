@@ -1,4 +1,5 @@
 import { EmailPdfs } from "./PdfPages";
+import CatalogueFournisseurs from "./CatalogueFournisseurs";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 
 // ── Catégories d'achats ──────────────────────────────────────────────────────
@@ -244,6 +245,7 @@ export default function Achats({ C, isMobile }) {
 
   // Les factures reçues par courriel restent « à vérifier » tant qu'elles ne sont pas approuvées
   const receipts = useMemo(() => allReceipts.filter((r) => r.status !== "pending"), [allReceipts]);
+  const [section, setSection] = useState("recus");
   const pendingEmails = useMemo(() => allReceipts.filter((r) => r.status === "pending"), [allReceipts]);
   const setReceipts = setAllReceipts;
 
@@ -461,6 +463,13 @@ export default function Achats({ C, isMobile }) {
         {knownSuppliers.map((s) => <option key={s} value={s} />)}
       </datalist>
 
+      <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+        {[["recus", "🧾 Reçus"], ["catalogue", "📦 Catalogue fournisseurs"]].map(([id, label]) => (
+          <button key={id} onClick={() => setSection(id)} style={{ flex: 1, padding: "10px 8px", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer", border: `1px solid ${section === id ? C.accent : C.border}`, background: section === id ? C.accent : "transparent", color: section === id ? "#fff" : C.text }}>{label}</button>
+        ))}
+      </div>
+      {section === "catalogue" && <CatalogueFournisseurs C={C} />}
+      <div style={{ display: section === "recus" ? "block" : "none" }}>
       {/* En-tête + bouton d'ajout */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 10, flexWrap: "wrap" }}>
         <div style={{ fontSize: 16, fontWeight: 700, color: C.text }}>🧾 Achats ({receipts.length})</div>
@@ -645,6 +654,7 @@ export default function Achats({ C, isMobile }) {
           onDelete={deleteReceipt}
         />
       )}
+      </div>
     </div>
   );
 }

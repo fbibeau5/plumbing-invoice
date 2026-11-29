@@ -15,18 +15,60 @@ const redis = new Redis({
 const INDEX_KEY = 'plombinvoice_receipts_v1';
 const TOKEN_KEY = 'google_gmail_refresh_token';
 const DONE_KEY = 'email_import_done_v1';
+const ITEMS_DONE_KEY = 'supplier_items_done_v1';
+const SUP_INDEX_KEY = 'plombinvoice_supplier_index_v1';
+const supItemsKey = (slug) => `plombinvoice_supplier_items_v1_${slug}`;
 const CATEGORIES = ['Matériaux', 'Outils', "Location d'équipement", 'Essence / véhicule', 'Sous-traitance', 'Autre'];
 const SENDERS = (process.env.SUPPLIER_SENDERS || 'mainmateriaux@gmail.com,nobleqc.ca,deschenes.ca,emcoltd.com,suttonplumbing.ca,wolseley')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
-const TIME_BUDGET_MS = 48000;
+const TIME_BUDGET_MS = 40000;
 const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
 const toNum = (v) => {
   const n = parseFloat(String(v ?? '').replace(',', '.').replace(/[^0-9.-]/g, ''));
   return isNaN(n) ? 0 : n;
 };
+
+const slugOf = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'inconnu';
+const normText = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+// Ajoute les lignes de factures au catalogue fournisseur (un fichier Redis par fournisseur)
+async function saveItems(batches) {
+  const bySupplier = {};
+  for (const b of batches) (bySupplier[b.supplier] = bySupplier[b.supplier] || []).push(b);
+  const sIndex = (await redis.get(SUP_INDEX_KEY)) || {};
+  for (const [supplier, list] of Object.entries(bySupplier)) {
+    const slug = slugOf(supplier);
+    const items = (await redis.get(supItemsKey(slug))) || [];
+    const map = new Map(items.map((it) => [it.k, it]));
+    for (const b of list) {
+      for (const l of b.lines) {
+        const code = String(l.code || '').trim();
+        const desc = String(l.description || '').trim().slice(0, 140);
+        if (!desc && !code) continue;
+        let price = toNum(l.unitPrice);
+        const qty = toNum(l.quantity) || 1;
+        if (!price && toNum(l.lineTotal)) price = +(toNum(l.lineTotal) / qty).toFixed(4);
+        if (!price) continue;
+        const k = code ? 'c:' + normText(code).replace(/ /g, '') : 'd:' + normText(desc).slice(0, 60);
+        const it = map.get(k) || { k, c: code, d: desc, u: '', p: 0, dt: '', n: 0, h: [] };
+        it.n += 1;
+        if (!it.c && code) it.c = code;
+        if (desc && (!it.d || desc.length > it.d.length)) it.d = desc;
+        if (l.unit) it.u = String(l.unit).slice(0, 12);
+        it.h = [[b.date, +price.toFixed(4), qty, b.invoiceNumber || ''], ...it.h].sort((a, c) => (a[0] < c[0] ? 1 : -1)).slice(0, 10);
+        if (!it.dt || b.date >= it.dt) { it.dt = b.date; it.p = +price.toFixed(4); }
+        map.set(k, it);
+      }
+    }
+    const out = [...map.values()];
+    await redis.set(supItemsKey(slug), out);
+    sIndex[slug] = { name: supplier, count: out.length };
+  }
+  await redis.set(SUP_INDEX_KEY, sIndex);
+}
 
 async function getAccessToken() {
   const refresh = await redis.get(TOKEN_KEY);
@@ -77,7 +119,8 @@ Retourne UNIQUEMENT un objet JSON (sans texte autour, sans backticks):
   "tvq": nombre ou null,
   "total": total avec taxes (nombre) ou null,
   "category": une de ${JSON.stringify(CATEGORIES)},
-  "notes": courte description (max 80 caractères)
+  "notes": courte description (max 80 caractères),
+  "lines": tableau des lignes d'items facturés (produits ou services seulement, PAS les taxes ni les sous-totaux): [{"code": code/SKU de l'article ou "", "description": description, "quantity": nombre, "unit": unité (ex: "ea","pi","m") ou "", "unitPrice": prix unitaire avant taxes (nombre), "lineTotal": total de la ligne (nombre)}]
 }
 Fournisseurs déjà connus: ${JSON.stringify(knownSuppliers)}. Si c'est le même, réutilise EXACTEMENT le même nom.
 N'invente jamais un chiffre: mets null si tu ne le vois pas.`;
@@ -91,7 +134,7 @@ N'invente jamais un chiffre: mets null si tu ne le vois pas.`;
     },
     body: JSON.stringify({
       model: 'claude-sonnet-4-5',
-      max_tokens: 800,
+      max_tokens: 8000,
       messages: [
         {
           role: 'user',
@@ -133,7 +176,8 @@ export default async function handler(req, res) {
     } while (pageToken && ids.length < 600);
 
     const done = new Set((await redis.smembers(DONE_KEY)) || []);
-    const todo = ids.filter((id) => !done.has(id));
+    const itemsDone = new Set((await redis.smembers(ITEMS_DONE_KEY)) || []);
+    const todo = ids.filter((id) => !done.has(id) || !itemsDone.has(id));
     const index = (await redis.get(INDEX_KEY)) || [];
     const known = [...new Set(index.map((r) => r.supplier).filter(Boolean))].slice(0, 60);
     const isDup = (c) =>
@@ -145,6 +189,7 @@ export default async function handler(req, res) {
       );
 
     const added = [];
+    const itemBatches = [];
     const finished = [];
     const queue = [...todo];
 
@@ -161,6 +206,13 @@ export default async function handler(req, res) {
             const b64 = att.data.replace(/-/g, '+').replace(/_/g, '/');
             const read = await readInvoicePdf(b64, known);
             if (!read.isInvoice) { summary.skipped++; continue; }
+            const supplierName = (read.supplier || '').trim() || 'Fournisseur inconnu';
+            const msgDate = new Date(Number(msg.internalDate)).toISOString().slice(0, 10);
+            const invDate = /^\d{4}-\d{2}-\d{2}$/.test(read.date || '') ? read.date : msgDate;
+            if (!itemsDone.has(id) && Array.isArray(read.lines) && read.lines.length) {
+              itemBatches.push({ supplier: supplierName, date: invDate, invoiceNumber: read.invoiceNumber || '', lines: read.lines });
+            }
+            if (done.has(id)) continue;
             const cand = {
               supplier: (read.supplier || '').trim() || 'Fournisseur inconnu',
               date: /^\d{4}-\d{2}-\d{2}$/.test(read.date || '') ? read.date : new Date(Number(msg.internalDate)).toISOString().slice(0, 10),
@@ -201,13 +253,17 @@ export default async function handler(req, res) {
         }
       }
     };
-    await Promise.all([worker(), worker(), worker()]);
+    await Promise.all([worker(), worker(), worker(), worker(), worker()]);
 
     if (added.length) {
       const fresh = (await redis.get(INDEX_KEY)) || [];
       await redis.set(INDEX_KEY, [...added, ...fresh]);
     }
-    if (finished.length) await redis.sadd(DONE_KEY, ...finished);
+    if (itemBatches.length) await saveItems(itemBatches);
+    if (finished.length) {
+      await redis.sadd(DONE_KEY, ...finished);
+      await redis.sadd(ITEMS_DONE_KEY, ...finished);
+    }
 
     summary.added = added.length;
     summary.leftover = queue.length;

@@ -54,6 +54,13 @@ export default async function handler(req, res) {
         if (!photo) return res.status(404).json({ error: 'Photo introuvable' });
         return res.status(200).json({ photo });
       }
+      if (req.query && req.query.suppliers) {
+        return res.status(200).json((await redis.get('plombinvoice_supplier_index_v1')) || {});
+      }
+      if (req.query && req.query.items) {
+        const slug = String(req.query.items).replace(/[^a-z0-9-]/g, '');
+        return res.status(200).json((await redis.get('plombinvoice_supplier_items_v1_' + slug)) || []);
+      }
       if (req.query && req.query.pdfs) {
         const all = (await redis.get(INDEX_KEY)) || [];
         const rec = all.find((r) => r.id === String(req.query.pdfs));
