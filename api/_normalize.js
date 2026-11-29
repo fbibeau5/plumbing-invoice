@@ -25,6 +25,91 @@ const dimText = (d) => {
 // Nom standard d'un produit du catalogue Plomberie Révolution (toujours construit pareil)
 const catalogStd = (p) => [p.name, dimText(p.dim)].filter(Boolean).join(' ') + (p.category ? ' · ' + p.category : '');
 
+
+const INDEX_KEY = 'plombinvoice_receipts_v1';
+const slugOf = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'inconnu';
+
+// Un seul nom par fournisseur (ex: « Smain » et « Main Matériaux » = Main)
+export function canonSupplier(name) {
+  const t = String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  if (/^(s\s*)?main\b/.test(t)) return 'Main';
+  if (/\bnoble\b/.test(t)) return 'Noble';
+  if (/\bemco\b/.test(t)) return 'Emco';
+  if (/wolseley/.test(t)) return 'Wolseley';
+  if (/deschenes/.test(t)) return 'Deschênes';
+  if (/sutton/.test(t)) return 'Sutton';
+  if (/home\s*depot/.test(t)) return 'Home Depot';
+  return String(name || '').trim();
+}
+
+// Fusionne les fournisseurs en double (même fournisseur sous deux noms) et uniformise les noms des reçus
+export async function mergeSuppliers(redis) {
+  const idx = (await redis.get(SUP_INDEX_KEY)) || {};
+  let changed = false;
+  for (const slug of Object.keys(idx)) {
+    const canon = canonSupplier(idx[slug].name);
+    const target = slugOf(canon);
+    if (target === slug && idx[slug].name === canon) continue;
+    changed = true;
+    const src = (await redis.get(supItemsKey(slug))) || [];
+    const dst = target === slug ? src : (await redis.get(supItemsKey(target))) || [];
+    if (target !== slug) {
+      const map = new Map(dst.map((it) => [it.k, it]));
+      for (const it of src) {
+        const cur = map.get(it.k);
+        if (!cur) { map.set(it.k, it); continue; }
+        cur.n += it.n;
+        cur.h = [...cur.h, ...it.h].sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 10);
+        if (it.dt > cur.dt) { cur.dt = it.dt; cur.p = it.p; }
+        ['s', 'sc', 'sd', 'sg'].forEach((f) => { if (cur[f] == null && it[f] != null) cur[f] = it[f]; });
+      }
+      await redis.set(supItemsKey(target), [...map.values()]);
+      await redis.del(supItemsKey(slug));
+      delete idx[slug];
+    }
+    const items = (await redis.get(supItemsKey(target))) || [];
+    idx[target] = { name: canon, count: items.length };
+  }
+  if (changed) await redis.set(SUP_INDEX_KEY, idx);
+  const rec = (await redis.get(INDEX_KEY)) || [];
+  let rc = false;
+  for (const r of rec) { const c = canonSupplier(r.supplier); if (r.supplier && c !== r.supplier) { r.supplier = c; rc = true; } }
+  if (rc) await redis.set(INDEX_KEY, rec);
+  return changed || rc;
+}
+
+// Deuxième passe: cherche activement l'équivalent dans le catalogue Révolution pour les items non reliés
+async function askMatches(catalogText, items) {
+  const rules = `Tu relies des items de fournisseurs de plomberie (Québec) au catalogue Plomberie Révolution.
+Pour chaque item, trouve le produit du catalogue qui est le MÊME article (même type, même dimension, même matériau). Ignore la marque, la langue (anglais/français), l'ordre des mots et les codes fournisseur.
+Repères: « ABS » = catégorie ROUGH ABS; « PVC » = produits dont le nom contient PVC (catégorie FOND DE TERRE); « BNQ » = FOND DE TERRE avec dimension BNQ; « PEX » = ROUGH PEX; « Uponor » = ROUGH UPONOR; « ProPress/cuivre » = ROUGH PROPRESS; fonte = FONTE. Dimensions: 1.5 = 1 1/2 po, Demi = 1/2 po, Trois-Quart = 3/4 po, POUCE = 1 po. Coude 90 = 90° elbow, TY = sanitary tee, Y = wye, Longueur = pipe length, Coupling = coupling.
+Si aucun produit n'est équivalent de façon certaine, mets null. Ne devine pas entre deux dimensions.
+Réponds UNIQUEMENT par un tableau JSON: [{"i": numéro, "match": code du catalogue ou null}]`;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), CALL_TIMEOUT_MS);
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    signal: ctl.signal,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-5',
+      max_tokens: 3000,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'text', text: rules + '\n\nCATALOGUE PLOMBERIE RÉVOLUTION (code|nom|dimension|catégorie):\n' + catalogText, cache_control: { type: 'ephemeral' } },
+          { type: 'text', text: 'ITEMS:\n' + JSON.stringify(items.map((it, i) => ({ i, d: it.d || '', std: it.s || '', c: it.c || '' }))) },
+        ],
+      }],
+    }),
+  });
+  clearTimeout(timer);
+  const d = await r.json();
+  if (d.error) throw new Error(d.error.message || 'Erreur Anthropic');
+  const raw = (d.content || []).map((x) => x.text || '').join('');
+  return JSON.parse(raw.replace(/```json|```/g, '').trim());
+}
+
 async function loadCatalog(redis) {
   let custom = {};
   try { custom = (await redis.get(CUSTOM_CATALOG_KEY)) || {}; } catch (e) { /* catalogue perso optionnel */ }
@@ -77,11 +162,51 @@ Règles:
   return JSON.parse(raw.replace(/```json|```/g, '').trim());
 }
 
+
+// Passe 2: items nommés mais non reliés au catalogue Révolution (une seule fois par item: it.rm)
+async function runRematch(redis, sIndex, catalog, catalogText, started, budgetMs) {
+  const todo = [];
+  let remainingTotal = 0;
+  for (const slug of Object.keys(sIndex)) {
+    const items = (await redis.get(supItemsKey(slug))) || [];
+    for (const it of items) if (!it.sc && !it.rm) { remainingTotal++; if (todo.length < 60 * PARALLEL) todo.push({ slug, it }); }
+  }
+  if (!todo.length) return { processed: 0, remaining: 0, phase: 'rematch' };
+  const groups = [];
+  for (let i = 0; i < todo.length; i += 60) groups.push(todo.slice(i, i + 60));
+  const results = [];
+  const errors = [];
+  await Promise.all(groups.map(async (g) => {
+    try {
+      if (Date.now() - started > budgetMs) return;
+      const out = await askMatches(catalogText, g.map((x) => x.it));
+      const byI = new Map(out.map((o) => [o.i, o.match]));
+      g.forEach((src, i) => { if (byI.has(i)) results.push({ slug: src.slug, k: src.it.k, code: byI.get(i) }); });
+    } catch (e) { errors.push(e.message); }
+  }));
+  const bySlug = {};
+  for (const r of results) (bySlug[r.slug] = bySlug[r.slug] || []).push(r);
+  for (const [slug, list] of Object.entries(bySlug)) {
+    const items = (await redis.get(supItemsKey(slug))) || [];
+    const map = new Map(list.map((r) => [r.k, r]));
+    for (const it of items) {
+      const r = map.get(it.k);
+      if (!r || r.code === undefined) continue; // réponse manquante: on réessaiera
+      it.rm = true;
+      const p = r.code != null ? catalog[String(r.code)] : null;
+      if (p) { it.sc = p.code; it.s = catalogStd(p); it.sd = ''; }
+    }
+    await redis.set(supItemsKey(slug), items);
+  }
+  return { processed: results.length, remaining: Math.max(0, remainingTotal - results.length), phase: 'rematch', errors };
+}
+
 // Un passage: traite jusqu'à BATCH*PARALLEL items. Retourne {processed, remaining, skipped}.
 export async function runNormalize(redis, started, budgetMs = 45000) {
   const got = await redis.set(LOCK_KEY, String(Date.now()), { nx: true, ex: 75 });
   if (!got) return { busy: true, processed: 0, remaining: -1 };
   try {
+    await mergeSuppliers(redis).catch(() => {});
     const sIndex = (await redis.get(SUP_INDEX_KEY)) || {};
     const catalog = await loadCatalog(redis);
     const catalogText = Object.values(catalog).map((p) => `${p.code}|${p.name}|${dimText(p.dim)}|${p.category}`).join('\n');
@@ -94,7 +219,7 @@ export async function runNormalize(redis, started, budgetMs = 45000) {
       const items = (await redis.get(supItemsKey(slug))) || [];
       for (const it of items) if (!it.s) { remainingTotal++; if (todo.length < BATCH * PARALLEL) todo.push({ slug, it }); }
     }
-    if (!todo.length) return { processed: 0, remaining: 0 };
+    if (!todo.length) return runRematch(redis, sIndex, catalog, catalogText, started, budgetMs);
 
     const groups = [];
     for (let i = 0; i < todo.length; i += BATCH) groups.push(todo.slice(i, i + BATCH));

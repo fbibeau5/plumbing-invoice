@@ -17,6 +17,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
   const [mode, setMode] = useState("fournisseur");
   const [allItems, setAllItems] = useState(null);
   const [applied, setApplied] = useState({});
+  const [cat, setCat] = useState("");
 
   useEffect(() => {
     fetch("/api/receipts-data?suppliers=1")
@@ -55,6 +56,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
     if (!slug) return;
     setItems(null);
     setOpen("");
+    setCat("");
     fetch("/api/receipts-data?items=" + encodeURIComponent(slug))
       .then((r) => r.json())
       .then((d) => setItems(Array.isArray(d) ? d : []))
@@ -63,6 +65,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
 
   const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const matches = (it, words) => {
+    if (cat && it.sg !== cat) return false;
     if (!words.length) return true;
     const hay = norm((it.s || "") + " " + (it.d || "") + " " + (it.c || "") + " " + (it.sg || ""));
     return words.every((w) => hay.includes(w)); // chaque mot doit s'y trouver, accents et ordre ignorés
@@ -74,7 +77,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
     const list = (items || []).filter((it) => matches(it, words));
     return [...list].sort((a, b) => title(a).localeCompare(title(b), "fr")).slice(0, 300);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, q]);
+  }, [items, q, cat]);
 
   // Vue « tous les fournisseurs »: un produit standard, les prix de chaque fournisseur côte à côte
   const grouped = useMemo(() => {
@@ -92,7 +95,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
     out.forEach((g) => g.rows.sort((a, b) => a.p - b.p));
     return out.sort((a, b) => (b.rows.length - a.rows.length) || a.name.localeCompare(b.name, "fr")).slice(0, 300);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allItems, q]);
+  }, [allItems, q, cat]);
 
   // Hausses / baisses: dernier prix payé comparé à la moyenne des 3 achats précédents (au moins 8 % d'écart, dans les 6 derniers mois)
   const changes = useMemo(() => {
@@ -139,6 +142,13 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allItems, suppliers, q]);
 
+  const cats = useMemo(() => {
+    const src = mode === "tous" ? allItems : items;
+    const m = {};
+    (src || []).forEach((it) => { if (it.sg) m[it.sg] = (m[it.sg] || 0) + 1; });
+    return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 12);
+  }, [items, allItems, mode]);
+
   const chip = (active) => ({
     padding: "8px 12px", borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: "pointer",
     border: `1px solid ${active ? C.accent : C.border}`, background: active ? C.accent : "transparent", color: active ? "#fff" : C.text,
@@ -168,6 +178,13 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
           </button>
         ))}
       </div>}
+      {(mode === "fournisseur" || mode === "tous") && cats.length > 1 && (
+        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6, marginBottom: 6 }}>
+          {[["", "Toutes"], ...cats.map(([c]) => [c, c])].map(([c, label]) => (
+            <button key={c || "all"} onClick={() => setCat(c)} style={{ ...chip(cat === c), padding: "5px 10px", fontSize: 12, whiteSpace: "nowrap", flexShrink: 0 }}>{label}</button>
+          ))}
+        </div>
+      )}
       {(mode === "fournisseur" || mode === "tous" || mode === "hd") && <form onSubmit={(e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); }} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
         <input
           type="search"

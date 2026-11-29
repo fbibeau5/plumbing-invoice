@@ -1,5 +1,5 @@
 import { Redis } from '@upstash/redis';
-import { runNormalize } from './_normalize.js';
+import { runNormalize, canonSupplier } from './_normalize.js';
 
 // Vérifie Gmail (lecture seule) tous les 2 jours, lit les factures PDF des fournisseurs
 // et les ajoute dans l'onglet Achats avec le statut « à vérifier ».
@@ -258,7 +258,7 @@ export default async function handler(req, res) {
             const b64 = att.data.replace(/-/g, '+').replace(/_/g, '/');
             const read = await readInvoicePdf(b64, known);
             if (!read.isInvoice) { summary.skipped++; continue; }
-            const supplierName = (read.supplier || '').trim() || 'Fournisseur inconnu';
+            const supplierName = canonSupplier((read.supplier || '').trim()) || 'Fournisseur inconnu';
             const msgDate = new Date(Number(msg.internalDate)).toISOString().slice(0, 10);
             const invDate = /^\d{4}-\d{2}-\d{2}$/.test(read.date || '') ? read.date : msgDate;
             if (!itemsDone.has(id) && Array.isArray(read.lines) && read.lines.length) {
@@ -266,7 +266,7 @@ export default async function handler(req, res) {
             }
             if (done.has(id)) continue;
             const cand = {
-              supplier: (read.supplier || '').trim() || 'Fournisseur inconnu',
+              supplier: canonSupplier((read.supplier || '').trim()) || 'Fournisseur inconnu',
               date: /^\d{4}-\d{2}-\d{2}$/.test(read.date || '') ? read.date : new Date(Number(msg.internalDate)).toISOString().slice(0, 10),
               invoiceNumber: read.invoiceNumber || '',
               total: toNum(read.total),
