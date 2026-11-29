@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { EmailPdfs } from "./PdfPages";
+
+const slugOf = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "inconnu";
 
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
 
@@ -9,6 +12,8 @@ export default function CatalogueFournisseurs({ C }) {
   const [items, setItems] = useState(null);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState("");
+  const [byInvoice, setByInvoice] = useState({});
+  const [viewId, setViewId] = useState("");
 
   useEffect(() => {
     fetch("/api/receipts-data?suppliers=1")
@@ -19,6 +24,19 @@ export default function CatalogueFournisseurs({ C }) {
         if (first) setSlug(first);
       })
       .catch(() => setSuppliers({}));
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/receipts-data")
+      .then((r) => r.json())
+      .then((list) => {
+        const m = {};
+        (Array.isArray(list) ? list : []).forEach((r) => {
+          if (r.gmailMessageId && r.invoiceNumber) m[slugOf(r.supplier) + "|" + String(r.invoiceNumber).trim()] = r.id;
+        });
+        setByInvoice(m);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -86,7 +104,17 @@ export default function CatalogueFournisseurs({ C }) {
             <div style={{ marginTop: 8, borderTop: `1px solid ${C.border}`, paddingTop: 6 }}>
               {(it.h || []).map((h, i) => (
                 <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: C.textMuted, padding: "2px 0" }}>
-                  <span>{h[0]}{h[3] ? " · fact. " + h[3] : ""}</span>
+                  <span>
+                    {h[0]}{h[3] ? " · fact. " + h[3] : ""}
+                    {byInvoice[slug + "|" + String(h[3]).trim()] && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setViewId(byInvoice[slug + "|" + String(h[3]).trim()]); }}
+                        style={{ marginLeft: 8, background: "none", border: `1px solid ${C.accent}`, borderRadius: 6, color: C.accent, fontSize: 12, fontWeight: 600, padding: "3px 8px", cursor: "pointer" }}
+                      >
+                        📄 Voir la facture
+                      </button>
+                    )}
+                  </span>
                   <span>{h[2]} × {money(h[1])}</span>
                 </div>
               ))}
@@ -95,6 +123,16 @@ export default function CatalogueFournisseurs({ C }) {
         </div>
       ))}
       {shown.length === 300 && <div style={{ fontSize: 12, color: C.textMuted, textAlign: "center" }}>300 premiers résultats — précise ta recherche.</div>}
+      {viewId && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 300, background: C.card, display: "flex", flexDirection: "column", paddingTop: "env(safe-area-inset-top, 0px)" }}>
+          <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: 8, background: "#f1f5f9" }}>
+            <EmailPdfs C={C} receiptId={viewId} />
+          </div>
+          <div style={{ padding: "10px 12px", paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 10px)", borderTop: `1px solid ${C.border}` }}>
+            <button onClick={() => setViewId("")} style={{ width: "100%", background: "#475569", border: "none", borderRadius: 10, color: "#fff", fontSize: 16, fontWeight: 700, cursor: "pointer", padding: "14px 10px" }}>← Retour</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
