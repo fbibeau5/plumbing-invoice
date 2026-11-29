@@ -1,3 +1,4 @@
+import { EmailPdfs } from "./PdfPages";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 
 // ── Catégories d'achats ──────────────────────────────────────────────────────
@@ -701,7 +702,7 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
       </div>
       {bigPdf && (
         <div onClick={(e) => e.stopPropagation()} style={{ position: "fixed", inset: 0, zIndex: 300, background: C.card, display: "flex", flexDirection: "column" }}>
-          <iframe title="Facture PDF en grand" src={"/api/receipts-data?pdf=" + encodeURIComponent(receipt.id)} style={{ flex: 1, width: "100%", border: "none", background: "#fff" }} />
+          <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: 8, background: "#f1f5f9" }}><EmailPdfs C={C} receiptId={receipt.id} /></div>
           <div style={{ padding: "10px 12px", paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 10px)", borderTop: `1px solid ${C.border}` }}>
             <button onClick={() => setBigPdf(false)} style={{ width: "100%", background: "#475569", border: "none", borderRadius: 10, color: "#fff", fontSize: 16, fontWeight: 700, cursor: "pointer", padding: "14px 10px" }}>← Retour</button>
           </div>
@@ -718,7 +719,7 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
         {receipt.source === "email" && (
           <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 12 }}>
             📧 {receipt.gmailFrom}<br />{receipt.gmailSubject}<br />
-            <iframe title="Facture PDF" src={"/api/receipts-data?pdf=" + encodeURIComponent(receipt.id)} style={{ width: "100%", height: 420, border: `1px solid ${C.border}`, borderRadius: 8, margin: "8px 0", background: "#fff" }} />
+            <div style={{ maxHeight: 420, overflowY: "auto", margin: "8px 0", border: `1px solid ${C.border}`, borderRadius: 8, padding: 6, background: "#f1f5f9" }}><EmailPdfs C={C} receiptId={receipt.id} /></div>
             <button onClick={() => setBigPdf(true)} style={{ background: "none", border: "none", padding: 0, color: C.accent, marginRight: 14, fontSize: 12, cursor: "pointer", textDecoration: "underline" }}>Ouvrir le PDF en grand</button>
             <a href={"https://mail.google.com/mail/#all/" + receipt.gmailMessageId} target="_blank" rel="noreferrer" style={{ color: C.accent }}>Ouvrir le courriel dans Gmail</a>
           </div>

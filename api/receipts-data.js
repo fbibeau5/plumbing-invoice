@@ -11,7 +11,7 @@ const photoKey = (id) => `plombinvoice_receipt_photo_${id}`;
 
 
 // Facture PDF d'un courriel: relue à la demande depuis Gmail (rien n'est copié dans Redis)
-async function gmailPdf(receipt) {
+async function gmailPdf(receipt, listOnly, n) {
   const refresh = await redis.get('google_gmail_refresh_token');
   if (!refresh) throw new Error('Gmail non connecté');
   const t = await fetch('https://oauth2.googleapis.com/token', {
@@ -36,8 +36,9 @@ async function gmailPdf(receipt) {
   };
   walk(msg.payload);
   if (!parts.length) throw new Error('PDF introuvable dans le courriel');
+  if (listOnly) return parts.map((p, i) => ({ index: i, name: p.filename }));
   const suffix = String(receipt.id).split('_').pop();
-  const part = parts.find((p) => p.body.attachmentId.slice(-6) === suffix) || parts[0];
+  const part = n >= 0 && parts[n] ? parts[n] : parts.find((p) => p.body.attachmentId.slice(-6) === suffix) || parts[0];
   const att = await fetch(base + '/attachments/' + part.body.attachmentId, { headers: h }).then((r) => r.json());
   return Buffer.from(att.data.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
 }
@@ -53,11 +54,18 @@ export default async function handler(req, res) {
         if (!photo) return res.status(404).json({ error: 'Photo introuvable' });
         return res.status(200).json({ photo });
       }
+      if (req.query && req.query.pdfs) {
+        const all = (await redis.get(INDEX_KEY)) || [];
+        const rec = all.find((r) => r.id === String(req.query.pdfs));
+        if (!rec || !rec.gmailMessageId) return res.status(404).json({ error: 'Facture introuvable' });
+        return res.status(200).json(await gmailPdf(rec, true));
+      }
       if (req.query && req.query.pdf) {
         const all = (await redis.get(INDEX_KEY)) || [];
         const rec = all.find((r) => r.id === String(req.query.pdf));
         if (!rec || !rec.gmailMessageId) return res.status(404).json({ error: 'Facture introuvable' });
-        const buf = await gmailPdf(rec);
+        const n = req.query.n !== undefined ? parseInt(req.query.n, 10) : -1;
+        const buf = await gmailPdf(rec, false, n);
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', 'inline; filename="facture.pdf"');
         res.setHeader('Cache-Control', 'private, max-age=3600');
