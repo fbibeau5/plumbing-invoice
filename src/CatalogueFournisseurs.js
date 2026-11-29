@@ -181,7 +181,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
           <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{title(it)}</div>
-              {it.s && it.d && it.s !== it.d && <div style={{ fontSize: 12, color: C.textMuted }}>Chez le fournisseur : {it.d}</div>}
+              {it.d && <div style={{ fontSize: 12, color: C.textMuted }}>Nom chez {((suppliers[slug] || {}).name || "").toUpperCase()} : {it.d}{it.c ? " (code " + it.c + ")" : ""}</div>}
               {it.sd && <div style={{ fontSize: 12, color: C.textMuted, fontStyle: "italic" }}>{it.sd}</div>}
               <div style={{ fontSize: 12, color: C.textMuted }}>
                 {it.c ? "Code " + it.c + " · " : ""}acheté {it.n}× · dernier achat {it.dt}
@@ -222,12 +222,14 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
           {g.key[0] === "c" && <div style={{ fontSize: 11, color: C.accent }}>Dans ton catalogue Plomberie Révolution</div>}
           <div style={{ marginTop: 6 }}>
             {g.rows.map((it, i) => (
-              <div key={it._sl + it.k} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, padding: "3px 0", color: C.text }}>
-                <span style={{ minWidth: 0 }}>
-                  <b>{(suppliers[it._sl] || {}).name || it._sl}</b>{i === 0 && g.rows.length > 1 ? " ✅" : ""}
-                  <span style={{ color: C.textMuted, fontSize: 11 }}> · {it.d} · {it.dt}</span>
-                </span>
-                <span style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{money(it.p)}{it.u ? " /" + it.u : ""}</span>
+              <div key={it._sl + it.k} style={{ padding: "5px 0", borderTop: i ? `1px solid ${C.border}` : "none" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, color: C.text }}>
+                  <b>{(suppliers[it._sl] || {}).name || it._sl}{i === 0 && g.rows.length > 1 ? " ✅" : ""}</b>
+                  <span style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{money(it.p)}{it.u ? " /" + it.u : ""}</span>
+                </div>
+                <div style={{ fontSize: 12, color: C.textMuted }}>
+                  Nom chez {((suppliers[it._sl] || {}).name || it._sl).toUpperCase()} : {it.d}{it.c ? " (code " + it.c + ")" : ""} · dernier achat {it.dt}
+                </div>
               </div>
             ))}
           </div>
