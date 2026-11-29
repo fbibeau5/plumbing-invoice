@@ -50,9 +50,14 @@ export default function CatalogueFournisseurs({ C }) {
   }, [slug]);
 
   const shown = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    const list = (items || []).filter((it) => !t || (it.d + " " + it.c).toLowerCase().includes(t));
-    return list.sort((a, b) => (a.d || "").localeCompare(b.d || "", "fr")).slice(0, 300);
+    const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const words = norm(q).split(/\s+/).filter(Boolean);
+    const list = (items || []).filter((it) => {
+      if (!words.length) return true;
+      const hay = norm((it.d || "") + " " + (it.c || ""));
+      return words.every((w) => hay.includes(w)); // chaque mot doit s'y trouver, accents et ordre ignorés
+    });
+    return [...list].sort((a, b) => (a.d || "").localeCompare(b.d || "", "fr")).slice(0, 300);
   }, [items, q]);
 
   const chip = (active) => ({
@@ -80,6 +85,9 @@ export default function CatalogueFournisseurs({ C }) {
         ))}
       </div>
       <input
+        type="search"
+        autoComplete="off"
+        autoCorrect="off"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="🔍 Chercher un item ou un code…"
