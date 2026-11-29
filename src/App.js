@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
+import ShoppingList from "./ShoppingList";
 import Achats from "./Achats";
 import EventExtras from "./EventExtras";
 import PaymentRow, { outstanding, fmtMoney } from "./PaymentRow";
@@ -211,6 +212,7 @@ export default function App() {
   const [clientName, setClientName] = useState("");
   const [jobDesc, setJobDesc] = useState("");
   const [invoiceNum, setInvoiceNum] = useState("001");
+  const [showShopping, setShowShopping] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCat, setSelectedCat] = useState("ALL");
   const [themeName, setThemeName] = useState(() => localStorage.getItem('themeName') || "blue");
@@ -1187,6 +1189,9 @@ export default function App() {
                 <button onClick={printInvoice} style={{ padding: 15, background: C.accent, border: 'none', borderRadius: 10, color: 'white', cursor: 'pointer', fontFamily: 'inherit', fontSize: 15, fontWeight: 700 }}>
                   🖨️ Imprimer / PDF
                 </button>
+                <button onClick={() => setShowShopping(true)} disabled={invoiceItems.length === 0} style={{ padding: 15, background: invoiceItems.length === 0 ? C.inputBg : '#0f766e', border: 'none', borderRadius: 10, color: 'white', cursor: invoiceItems.length === 0 ? 'default' : 'pointer', fontFamily: 'inherit', fontSize: 15, fontWeight: 700 }}>
+                  🛒 Liste d'achats
+                </button>
                 {invoiceItems.length > 0 && (
                   <button onClick={() => { if (window.confirm('Effacer la liste actuelle et commencer une nouvelle facture?')) { setInvoiceItems([]); setClientName(''); setJobAddress(''); setJobDesc(''); setInvoiceNum('001'); setMargeBonus(0); setInvoiceSaved(false); setTab('parse'); } }} style={{ padding: 12, background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 10, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, touchAction: 'manipulation' }}>
                     🗑️ Nouvelle facture
@@ -1461,6 +1466,7 @@ export default function App() {
           })()}
 
           {/* HISTORY TAB - mobile */}
+          {showShopping && <ShoppingList C={C} items={invoiceItems} title={[clientName, jobDesc].filter(Boolean).join(' — ')} onClose={() => setShowShopping(false)} />}
           {tab === 'achats' && <Achats C={C} isMobile={true} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} />}
           {tab === 'history' && (
             <div>
@@ -1976,6 +1982,9 @@ export default function App() {
               <button onClick={printInvoice} style={{ padding: "10px 24px", background: C.accent, border: "none", borderRadius: 6, color: "white", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, boxShadow: "0 2px 6px rgba(26,107,181,0.3)" }}>
                 🖨️ Imprimer / PDF
               </button>
+              <button onClick={() => setShowShopping(true)} disabled={invoiceItems.length === 0} style={{ padding: "10px 20px", background: invoiceItems.length === 0 ? C.inputBg : "#0f766e", border: "none", borderRadius: 6, color: "white", cursor: invoiceItems.length === 0 ? "default" : "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 700 }}>
+                🛒 Liste d'achats
+              </button>
               {invoiceItems.length > 0 && (
                 <button onClick={() => { if (window.confirm('Effacer la liste actuelle et commencer une nouvelle facture?')) { setInvoiceItems([]); setClientName(''); setJobAddress(''); setJobDesc(''); setInvoiceNum('001'); setMargeBonus(0); setInvoiceSaved(false); setTab('parse'); } }} style={{ padding: "10px 16px", background: "transparent", border: `1px solid ${C.border}`, borderRadius: 6, color: C.textMuted, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
                   🗑️ Nouvelle facture
@@ -2098,7 +2107,8 @@ export default function App() {
         })()}
 
         {/* HISTORY TAB */}
-        {tab === "achats" && <Achats C={C} isMobile={false} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} />}
+        {showShopping && <ShoppingList C={C} items={invoiceItems} title={[clientName, jobDesc].filter(Boolean).join(' — ')} onClose={() => setShowShopping(false)} />}
+          {tab === "achats" && <Achats C={C} isMobile={false} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} />}
         {tab === "history" && (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
