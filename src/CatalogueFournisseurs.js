@@ -1,9 +1,14 @@
-import { sizeOk } from "./sizeGuard";
+import { sizeOk, leadSizes } from "./sizeGuard";
 import { useEffect, useMemo, useState } from "react";
 import { EmailPdfs } from "./PdfPages";
 
 // Retire les faux liens au catalogue (diamètre différent) en attendant le nettoyage automatique
 const cleanItems = (arr, catalog) => arr.map((it) => (it.sc && catalog[String(it.sc)] && !sizeOk(it.d, catalog[String(it.sc)]) ? { ...it, sc: null, s: null, sd: "" } : it));
+// Diamètre (en pouces) d'un item: le premier nombre de la ligne fournisseur
+const FR = { 0.125: "1/8", 0.25: "1/4", 0.375: "3/8", 0.5: "1/2", 0.625: "5/8", 0.75: "3/4", 0.875: "7/8" };
+const fmtSize = (n) => { const w = Math.floor(n + 1e-6), f = Math.round((n - w) * 1000) / 1000; const fr = FR[f]; return (w ? w : "") + (w && fr ? " " : "") + (fr || "") + (f && !fr ? String(f).slice(1) : ""); };
+const sizeOf = (it) => { const l = leadSizes(it.d); return l ? l[0] : null; };
+const sizeLabel = (it) => { const n = sizeOf(it); return n == null ? "" : fmtSize(n) + '"'; };
 const slugOf = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "inconnu";
 
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
@@ -21,6 +26,8 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
   const [allItems, setAllItems] = useState(null);
   const [applied, setApplied] = useState({});
   const [cat, setCat] = useState("");
+  const [dia, setDia] = useState("");
+  const [sortBy, setSortBy] = useState("nom");
 
   useEffect(() => {
     fetch("/api/receipts-data?suppliers=1")
@@ -60,6 +67,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
     setItems(null);
     setOpen("");
     setCat("");
+    setDia("");
     fetch("/api/receipts-data?items=" + encodeURIComponent(slug))
       .then((r) => r.json())
       .then((d) => setItems(cleanItems(Array.isArray(d) ? d : [], catalog)))
@@ -69,6 +77,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
   const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const matches = (it, words) => {
     if (cat && it.sg !== cat) return false;
+    if (dia && sizeLabel(it) !== dia) return false;
     if (!words.length) return true;
     const hay = norm((it.s || "") + " " + (it.d || "") + " " + (it.c || "") + " " + (it.sg || ""));
     return words.every((w) => hay.includes(w)); // chaque mot doit s'y trouver, accents et ordre ignorés
@@ -78,9 +87,11 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
   const shown = useMemo(() => {
     const words = norm(q).split(/\s+/).filter(Boolean);
     const list = (items || []).filter((it) => matches(it, words));
-    return [...list].sort((a, b) => title(a).localeCompare(title(b), "fr")).slice(0, 300);
+    const byName = (a, b) => title(a).localeCompare(title(b), "fr");
+    const byDia = (a, b) => ((sizeOf(a) ?? 99) - (sizeOf(b) ?? 99)) || byName(a, b);
+    return [...list].sort(sortBy === "diam" ? byDia : byName).slice(0, 300);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, q, cat]);
+  }, [items, q, cat, dia, sortBy]);
 
   // Vue « tous les fournisseurs »: un produit standard, les prix de chaque fournisseur côte à côte
   const grouped = useMemo(() => {
@@ -96,9 +107,13 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
     }
     const out = [...m.values()];
     out.forEach((g) => g.rows.sort((a, b) => a.p - b.p));
-    return out.sort((a, b) => (b.rows.length - a.rows.length) || a.name.localeCompare(b.name, "fr")).slice(0, 300);
+    const gs = (g) => { for (const r of g.rows) { const n = sizeOf(r); if (n != null) return n; } return 99; };
+    const cmp = sortBy === "diam"
+      ? (a, b) => (gs(a) - gs(b)) || a.name.localeCompare(b.name, "fr")
+      : (a, b) => (b.rows.length - a.rows.length) || a.name.localeCompare(b.name, "fr");
+    return out.sort(cmp).slice(0, 300);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allItems, q, cat]);
+  }, [allItems, q, cat, dia, sortBy]);
 
   // Hausses / baisses: dernier prix payé comparé à la moyenne des 3 achats précédents (au moins 8 % d'écart, dans les 6 derniers mois)
   const changes = useMemo(() => {
@@ -145,6 +160,13 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allItems, suppliers, q]);
 
+  const dias = useMemo(() => {
+    const src = (mode === "tous" ? allItems : items) || [];
+    const m = new Map();
+    src.forEach((it) => { const n = sizeOf(it); if (n != null) m.set(n, (m.get(n) || 0) + 1); });
+    return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([n]) => fmtSize(n) + '"');
+  }, [items, allItems, mode]);
+
   const cats = useMemo(() => {
     const src = mode === "tous" ? allItems : items;
     const m = {};
@@ -185,6 +207,14 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
         <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6, marginBottom: 6 }}>
           {[["", "Toutes"], ...cats.map(([c]) => [c, c])].map(([c, label]) => (
             <button key={c || "all"} onClick={() => setCat(c)} style={{ ...chip(cat === c), padding: "5px 10px", fontSize: 12, whiteSpace: "nowrap", flexShrink: 0 }}>{label}</button>
+          ))}
+        </div>
+      )}
+      {(mode === "fournisseur" || mode === "tous") && dias.length > 1 && (
+        <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6, marginBottom: 6, alignItems: "center" }}>
+          <button onClick={() => setSortBy(sortBy === "diam" ? "nom" : "diam")} style={{ ...chip(sortBy === "diam"), padding: "5px 10px", fontSize: 12, whiteSpace: "nowrap", flexShrink: 0 }}>↕ Trier par diamètre</button>
+          {[["", "Tous diamètres"], ...dias.map((d) => [d, d])].map(([d, label]) => (
+            <button key={d || "all"} onClick={() => setDia(d)} style={{ ...chip(dia === d), padding: "5px 10px", fontSize: 12, whiteSpace: "nowrap", flexShrink: 0 }}>{label}</button>
           ))}
         </div>
       )}
