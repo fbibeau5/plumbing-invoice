@@ -330,10 +330,11 @@ export default async function handler(req, res) {
         v.searchParams.set('auto', '1');
         next = v.pathname + v.search;
       }
-      const again = (summary.leftover > 0 && summary.scanned > 0 && n < 40) || (finishedAll && n < 40);
+      const billing = summary.errors.some((e) => /credit balance|billing/i.test(e));
+      const again = !billing && ((summary.leftover > 0 && summary.scanned > 0 && n < 40) || (finishedAll && n < 40));
       const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return res.status(200).send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${again ? `<meta http-equiv="refresh" content="1;url=${esc(next)}">` : ''}<title>Import</title></head><body style="font-family:system-ui;padding:24px;max-width:560px;margin:auto"><h2>${again ? '⏳ Lecture en cours…' : summary.leftover === 0 ? '✅ Terminé' : '⚠️ Arrêté'}</h2><p>Passage ${n} : ${summary.scanned} courriels lus, ${summary.added} factures ajoutées.</p><p><b>Reste à lire : ${summary.leftover}</b></p>${summary.errors.length ? `<p style="color:#b45309">Erreurs (réessayées au prochain passage) : ${summary.errors.length}<br>${esc(summary.errors.join(' | ')).slice(0, 600)}</p>` : ''}${again ? '<p>Ne ferme pas cette page, elle se recharge toute seule.</p>' : ''}</body></html>`);
+      return res.status(200).send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${again ? `<meta http-equiv="refresh" content="1;url=${esc(next)}">` : ''}<title>Import</title></head><body style="font-family:system-ui;padding:24px;max-width:560px;margin:auto"><h2>${again ? '⏳ Lecture en cours…' : summary.leftover === 0 && summary.errors.length === 0 ? '✅ Terminé' : '⚠️ Arrêté — ' + summary.errors.length + ' erreur(s)'}</h2><p>Passage ${n} : ${summary.scanned} courriels lus, ${summary.added} factures ajoutées.</p><p><b>Reste à lire : ${summary.leftover}</b></p>${summary.errors.length ? `<p style="color:#b45309">Erreurs (réessayées au prochain passage) : ${summary.errors.length}<br>${esc(summary.errors.join(' | ')).slice(0, 600)}</p>` : ''}${again ? '<p>Ne ferme pas cette page, elle se recharge toute seule.</p>' : ''}</body></html>`);
     }
     return res.status(200).json(summary);
   } catch (e) {
