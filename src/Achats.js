@@ -696,9 +696,10 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, overflowY: "auto", padding: 12 }}>
       <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560, margin: "0 auto", background: C.card, borderRadius: 12, padding: 16, border: `1px solid ${C.border}` }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, position: "sticky", top: 0, zIndex: 5, background: C.card, padding: "6px 0" }}>
+          <button onClick={onClose} style={{ background: "none", border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 14, fontWeight: 600, cursor: "pointer", padding: "8px 14px" }}>← Retour</button>
           <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>Reçu</div>
-          <button onClick={onClose} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 22, cursor: "pointer" }}>✕</button>
+          <button onClick={onClose} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 24, cursor: "pointer", padding: "0 6px" }}>✕</button>
         </div>
         {photoState === "loading" && <div style={{ color: C.textMuted, fontSize: 13, marginBottom: 12 }}>Chargement de la photo…</div>}
         {photoState === "ok" && <img src={photo} alt="Reçu" style={{ width: "100%", borderRadius: 8, border: `1px solid ${C.border}`, marginBottom: 14 }} />}
@@ -720,6 +721,7 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
           >
             🗑️
           </button>
+          <button onClick={onClose} style={{ ...btn("#475569") }}>Fermer</button>
         </div>
       </div>
     </div>
