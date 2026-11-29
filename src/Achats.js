@@ -363,6 +363,17 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
     setDetail(null);
   };
 
+  const approveAll = async () => {
+    const n = pendingEmails.length;
+    const total = pendingEmails.reduce((s, r) => s + (r.total || 0), 0);
+    if (!window.confirm(`Approuver les ${n} factures reçues par courriel (total ${fmt(total)}) sans les vérifier une à une?`)) return;
+    try {
+      const r = await fetch("/api/receipts-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "approveAll" }) });
+      if (!r.ok) throw new Error();
+      setReceipts((prev) => prev.map((x) => (x.status === "pending" ? { ...x, status: "ok" } : x)));
+    } catch (e) { window.alert("L'approbation a échoué. Réessaie."); }
+  };
+
   const setPaid = async (id, paid) => {
     const fields = { paid, paidDate: paid ? new Date().toISOString().slice(0, 10) : "" };
     setReceipts((prev) => prev.map((r) => (r.id === id ? { ...r, ...fields } : r)));
@@ -551,6 +562,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
           <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 10 }}>
             Elles ne comptent dans les totaux qu'après approbation.
           </div>
+          <button onClick={approveAll} style={{ ...btn("#16a34a"), width: "100%", marginBottom: 6 }}>✅ Tout approuver ({pendingEmails.length})</button>
           {pendingEmails.map((r) => (
             <div key={r.id} onClick={() => setDetail(r)} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "10px 0", borderTop: `1px solid ${C.border}`, cursor: "pointer" }}>
               <div style={{ minWidth: 0 }}>

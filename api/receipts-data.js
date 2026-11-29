@@ -112,6 +112,14 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
+      if (action === 'approveAll') {
+        // Approuve d'un coup toutes les factures courriel en attente (une seule écriture, pas de course entre mises à jour)
+        let n = 0;
+        const next = list.map((r) => (r.status === 'pending' ? (n++, { ...r, status: 'ok' }) : r));
+        await redis.set(INDEX_KEY, next);
+        return res.status(200).json({ ok: true, approved: n });
+      }
+
       if (action === 'delete') {
         if (!id) return res.status(400).json({ error: 'ID manquant' });
         const next = list.filter((r) => r.id !== id);
