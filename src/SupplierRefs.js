@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import { sizeOk } from "./sizeGuard";
 
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
 export const GAP = 0.05; // écart minimal (5 %) entre le coût du catalogue et le dernier prix payé
 
 // Charge (une fois) les items fournisseurs reconnus dans le catalogue Révolution: { "<code>": [{ sl, name, it }] }
-export function useSupplierIndex(active) {
+export function useSupplierIndex(active, catalog) {
   const [data, setData] = useState(null);
   useEffect(() => {
     if (!active || data) return;
@@ -20,6 +21,7 @@ export function useSupplierIndex(active) {
         const index = {};
         for (const row of parts.flat()) {
           if (!row.it.sc || !(row.it.p > 0)) continue;
+          if (catalog && catalog[String(row.it.sc)] && !sizeOk(row.it.d, catalog[String(row.it.sc)])) continue; // diamètre différent: faux lien
           const k = String(row.it.sc);
           (index[k] = index[k] || []).push(row);
         }

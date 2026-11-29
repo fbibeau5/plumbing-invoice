@@ -215,7 +215,6 @@ export default function App() {
   const [invoiceNum, setInvoiceNum] = useState("001");
   const [showShopping, setShowShopping] = useState(false);
   const [gapOnly, setGapOnly] = useState(false);
-  const supplierIndex = useSupplierIndex(tab === "catalog");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCat, setSelectedCat] = useState("ALL");
   const [themeName, setThemeName] = useState(() => localStorage.getItem('themeName') || "blue");
@@ -224,6 +223,7 @@ export default function App() {
   const [customProducts, setCustomProducts] = useState(() => {
     try { return JSON.parse(localStorage.getItem('customProducts') || '{}'); } catch(e) { return {}; }
   });
+  const supplierIndex = useSupplierIndex(tab === "catalog", { ...PRODUCTS, ...customProducts });
   const [showAddForm, setShowAddForm] = useState(false);
   const [newProduct, setNewProduct] = useState({ code: '', name: '', dim: '', category: 'ROUGH ABS', cost: '' });
   const [addError, setAddError] = useState('');

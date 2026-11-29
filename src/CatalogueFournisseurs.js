@@ -1,6 +1,9 @@
+import { sizeOk } from "./sizeGuard";
 import { useEffect, useMemo, useState } from "react";
 import { EmailPdfs } from "./PdfPages";
 
+// Retire les faux liens au catalogue (diamètre différent) en attendant le nettoyage automatique
+const cleanItems = (arr, catalog) => arr.map((it) => (it.sc && catalog[String(it.sc)] && !sizeOk(it.d, catalog[String(it.sc)]) ? { ...it, sc: null, s: null, sd: "" } : it));
 const slugOf = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "inconnu";
 
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
@@ -47,7 +50,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
     if (mode === "fournisseur" || !suppliers || allItems) return;
     Promise.all(
       Object.keys(suppliers).map((sl) =>
-        fetch("/api/receipts-data?items=" + encodeURIComponent(sl)).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : []).map((it) => ({ ...it, _sl: sl }))).catch(() => [])
+        fetch("/api/receipts-data?items=" + encodeURIComponent(sl)).then((r) => r.json()).then((d) => cleanItems(Array.isArray(d) ? d : [], catalog).map((it) => ({ ...it, _sl: sl }))).catch(() => [])
       )
     ).then((parts) => setAllItems(parts.flat()));
   }, [mode, suppliers, allItems]);
@@ -59,9 +62,9 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
     setCat("");
     fetch("/api/receipts-data?items=" + encodeURIComponent(slug))
       .then((r) => r.json())
-      .then((d) => setItems(Array.isArray(d) ? d : []))
+      .then((d) => setItems(cleanItems(Array.isArray(d) ? d : [], catalog)))
       .catch(() => setItems([]));
-  }, [slug]);
+  }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const matches = (it, words) => {
