@@ -653,6 +653,7 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
   const { btn } = makeStyles(C);
   const [photo, setPhoto] = useState(null);
   const [photoState, setPhotoState] = useState("loading");
+  const [bigPdf, setBigPdf] = useState(false);
   const [data, setData] = useState({
     supplier: receipt.supplier || "",
     date: receipt.date || "",
@@ -695,6 +696,15 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
 
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, overflowY: "auto", padding: 12 }}>
+      {bigPdf && (
+        <div onClick={(e) => e.stopPropagation()} style={{ position: "fixed", inset: 0, zIndex: 300, background: C.card, display: "flex", flexDirection: "column" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderBottom: `1px solid ${C.border}` }}>
+            <button onClick={() => setBigPdf(false)} style={{ background: "none", border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 14, fontWeight: 600, cursor: "pointer", padding: "8px 14px" }}>← Retour</button>
+            <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>Facture PDF</div>
+          </div>
+          <iframe title="Facture PDF en grand" src={"/api/receipts-data?pdf=" + encodeURIComponent(receipt.id)} style={{ flex: 1, width: "100%", border: "none", background: "#fff" }} />
+        </div>
+      )}
       <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560, margin: "0 auto", background: C.card, borderRadius: 12, padding: 16, border: `1px solid ${C.border}` }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, position: "sticky", top: 0, zIndex: 5, background: C.card, padding: "6px 0" }}>
           <button onClick={onClose} style={{ background: "none", border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 14, fontWeight: 600, cursor: "pointer", padding: "8px 14px" }}>← Retour</button>
@@ -707,7 +717,7 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
           <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 12 }}>
             📧 {receipt.gmailFrom}<br />{receipt.gmailSubject}<br />
             <iframe title="Facture PDF" src={"/api/receipts-data?pdf=" + encodeURIComponent(receipt.id)} style={{ width: "100%", height: 420, border: `1px solid ${C.border}`, borderRadius: 8, margin: "8px 0", background: "#fff" }} />
-            <a href={"/api/receipts-data?pdf=" + encodeURIComponent(receipt.id)} target="_blank" rel="noreferrer" style={{ color: C.accent, marginRight: 14 }}>Ouvrir le PDF en grand</a>
+            <button onClick={() => setBigPdf(true)} style={{ background: "none", border: "none", padding: 0, color: C.accent, marginRight: 14, fontSize: 12, cursor: "pointer", textDecoration: "underline" }}>Ouvrir le PDF en grand</button>
             <a href={"https://mail.google.com/mail/#all/" + receipt.gmailMessageId} target="_blank" rel="noreferrer" style={{ color: C.accent }}>Ouvrir le courriel dans Gmail</a>
           </div>
         )}
