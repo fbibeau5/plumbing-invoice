@@ -1,0 +1,633 @@
+import React, { useState, useEffect, useMemo, useRef } from "react";
+
+// ── Catégories d'achats ──────────────────────────────────────────────────────
+export const CATEGORIES_ACHATS = [
+  "Matériaux",
+  "Outils",
+  "Location d'équipement",
+  "Essence / véhicule",
+  "Sous-traitance",
+  "Autre",
+];
+
+const fmt = (n) =>
+  new Intl.NumberFormat("fr-CA", { style: "currency", currency: "CAD" }).format(Number(n) || 0);
+
+const toNum = (v) => {
+  if (v === null || v === undefined || v === "") return 0;
+  const n = parseFloat(String(v).replace(",", ".").replace(/[^0-9.-]/g, ""));
+  return isNaN(n) ? 0 : n;
+};
+
+const monthLabel = (key) => {
+  const [y, m] = key.split("-").map(Number);
+  if (!y || !m) return "Date inconnue";
+  const s = new Date(y, m - 1, 1).toLocaleDateString("fr-CA", { month: "long", year: "numeric" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+const newId = () => "r_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+// ── Photo: réduit l'image pour garder le stockage léger ──────────────────────
+function compressImage(file, maxSide = 1400, quality = 0.72) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Image illisible"));
+    };
+    img.src = url;
+  });
+}
+
+// ── Lecture du reçu par Claude (via /api/parse) ──────────────────────────────
+async function readReceipt(dataUrl, knownSuppliers) {
+  const today = new Date().toISOString().slice(0, 10);
+  const prompt = `Tu lis la photo d'un reçu ou d'une facture d'achat d'un entrepreneur plombier au Québec.
+Date d'aujourd'hui: ${today}.
+
+Retourne UNIQUEMENT un objet JSON (sans texte autour, sans backticks) avec ces champs:
+{
+  "readable": true/false (false si la photo n'est pas un reçu ou est illisible),
+  "supplier": nom court du commerce, sans numéro de succursale ni adresse (ex: "Home Depot", "Réno-Dépôt", "Canac", "Wolseley", "Deschênes", "Petro-Canada"),
+  "date": "YYYY-MM-DD" (si l'année est absente, utilise l'année courante),
+  "invoiceNumber": numéro de facture/reçu ou "",
+  "subtotal": sous-total avant taxes (nombre) ou null,
+  "tps": TPS/GST (nombre) ou null,
+  "tvq": TVQ/QST (nombre) ou null,
+  "total": total payé incluant les taxes (nombre) ou null,
+  "category": une de ${JSON.stringify(CATEGORIES_ACHATS)},
+  "notes": très courte description de l'achat (max 80 caractères)
+}
+Fournisseurs déjà connus: ${JSON.stringify(knownSuppliers)}. Si c'est le même commerce, réutilise EXACTEMENT le même nom.
+Les montants sont des nombres avec un point décimal. N'invente jamais un chiffre: mets null si tu ne le vois pas.`;
+
+  const response = await fetch("/api/parse", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-5",
+      max_tokens: 1000,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: "image/jpeg", data: dataUrl.split(",")[1] } },
+            { type: "text", text: prompt },
+          ],
+        },
+      ],
+    }),
+  });
+  const data = await response.json();
+  if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
+  if (!data.content || !Array.isArray(data.content)) throw new Error("Réponse invalide");
+  const raw = data.content.map((i) => i.text || "").join("");
+  const clean = raw.replace(/```json|```/g, "").trim();
+  return JSON.parse(clean);
+}
+
+function normalizeRead(r) {
+  const subtotal = r.subtotal ?? "";
+  const tps = r.tps ?? "";
+  const tvq = r.tvq ?? "";
+  let total = r.total ?? "";
+  if (total === "" && subtotal !== "") total = +(toNum(subtotal) + toNum(tps) + toNum(tvq)).toFixed(2);
+  return {
+    supplier: r.supplier || "",
+    date: /^\d{4}-\d{2}-\d{2}$/.test(r.date || "") ? r.date : "",
+    invoiceNumber: r.invoiceNumber || "",
+    subtotal: subtotal === "" ? "" : String(subtotal),
+    tps: tps === "" ? "" : String(tps),
+    tvq: tvq === "" ? "" : String(tvq),
+    total: total === "" ? "" : String(total),
+    category: CATEGORIES_ACHATS.includes(r.category) ? r.category : "Autre",
+    notes: r.notes || "",
+  };
+}
+
+const balanceWarning = (d) => {
+  if (d.subtotal === "" || d.total === "") return false;
+  return Math.abs(toNum(d.subtotal) + toNum(d.tps) + toNum(d.tvq) - toNum(d.total)) > 0.05;
+};
+
+// ── Styles partagés ──────────────────────────────────────────────────────────
+function makeStyles(C) {
+  return {
+    card: { background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: 14, marginBottom: 12 },
+    input: {
+      width: "100%", boxSizing: "border-box", padding: "9px 10px", fontSize: 16, fontFamily: "inherit",
+      background: C.inputBg, color: C.text, border: `1px solid ${C.border}`, borderRadius: 8,
+    },
+    label: { fontSize: 11, color: C.textMuted, marginBottom: 3, display: "block" },
+    btn: (bg, color = "white") => ({
+      padding: "10px 16px", background: bg, color, border: "none", borderRadius: 8, cursor: "pointer",
+      fontFamily: "inherit", fontSize: 14, fontWeight: 700, touchAction: "manipulation",
+    }),
+  };
+}
+
+function Fields({ C, data, onChange }) {
+  const { input, label } = makeStyles(C);
+  return (
+  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+    <div style={{ gridColumn: "1 / -1" }}>
+      <span style={label}>Fournisseur</span>
+      <input style={input} list="achats-suppliers" value={data.supplier} onChange={(e) => onChange("supplier", e.target.value)} />
+    </div>
+    <div>
+      <span style={label}>Date</span>
+      <input style={input} type="date" value={data.date} onChange={(e) => onChange("date", e.target.value)} />
+    </div>
+    <div>
+      <span style={label}>No facture</span>
+      <input style={input} value={data.invoiceNumber} onChange={(e) => onChange("invoiceNumber", e.target.value)} />
+    </div>
+    <div>
+      <span style={label}>Sous-total</span>
+      <input style={input} inputMode="decimal" value={data.subtotal} onChange={(e) => onChange("subtotal", e.target.value)} />
+    </div>
+    <div>
+      <span style={label}>Total</span>
+      <input style={input} inputMode="decimal" value={data.total} onChange={(e) => onChange("total", e.target.value)} />
+    </div>
+    <div>
+      <span style={label}>TPS</span>
+      <input style={input} inputMode="decimal" value={data.tps} onChange={(e) => onChange("tps", e.target.value)} />
+    </div>
+    <div>
+      <span style={label}>TVQ</span>
+      <input style={input} inputMode="decimal" value={data.tvq} onChange={(e) => onChange("tvq", e.target.value)} />
+    </div>
+    <div style={{ gridColumn: "1 / -1" }}>
+      <span style={label}>Catégorie</span>
+      <select style={input} value={data.category} onChange={(e) => onChange("category", e.target.value)}>
+        {CATEGORIES_ACHATS.map((c) => (
+          <option key={c} value={c}>{c}</option>
+        ))}
+      </select>
+    </div>
+    <div style={{ gridColumn: "1 / -1" }}>
+      <span style={label}>Notes</span>
+      <input style={input} value={data.notes} onChange={(e) => onChange("notes", e.target.value)} />
+    </div>
+  </div>
+);
+}
+
+function Bars({ C, entries }) {
+  const max = Math.max(1, ...entries.map((e) => e[1]));
+  return entries.map(([name, val]) => (
+    <div key={name} style={{ marginBottom: 7 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: C.text }}>
+        <span>{name}</span>
+        <span style={{ fontWeight: 700 }}>{fmt(val)}</span>
+      </div>
+      <div style={{ height: 6, background: C.inputBg, borderRadius: 3, marginTop: 3 }}>
+        <div style={{ width: `${(val / max) * 100}%`, height: "100%", background: C.accent, borderRadius: 3 }} />
+      </div>
+    </div>
+  ));
+}
+
+// ── Composant principal ──────────────────────────────────────────────────────
+export default function Achats({ C, isMobile }) {
+  const [receipts, setReceipts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [drafts, setDrafts] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [period, setPeriod] = useState("ALL");
+  const [catFilter, setCatFilter] = useState("ALL");
+  const [search, setSearch] = useState("");
+  const [detail, setDetail] = useState(null); // reçu ouvert
+  const fileRef = useRef(null);
+
+  const loadReceipts = () => {
+    setLoading(true);
+    fetch("/api/receipts-data")
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data)) setReceipts(data);
+        else setLoadError("Réponse inattendue du serveur");
+        setLoading(false);
+      })
+      .catch((e) => {
+        setLoadError(e.message);
+        setLoading(false);
+      });
+  };
+  useEffect(loadReceipts, []);
+
+  const knownSuppliers = useMemo(
+    () => [...new Set(receipts.map((r) => r.supplier).filter(Boolean))].slice(0, 60),
+    [receipts]
+  );
+
+  const isDuplicate = (d) =>
+    receipts.some(
+      (r) =>
+        r.supplier.toLowerCase() === (d.supplier || "").toLowerCase() &&
+        r.date === d.date &&
+        Math.abs(toNum(r.total) - toNum(d.total)) < 0.01
+    );
+
+  // ── Ajout de photos ────────────────────────────────────────────────────────
+  const onFiles = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+
+    const items = files.map((f) => ({ tmpId: newId(), file: f, status: "reading", photo: null, data: null, error: null }));
+    setDrafts((prev) => [...prev, ...items.map(({ file, ...rest }) => rest)]);
+
+    const patch = (tmpId, fields) =>
+      setDrafts((prev) => prev.map((d) => (d.tmpId === tmpId ? { ...d, ...fields } : d)));
+
+    const queue = [...items];
+    const worker = async () => {
+      while (queue.length) {
+        const it = queue.shift();
+        try {
+          const photo = await compressImage(it.file);
+          patch(it.tmpId, { photo });
+          const read = await readReceipt(photo, knownSuppliers);
+          if (read.readable === false) {
+            patch(it.tmpId, { status: "error", error: "Ce n'est pas un reçu lisible. Reprends la photo." });
+          } else {
+            patch(it.tmpId, { status: "ready", data: normalizeRead(read) });
+          }
+        } catch (err) {
+          patch(it.tmpId, { status: "error", error: err.message || "Erreur de lecture" });
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+  };
+
+  const editDraft = (tmpId, field, value) =>
+    setDrafts((prev) => prev.map((d) => (d.tmpId === tmpId ? { ...d, data: { ...d.data, [field]: value } } : d)));
+
+  const removeDraft = (tmpId) => setDrafts((prev) => prev.filter((d) => d.tmpId !== tmpId));
+
+  const saveDraft = async (d) => {
+    const id = newId();
+    const receipt = {
+      id,
+      supplier: (d.data.supplier || "").trim() || "Fournisseur inconnu",
+      date: d.data.date || new Date().toISOString().slice(0, 10),
+      invoiceNumber: d.data.invoiceNumber || "",
+      subtotal: toNum(d.data.subtotal),
+      tps: toNum(d.data.tps),
+      tvq: toNum(d.data.tvq),
+      total: toNum(d.data.total),
+      category: d.data.category,
+      notes: d.data.notes || "",
+      createdAt: new Date().toISOString(),
+    };
+    const res = await fetch("/api/receipts-data", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "add", receipt, photo: d.photo }),
+    });
+    const out = await res.json();
+    if (!res.ok || out.error) throw new Error(out.error || "Erreur de sauvegarde");
+    setReceipts((prev) => [receipt, ...prev]);
+    removeDraft(d.tmpId);
+  };
+
+  const saveOne = async (d) => {
+    setSaving(true);
+    try {
+      await saveDraft(d);
+    } catch (e) {
+      setDrafts((prev) => prev.map((x) => (x.tmpId === d.tmpId ? { ...x, error: e.message } : x)));
+    }
+    setSaving(false);
+  };
+
+  const saveAll = async () => {
+    setSaving(true);
+    for (const d of drafts.filter((x) => x.status === "ready")) {
+      try {
+        await saveDraft(d); // un à la fois pour ne pas écraser l'index
+      } catch (e) {
+        setDrafts((prev) => prev.map((x) => (x.tmpId === d.tmpId ? { ...x, error: e.message } : x)));
+      }
+    }
+    setSaving(false);
+  };
+
+  // ── Modifier / supprimer un reçu existant ──────────────────────────────────
+  const updateReceipt = async (id, fields) => {
+    await fetch("/api/receipts-data", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "update", id, fields }),
+    });
+    setReceipts((prev) => prev.map((r) => (r.id === id ? { ...r, ...fields } : r)));
+    setDetail(null);
+  };
+
+  const deleteReceipt = async (id) => {
+    await fetch("/api/receipts-data", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete", id }),
+    });
+    setReceipts((prev) => prev.filter((r) => r.id !== id));
+    setDetail(null);
+  };
+
+  // ── Filtres & totaux ───────────────────────────────────────────────────────
+  const months = useMemo(
+    () => [...new Set(receipts.map((r) => (r.date || "").slice(0, 7)).filter(Boolean))].sort().reverse(),
+    [receipts]
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return receipts
+      .filter((r) => period === "ALL" || (r.date || "").startsWith(period))
+      .filter((r) => catFilter === "ALL" || r.category === catFilter)
+      .filter(
+        (r) =>
+          !q ||
+          r.supplier.toLowerCase().includes(q) ||
+          (r.notes || "").toLowerCase().includes(q) ||
+          (r.invoiceNumber || "").toLowerCase().includes(q)
+      )
+      .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  }, [receipts, period, catFilter, search]);
+
+  const totals = useMemo(() => {
+    const t = { total: 0, tps: 0, tvq: 0, byCat: {}, bySupplier: {} };
+    filtered.forEach((r) => {
+      t.total += r.total || 0;
+      t.tps += r.tps || 0;
+      t.tvq += r.tvq || 0;
+      t.byCat[r.category] = (t.byCat[r.category] || 0) + (r.total || 0);
+      t.bySupplier[r.supplier] = (t.bySupplier[r.supplier] || 0) + (r.total || 0);
+    });
+    return t;
+  }, [filtered]);
+
+  const grouped = useMemo(() => {
+    const g = {};
+    filtered.forEach((r) => {
+      const k = (r.date || "").slice(0, 7) || "inconnu";
+      (g[k] = g[k] || []).push(r);
+    });
+    return Object.entries(g).sort((a, b) => b[0].localeCompare(a[0]));
+  }, [filtered]);
+
+  const exportCsv = () => {
+    const money = (n) => String(Number(n || 0).toFixed(2)).replace(".", ",");
+    const esc = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+    const rows = [["Date", "Fournisseur", "No facture", "Catégorie", "Sous-total", "TPS", "TVQ", "Total", "Notes"]];
+    filtered.forEach((r) =>
+      rows.push([r.date, r.supplier, r.invoiceNumber, r.category, money(r.subtotal), money(r.tps), money(r.tvq), money(r.total), r.notes])
+    );
+    const csv = "﻿" + rows.map((row) => row.map(esc).join(";")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `achats_${period === "ALL" ? "tous" : period}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const { card, input, btn } = makeStyles(C);
+
+  const readyCount = drafts.filter((d) => d.status === "ready").length;
+  const topSuppliers = Object.entries(totals.bySupplier).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const catEntries = Object.entries(totals.byCat).sort((a, b) => b[1] - a[1]);
+
+  return (
+    <div style={{ maxWidth: 900, margin: "0 auto", paddingBottom: isMobile ? 90 : 24 }}>
+      <datalist id="achats-suppliers">
+        {knownSuppliers.map((s) => <option key={s} value={s} />)}
+      </datalist>
+
+      {/* En-tête + bouton d'ajout */}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 10, flexWrap: "wrap" }}>
+        <div style={{ fontSize: 16, fontWeight: 700, color: C.text }}>🧾 Achats ({receipts.length})</div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button onClick={exportCsv} disabled={!filtered.length} style={{ ...btn(C.inputBg, C.text), border: `1px solid ${C.border}`, opacity: filtered.length ? 1 : 0.5 }}>
+            ⬇️ CSV
+          </button>
+          <button onClick={() => fileRef.current && fileRef.current.click()} style={btn(C.accent)}>
+            📷 Ajouter des reçus
+          </button>
+        </div>
+        <input ref={fileRef} type="file" accept="image/*" multiple onChange={onFiles} style={{ display: "none" }} />
+      </div>
+
+      {/* Reçus en cours de lecture / à vérifier */}
+      {drafts.length > 0 && (
+        <div style={{ ...card, borderColor: C.accent }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, gap: 8 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>À vérifier ({drafts.length})</div>
+            {readyCount > 1 && (
+              <button disabled={saving} onClick={saveAll} style={{ ...btn("#16a34a"), opacity: saving ? 0.6 : 1 }}>
+                ✅ Tout sauvegarder ({readyCount})
+              </button>
+            )}
+          </div>
+          {drafts.map((d) => (
+            <div key={d.tmpId} style={{ borderTop: `1px solid ${C.border}`, paddingTop: 12, marginTop: 12 }}>
+              <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+                {d.photo && <img src={d.photo} alt="" style={{ width: 64, height: 84, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.border}` }} />}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  {d.status === "reading" && <div style={{ color: C.textMuted, fontSize: 13 }}>⏳ Claude lit le reçu…</div>}
+                  {d.status === "error" && (
+                    <div>
+                      <div style={{ color: "#dc2626", fontSize: 13, marginBottom: 8 }}>⚠️ {d.error}</div>
+                      <button onClick={() => removeDraft(d.tmpId)} style={btn("#dc2626")}>Retirer</button>
+                    </div>
+                  )}
+                  {d.status === "ready" && (
+                    <div>
+                      <Fields C={C} data={d.data} onChange={(f, v) => editDraft(d.tmpId, f, v)} />
+                      {isDuplicate(d.data) && (
+                        <div style={{ color: "#d97706", fontSize: 12, marginTop: 8 }}>⚠️ Un reçu identique (même fournisseur, date et total) existe déjà.</div>
+                      )}
+                      {balanceWarning(d.data) && (
+                        <div style={{ color: "#d97706", fontSize: 12, marginTop: 8 }}>⚠️ Sous-total + taxes ne donne pas le total. Vérifie les montants.</div>
+                      )}
+                      {d.error && <div style={{ color: "#dc2626", fontSize: 12, marginTop: 8 }}>{d.error}</div>}
+                      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                        <button disabled={saving} onClick={() => saveOne(d)} style={{ ...btn("#16a34a"), flex: 1, opacity: saving ? 0.6 : 1 }}>Sauvegarder</button>
+                        <button onClick={() => removeDraft(d.tmpId)} style={{ ...btn(C.inputBg, C.textMuted), border: `1px solid ${C.border}` }}>Annuler</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {loading && <div style={{ color: C.textMuted, fontSize: 13 }}>Chargement…</div>}
+      {loadError && <div style={{ color: "#dc2626", fontSize: 13 }}>⚠️ {loadError}</div>}
+
+      {!loading && receipts.length === 0 && drafts.length === 0 && (
+        <div style={{ ...card, textAlign: "center", color: C.textMuted, fontSize: 14, padding: 28 }}>
+          Aucun reçu pour l'instant.<br />Appuie sur « Ajouter des reçus » et prends tes photos.
+        </div>
+      )}
+
+      {receipts.length > 0 && (
+        <>
+          {/* Filtres */}
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "1fr 1fr 2fr", gap: 8, marginBottom: 12 }}>
+            <select style={input} value={period} onChange={(e) => setPeriod(e.target.value)}>
+              <option value="ALL">Toutes les dates</option>
+              {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+            </select>
+            <select style={input} value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
+              <option value="ALL">Toutes catégories</option>
+              {CATEGORIES_ACHATS.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <input style={{ ...input, gridColumn: isMobile ? "1 / -1" : "auto" }} placeholder="🔍 Fournisseur, note, no facture…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+
+          {/* Totaux */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8, marginBottom: 12 }}>
+            <div style={{ ...card, marginBottom: 0, gridColumn: "1 / -1" }}>
+              <div style={{ fontSize: 11, color: C.textMuted }}>Total dépensé ({filtered.length} reçus)</div>
+              <div style={{ fontSize: 26, fontWeight: 800, color: C.accent }}>{fmt(totals.total)}</div>
+            </div>
+            <div style={{ ...card, marginBottom: 0 }}>
+              <div style={{ fontSize: 11, color: C.textMuted }}>TPS payée</div>
+              <div style={{ fontSize: 17, fontWeight: 700, color: C.text }}>{fmt(totals.tps)}</div>
+            </div>
+            <div style={{ ...card, marginBottom: 0 }}>
+              <div style={{ fontSize: 11, color: C.textMuted }}>TVQ payée</div>
+              <div style={{ fontSize: 17, fontWeight: 700, color: C.text }}>{fmt(totals.tvq)}</div>
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 12 }}>
+            <div style={card}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 10 }}>Par catégorie</div>
+              <Bars C={C} entries={catEntries} />
+            </div>
+            <div style={card}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 10 }}>Par fournisseur</div>
+              <Bars C={C} entries={topSuppliers} />
+            </div>
+          </div>
+
+          {/* Liste par mois */}
+          {grouped.map(([key, list]) => (
+            <div key={key} style={{ marginTop: 8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontWeight: 700, color: C.text, margin: "10px 2px 6px" }}>
+                <span>{key === "inconnu" ? "Date inconnue" : monthLabel(key)}</span>
+                <span style={{ color: C.accent }}>{fmt(list.reduce((s, r) => s + (r.total || 0), 0))}</span>
+              </div>
+              {list.map((r) => (
+                <div key={r.id} onClick={() => setDetail(r)} style={{ ...card, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, cursor: "pointer", padding: 12, marginBottom: 6 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: C.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.supplier}</div>
+                    <div style={{ fontSize: 12, color: C.textMuted }}>{r.date} · {r.category}</div>
+                  </div>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: C.text, whiteSpace: "nowrap" }}>{fmt(r.total)}</div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </>
+      )}
+
+      {detail && (
+        <ReceiptDetail
+          receipt={detail}
+          C={C}
+          onClose={() => setDetail(null)}
+          onSave={updateReceipt}
+          onDelete={deleteReceipt}
+        />
+      )}
+    </div>
+  );
+}
+
+// ── Détail d'un reçu: photo + modification + suppression ─────────────────────
+function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
+  const { btn } = makeStyles(C);
+  const [photo, setPhoto] = useState(null);
+  const [photoState, setPhotoState] = useState("loading");
+  const [data, setData] = useState({
+    supplier: receipt.supplier || "",
+    date: receipt.date || "",
+    invoiceNumber: receipt.invoiceNumber || "",
+    subtotal: String(receipt.subtotal ?? ""),
+    tps: String(receipt.tps ?? ""),
+    tvq: String(receipt.tvq ?? ""),
+    total: String(receipt.total ?? ""),
+    category: receipt.category || "Autre",
+    notes: receipt.notes || "",
+  });
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/receipts-data?photo=" + encodeURIComponent(receipt.id))
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((j) => alive && (setPhoto(j.photo), setPhotoState("ok")))
+      .catch(() => alive && setPhotoState("none"));
+    return () => { alive = false; };
+  }, [receipt.id]);
+
+  const save = () =>
+    onSave(receipt.id, {
+      supplier: data.supplier.trim() || "Fournisseur inconnu",
+      date: data.date,
+      invoiceNumber: data.invoiceNumber,
+      subtotal: toNum(data.subtotal),
+      tps: toNum(data.tps),
+      tvq: toNum(data.tvq),
+      total: toNum(data.total),
+      category: data.category,
+      notes: data.notes,
+    });
+
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, overflowY: "auto", padding: 12 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560, margin: "0 auto", background: C.card, borderRadius: 12, padding: 16, border: `1px solid ${C.border}` }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>Reçu</div>
+          <button onClick={onClose} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 22, cursor: "pointer" }}>✕</button>
+        </div>
+        {photoState === "loading" && <div style={{ color: C.textMuted, fontSize: 13, marginBottom: 12 }}>Chargement de la photo…</div>}
+        {photoState === "ok" && <img src={photo} alt="Reçu" style={{ width: "100%", borderRadius: 8, border: `1px solid ${C.border}`, marginBottom: 14 }} />}
+        {photoState === "none" && <div style={{ color: C.textMuted, fontSize: 13, marginBottom: 12 }}>Aucune photo disponible.</div>}
+        <Fields C={C} data={data} onChange={(f, v) => setData((p) => ({ ...p, [f]: v }))} />
+        <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+          <button onClick={save} style={{ ...btn("#16a34a"), flex: 1 }}>Enregistrer</button>
+          <button
+            onClick={() => window.confirm("Supprimer ce reçu et sa photo?") && onDelete(receipt.id)}
+            style={btn("#dc2626")}
+          >
+            🗑️
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
