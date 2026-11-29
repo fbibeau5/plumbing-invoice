@@ -293,7 +293,7 @@ export default async function handler(req, res) {
       u.searchParams.set('n', String(n));
       const again = summary.leftover > 0 && summary.scanned > 0 && n < 40;
       const next = u.pathname + u.search;
-      const esc = (t) => String(t).replace(/[<>&]/g, '');
+      const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.status(200).send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${again ? `<meta http-equiv="refresh" content="1;url=${esc(next)}">` : ''}<title>Import</title></head><body style="font-family:system-ui;padding:24px;max-width:560px;margin:auto"><h2>${again ? '⏳ Lecture en cours…' : summary.leftover === 0 ? '✅ Terminé' : '⚠️ Arrêté'}</h2><p>Passage ${n} : ${summary.scanned} courriels lus, ${summary.added} factures ajoutées.</p><p><b>Reste à lire : ${summary.leftover}</b></p>${summary.errors.length ? `<p style="color:#b45309">Erreurs (réessayées au prochain passage) : ${summary.errors.length}<br>${esc(summary.errors.join(' | ')).slice(0, 600)}</p>` : ''}${again ? '<p>Ne ferme pas cette page, elle se recharge toute seule.</p>' : ''}</body></html>`);
     }
