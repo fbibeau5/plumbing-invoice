@@ -9,6 +9,39 @@ const redis = new Redis({
 const INDEX_KEY = 'plombinvoice_receipts_v1';
 const photoKey = (id) => `plombinvoice_receipt_photo_${id}`;
 
+
+// Facture PDF d'un courriel: relue à la demande depuis Gmail (rien n'est copié dans Redis)
+async function gmailPdf(receipt) {
+  const refresh = await redis.get('google_gmail_refresh_token');
+  if (!refresh) throw new Error('Gmail non connecté');
+  const t = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: process.env.GOOGLE_CLIENT_ID,
+      client_secret: process.env.GOOGLE_CLIENT_SECRET,
+      refresh_token: refresh,
+      grant_type: 'refresh_token',
+    }).toString(),
+  }).then((r) => r.json());
+  if (!t.access_token) throw new Error('Jeton Google refusé');
+  const h = { Authorization: 'Bearer ' + t.access_token };
+  const base = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/' + receipt.gmailMessageId;
+  const msg = await fetch(base + '?format=full', { headers: h }).then((r) => r.json());
+  const parts = [];
+  const walk = (p) => {
+    if (!p) return;
+    if (p.filename && /\.pdf$/i.test(p.filename) && p.body && p.body.attachmentId) parts.push(p);
+    (p.parts || []).forEach(walk);
+  };
+  walk(msg.payload);
+  if (!parts.length) throw new Error('PDF introuvable dans le courriel');
+  const suffix = String(receipt.id).split('_').pop();
+  const part = parts.find((p) => p.body.attachmentId.slice(-6) === suffix) || parts[0];
+  const att = await fetch(base + '/attachments/' + part.body.attachmentId, { headers: h }).then((r) => r.json());
+  return Buffer.from(att.data.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
 
@@ -19,6 +52,16 @@ export default async function handler(req, res) {
         const photo = await redis.get(photoKey(String(req.query.photo)));
         if (!photo) return res.status(404).json({ error: 'Photo introuvable' });
         return res.status(200).json({ photo });
+      }
+      if (req.query && req.query.pdf) {
+        const all = (await redis.get(INDEX_KEY)) || [];
+        const rec = all.find((r) => r.id === String(req.query.pdf));
+        if (!rec || !rec.gmailMessageId) return res.status(404).json({ error: 'Facture introuvable' });
+        const buf = await gmailPdf(rec);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', 'inline; filename="facture.pdf"');
+        res.setHeader('Cache-Control', 'private, max-age=3600');
+        return res.status(200).send(buf);
       }
       const list = (await redis.get(INDEX_KEY)) || [];
       return res.status(200).json(list);

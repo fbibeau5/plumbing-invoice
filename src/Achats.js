@@ -705,6 +705,8 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
         {receipt.source === "email" && (
           <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 12 }}>
             📧 {receipt.gmailFrom}<br />{receipt.gmailSubject}<br />
+            <iframe title="Facture PDF" src={"/api/receipts-data?pdf=" + encodeURIComponent(receipt.id)} style={{ width: "100%", height: 420, border: `1px solid ${C.border}`, borderRadius: 8, margin: "8px 0", background: "#fff" }} />
+            <a href={"/api/receipts-data?pdf=" + encodeURIComponent(receipt.id)} target="_blank" rel="noreferrer" style={{ color: C.accent, marginRight: 14 }}>Ouvrir le PDF en grand</a>
             <a href={"https://mail.google.com/mail/#all/" + receipt.gmailMessageId} target="_blank" rel="noreferrer" style={{ color: C.accent }}>Ouvrir le courriel dans Gmail</a>
           </div>
         )}
