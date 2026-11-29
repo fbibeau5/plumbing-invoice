@@ -1,6 +1,7 @@
 import { EmailPdfs } from "./PdfPages";
 import CatalogueFournisseurs from "./CatalogueFournisseurs";
 import Taxes from "./Taxes";
+import APayer from "./APayer";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 
 // ── Catégories d'achats ──────────────────────────────────────────────────────
@@ -361,6 +362,14 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
     setDetail(null);
   };
 
+  const setPaid = async (id, paid) => {
+    const fields = { paid, paidDate: paid ? new Date().toISOString().slice(0, 10) : "" };
+    setReceipts((prev) => prev.map((r) => (r.id === id ? { ...r, ...fields } : r)));
+    try {
+      await fetch("/api/receipts-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "update", id, fields }) });
+    } catch (e) { /* réessaie en rouvrant */ }
+  };
+
   const deleteReceipt = async (id) => {
     await fetch("/api/receipts-data", {
       method: "POST",
@@ -465,12 +474,13 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
       </datalist>
 
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-        {[["recus", "🧾 Reçus"], ["catalogue", "📦 Fournisseurs"], ["taxes", "🧮 Taxes"]].map(([id, label]) => (
+        {[["recus", "🧾 Reçus"], ["catalogue", "📦 Fourn."], ["taxes", "🧮 Taxes"], ["payer", "💳 À payer"]].map(([id, label]) => (
           <button key={id} onClick={() => setSection(id)} style={{ flex: 1, padding: "10px 8px", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer", border: `1px solid ${section === id ? C.accent : C.border}`, background: section === id ? C.accent : "transparent", color: section === id ? "#fff" : C.text }}>{label}</button>
         ))}
       </div>
       {section === "catalogue" && <CatalogueFournisseurs C={C} catalog={catalog} onUpdateCost={onUpdateCost} />}
       {section === "taxes" && <Taxes C={C} receipts={receipts} history={history} />}
+      {section === "payer" && <APayer C={C} receipts={receipts} onOpen={(r) => setDetail(r)} onSetPaid={setPaid} />}
       <div style={{ display: section === "recus" ? "block" : "none" }}>
       {/* En-tête + bouton d'ajout */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 10, flexWrap: "wrap" }}>
