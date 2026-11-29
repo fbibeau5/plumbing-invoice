@@ -16,7 +16,7 @@ const INDEX_KEY = 'plombinvoice_receipts_v1';
 const TOKEN_KEY = 'google_gmail_refresh_token';
 const DONE_KEY = 'email_import_done_v1';
 const CATEGORIES = ['Matériaux', 'Outils', "Location d'équipement", 'Essence / véhicule', 'Sous-traitance', 'Autre'];
-const SENDERS = (process.env.SUPPLIER_SENDERS || 'emco,noble,main,sutton,wolseley,deschenes,deschênes')
+const SENDERS = (process.env.SUPPLIER_SENDERS || 'mainmateriaux@gmail.com,nobleqc.ca,deschenes.ca,emcoltd.com,suttonplumbing.ca,wolseley')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
@@ -120,7 +120,8 @@ export default async function handler(req, res) {
 
   try {
     const token = await getAccessToken();
-    const q = `from:(${SENDERS.join(' OR ')}) has:attachment filename:pdf newer_than:7d`;
+    const days = Math.min(90, Math.max(1, parseInt(req.query && req.query.days, 10) || 7));
+    const q = `from:(${SENDERS.join(' OR ')}) has:attachment filename:pdf newer_than:${days}d`;
     const list = await gmail(token, 'messages?maxResults=30&q=' + encodeURIComponent(q));
     const ids = (list.messages || []).map((m) => m.id);
 
