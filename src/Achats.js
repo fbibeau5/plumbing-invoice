@@ -115,6 +115,7 @@ function normalizeRead(r) {
     total: total === "" ? "" : String(total),
     category: CATEGORIES_ACHATS.includes(r.category) ? r.category : "Autre",
     notes: r.notes || "",
+    job: "",
   };
 }
 
@@ -180,6 +181,10 @@ function Fields({ C, data, onChange }) {
       </select>
     </div>
     <div style={{ gridColumn: "1 / -1" }}>
+      <span style={label}>Chantier / client (optionnel)</span>
+      <input style={input} list="achats-jobs" value={data.job || ""} onChange={(e) => onChange("job", e.target.value)} />
+    </div>
+    <div style={{ gridColumn: "1 / -1" }}>
       <span style={label}>Notes</span>
       <input style={input} value={data.notes} onChange={(e) => onChange("notes", e.target.value)} />
     </div>
@@ -214,6 +219,11 @@ export default function Achats({ C, isMobile }) {
   const [search, setSearch] = useState("");
   const [detail, setDetail] = useState(null); // reçu ouvert
   const fileRef = useRef(null);
+
+  const [history, setHistory] = useState([]);
+  useEffect(() => {
+    fetch("/api/history-data").then((r) => r.json()).then((j) => Array.isArray(j) && setHistory(j)).catch(() => {});
+  }, []);
 
   const loadReceipts = () => {
     setLoading(true);
@@ -300,6 +310,7 @@ export default function Achats({ C, isMobile }) {
       total: toNum(d.data.total),
       category: d.data.category,
       notes: d.data.notes || "",
+      job: (d.data.job || "").trim(),
       createdAt: new Date().toISOString(),
     };
     const res = await fetch("/api/receipts-data", {
@@ -398,12 +409,30 @@ export default function Achats({ C, isMobile }) {
     return Object.entries(g).sort((a, b) => b[0].localeCompare(a[0]));
   }, [filtered]);
 
+  // Matériaux facturés (historique) vs achetés (reçus approuvés), par chantier/client
+  const jobProfit = useMemo(() => {
+    const norm = (x) => String(x || "").trim().toLowerCase();
+    const jobs = {};
+    receipts.forEach((r) => {
+      if (!r.job) return;
+      const k = norm(r.job);
+      const cost = r.subtotal || Math.max(0, (r.total || 0) - (r.tps || 0) - (r.tvq || 0));
+      jobs[k] = jobs[k] || { name: r.job, cost: 0, invoiced: 0, matched: false };
+      jobs[k].cost += cost;
+    });
+    history.forEach((h) => {
+      const j = jobs[norm(h.clientName)];
+      if (j) { j.invoiced += h.subtotal || 0; j.matched = true; }
+    });
+    return Object.values(jobs).sort((a, b) => b.cost - a.cost);
+  }, [receipts, history]);
+
   const exportCsv = () => {
     const money = (n) => String(Number(n || 0).toFixed(2)).replace(".", ",");
     const esc = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
-    const rows = [["Date", "Fournisseur", "No facture", "Catégorie", "Sous-total", "TPS", "TVQ", "Total", "Notes"]];
+    const rows = [["Date", "Fournisseur", "No facture", "Catégorie", "Sous-total", "TPS", "TVQ", "Total", "Chantier", "Notes"]];
     filtered.forEach((r) =>
-      rows.push([r.date, r.supplier, r.invoiceNumber, r.category, money(r.subtotal), money(r.tps), money(r.tvq), money(r.total), r.notes])
+      rows.push([r.date, r.supplier, r.invoiceNumber, r.category, money(r.subtotal), money(r.tps), money(r.tvq), money(r.total), r.job || "", r.notes])
     );
     const csv = "﻿" + rows.map((row) => row.map(esc).join(";")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -424,6 +453,9 @@ export default function Achats({ C, isMobile }) {
 
   return (
     <div style={{ maxWidth: 900, margin: "0 auto", paddingBottom: isMobile ? 90 : 24 }}>
+      <datalist id="achats-jobs">
+        {[...new Set(history.map((h) => h.clientName).filter(Boolean))].map((n) => <option key={n} value={n} />)}
+      </datalist>
       <datalist id="achats-suppliers">
         {knownSuppliers.map((s) => <option key={s} value={s} />)}
       </datalist>
@@ -559,6 +591,29 @@ export default function Achats({ C, isMobile }) {
             </div>
           </div>
 
+          {jobProfit.length > 0 && (
+            <div style={{ ...card, marginTop: 12 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 2 }}>Matériaux par chantier</div>
+              <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 10 }}>Facturé (avant taxes, historique) vs acheté (avant taxes). Sans la main-d'œuvre.</div>
+              {jobProfit.map((j) => {
+                const margin = j.invoiced - j.cost;
+                return (
+                  <div key={j.name} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 0", borderTop: `1px solid ${C.border}`, fontSize: 12, color: C.text }}>
+                    <div style={{ fontWeight: 600, minWidth: 0 }}>{j.name}</div>
+                    <div style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                      <div>Acheté {fmt(j.cost)}</div>
+                      {j.matched ? (
+                        <div style={{ color: margin >= 0 ? "#16a34a" : "#dc2626", fontWeight: 700 }}>Facturé {fmt(j.invoiced)} · marge {fmt(margin)}</div>
+                      ) : (
+                        <div style={{ color: C.textMuted }}>Aucune facture au même nom</div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {/* Liste par mois */}
           {grouped.map(([key, list]) => (
             <div key={key} style={{ marginTop: 8 }}>
@@ -608,6 +663,7 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
     total: String(receipt.total ?? ""),
     category: receipt.category || "Autre",
     notes: receipt.notes || "",
+    job: receipt.job || "",
   });
 
   const isPending = receipt.status === "pending";
@@ -634,6 +690,7 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
       total: toNum(data.total),
       category: data.category,
       notes: data.notes,
+      job: (data.job || "").trim(),
     });
 
   return (
