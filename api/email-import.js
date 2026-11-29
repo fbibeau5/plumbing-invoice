@@ -24,6 +24,7 @@ const SENDERS = (process.env.SUPPLIER_SENDERS || 'mainmateriaux@gmail.com,nobleq
   .map((s) => s.trim())
   .filter(Boolean);
 const TIME_BUDGET_MS = 20000;
+let PDF_TIMEOUT_MS = 30000;
 const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
 const toNum = (v) => {
@@ -126,7 +127,7 @@ Fournisseurs déjà connus: ${JSON.stringify(knownSuppliers)}. Si c'est le même
 N'invente jamais un chiffre: mets null si tu ne le vois pas.`;
 
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 30000);
+  const timer = setTimeout(() => ctl.abort(), PDF_TIMEOUT_MS);
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     signal: ctl.signal,
     method: 'POST',
@@ -163,6 +164,7 @@ export default async function handler(req, res) {
   if (!ok) return res.status(401).json({ error: 'Non autorisé (CRON_SECRET requis)' });
 
   const started = Date.now();
+  PDF_TIMEOUT_MS = req.query && req.query.slow ? 52000 : 30000; // ?slow=1: un seul gros PDF à la fois
   const summary = { scanned: 0, added: 0, skipped: 0, errors: [], leftover: 0 };
 
   try {
@@ -257,7 +259,7 @@ export default async function handler(req, res) {
         }
       }
     };
-    await Promise.all([worker(), worker(), worker(), worker(), worker()]);
+    await Promise.all((req.query && req.query.slow ? [worker()] : [worker(), worker(), worker(), worker(), worker()]));
 
     if (added.length) {
       const fresh = (await redis.get(INDEX_KEY)) || [];
