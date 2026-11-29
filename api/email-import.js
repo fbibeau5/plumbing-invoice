@@ -23,7 +23,7 @@ const SENDERS = (process.env.SUPPLIER_SENDERS || 'mainmateriaux@gmail.com,nobleq
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
-const TIME_BUDGET_MS = 40000;
+const TIME_BUDGET_MS = 20000;
 const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
 const toNum = (v) => {
@@ -125,7 +125,10 @@ Retourne UNIQUEMENT un objet JSON (sans texte autour, sans backticks):
 Fournisseurs déjà connus: ${JSON.stringify(knownSuppliers)}. Si c'est le même, réutilise EXACTEMENT le même nom.
 N'invente jamais un chiffre: mets null si tu ne le vois pas.`;
 
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 30000);
   const r = await fetch('https://api.anthropic.com/v1/messages', {
+    signal: ctl.signal,
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -146,6 +149,7 @@ N'invente jamais un chiffre: mets null si tu ne le vois pas.`;
       ],
     }),
   });
+  clearTimeout(timer);
   const d = await r.json();
   if (d.error) throw new Error(d.error.message || 'Erreur Anthropic');
   const raw = (d.content || []).map((i) => i.text || '').join('');
