@@ -26,6 +26,7 @@ const SENDERS = (process.env.SUPPLIER_SENDERS || 'mainmateriaux@gmail.com,nobleq
   .filter(Boolean);
 const TIME_BUDGET_MS = 20000;
 let PDF_TIMEOUT_MS = 30000;
+let PDF_MODEL = 'claude-sonnet-4-5';
 const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
 const toNum = (v) => {
@@ -143,7 +144,7 @@ N'invente jamais un chiffre: mets null si tu ne le vois pas.`;
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
-      model: 'claude-sonnet-4-5',
+      model: PDF_MODEL,
       max_tokens: 8000,
       messages: [
         {
@@ -170,6 +171,7 @@ export default async function handler(req, res) {
   if (!ok) return res.status(401).json({ error: 'Non autorisé (CRON_SECRET requis)' });
 
   const started = Date.now();
+  PDF_MODEL = req.query && req.query.slow ? 'claude-haiku-4-5' : 'claude-sonnet-4-5'; // mode lent: modèle plus rapide pour les très longues factures
   PDF_TIMEOUT_MS = req.query && req.query.slow ? 52000 : 30000; // ?slow=1: un seul gros PDF à la fois
   const summary = { scanned: 0, added: 0, skipped: 0, errors: [], leftover: 0 };
 
@@ -322,7 +324,7 @@ export default async function handler(req, res) {
       u.searchParams.delete('rebuild'); // le nettoyage ne doit se faire qu'au premier passage
       u.searchParams.set('n', String(n));
       let next = u.pathname + u.search;
-      const finishedAll = summary.leftover === 0 && summary.errors.length === 0 && !req.query.slow;
+      const finishedAll = summary.leftover === 0 && summary.errors.length === 0;
       if (finishedAll) {
         const v = new URL(req.url, 'https://x.local');
         ['since', 'rebuild', 'n', 'days', 'slow'].forEach((k) => v.searchParams.delete(k));
@@ -331,7 +333,8 @@ export default async function handler(req, res) {
         next = v.pathname + v.search;
       }
       const billing = summary.errors.some((e) => /credit balance|billing/i.test(e));
-      const again = !billing && ((summary.leftover > 0 && summary.scanned > 0 && n < 40) || (finishedAll && n < 40));
+      const slowRetry = !!req.query.slow && summary.errors.length > 0 && summary.scanned > 0 && n < 8;
+      const again = !billing && ((summary.leftover > 0 && summary.scanned > 0 && n < 40) || (finishedAll && n < 40) || slowRetry);
       const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.status(200).send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${again ? `<meta http-equiv="refresh" content="1;url=${esc(next)}">` : ''}<title>Import</title></head><body style="font-family:system-ui;padding:24px;max-width:560px;margin:auto"><h2>${again ? '⏳ Lecture en cours…' : summary.leftover === 0 && summary.errors.length === 0 ? '✅ Terminé' : '⚠️ Arrêté — ' + summary.errors.length + ' erreur(s)'}</h2><p>Passage ${n} : ${summary.scanned} courriels lus, ${summary.added} factures ajoutées.</p><p><b>Reste à lire : ${summary.leftover}</b></p>${summary.errors.length ? `<p style="color:#b45309">Erreurs (réessayées au prochain passage) : ${summary.errors.length}<br>${esc(summary.errors.join(' | ')).slice(0, 600)}</p>` : ''}${again ? '<p>Ne ferme pas cette page, elle se recharge toute seule.</p>' : ''}</body></html>`);
