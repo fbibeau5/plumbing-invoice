@@ -25,6 +25,49 @@ const dimText = (d) => {
 // Nom standard d'un produit du catalogue Plomberie Révolution (toujours construit pareil)
 const catalogStd = (p) => [p.name, dimText(p.dim)].filter(Boolean).join(' ') + (p.category ? ' · ' + p.category : '');
 
+// --- Garde-fou diamètre: chez les fournisseurs, le premier nombre de la ligne est presque toujours le diamètre
+const NUM = String.raw`\d+(?:[-\s]\d+\s*[\/\\]\s*\d+|\s*[\/\\]\s*\d+|\.\d+)?`;
+const toNum = (t) => {
+  const x = String(t).trim().replace(/\\/g, '/');
+  let m = x.match(/^(\d+)[-\s]+(\d+)\s*\/\s*(\d+)$/);
+  if (m) return +m[1] + +m[2] / +m[3];
+  m = x.match(/^(\d+)\s*\/\s*(\d+)$/);
+  if (m) return +m[1] / +m[2];
+  const f = parseFloat(x);
+  return Number.isFinite(f) ? f : null;
+};
+// Diamètres au début d'une description fournisseur: "3 ABS..." → [3]; "2X1-1/2 ..." → [2, 1.5]
+export function leadSizes(desc) {
+  const t = String(desc || '').toUpperCase().replace(/["”'']/g, ' ').trim();
+  const re = new RegExp('^(' + NUM + ')((?:\\s*X\\s*' + NUM + ')*)(?![\\d.\\/])', 'i');
+  const m = t.match(re);
+  if (!m) return null;
+  const rest = t.slice(m[0].length);
+  if (/^(ML|OZ|LB|GAL|MM|CM)/.test(rest.trim())) return null;
+  const parts = [m[1], ...(m[2] ? m[2].split(/X/i).filter((x) => x.trim()) : [])].map(toNum).filter((n) => n != null);
+  return parts.length ? parts : null;
+}
+// Diamètres connus d'un produit du catalogue Révolution (dimension + nombres du nom)
+function catalogSizes(p) {
+  const out = new Set();
+  const dim = String(p.dim || '').trim();
+  const add = (str) => {
+    const re = new RegExp(NUM, 'g');
+    for (const m of String(str).replace(/\\/g, '/').matchAll(re)) { const n = toNum(m[0]); if (n != null) out.add(n); }
+  };
+  if (DIM[dim]) { add(DIM[dim].replace(' po', '')); } else add(dim.replace(/(ABS|BNQ)/gi, ''));
+  const hadDim = out.size > 0;
+  add(String(p.name || '').replace(/22\.5|\b45\b|\b90\b/g, ''));
+  return { sizes: out, hadDim };
+}
+// true = correspondance plausible (ou impossible à juger); false = diamètre incompatible
+export function sizeOk(supplierDesc, p) {
+  const lead = leadSizes(supplierDesc);
+  if (!lead || !p) return true;
+  const { sizes, hadDim } = catalogSizes(p);
+  if (!hadDim || !sizes.size) return true;
+  return lead.every((n) => [...sizes].some((c) => Math.abs(c - n) < 0.01));
+}
 
 const INDEX_KEY = 'plombinvoice_receipts_v1';
 const slugOf = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'inconnu';
@@ -83,6 +126,7 @@ async function askMatches(catalogText, items) {
   const rules = `Tu relies des items de fournisseurs de plomberie (Québec) au catalogue Plomberie Révolution.
 Pour chaque item, trouve le produit du catalogue qui est le MÊME article (même type, même dimension, même matériau). Ignore la marque, la langue (anglais/français), l'ordre des mots et les codes fournisseur.
 Repères: « ABS » = catégorie ROUGH ABS; « PVC » = produits dont le nom contient PVC (catégorie FOND DE TERRE); « BNQ » = FOND DE TERRE avec dimension BNQ; « PEX » = ROUGH PEX; « Uponor » = ROUGH UPONOR; « ProPress/cuivre » = ROUGH PROPRESS; fonte = FONTE. Dimensions: 1.5 = 1 1/2 po, Demi = 1/2 po, Trois-Quart = 3/4 po, POUCE = 1 po. Coude 90 = 90° elbow, TY = sanitary tee, Y = wye, Longueur = pipe length, Coupling = coupling.
+IMPORTANT — diamètre: chez les fournisseurs, le PREMIER nombre de la ligne est presque toujours le diamètre en pouces (« 3 ABS ADAPT… » = 3 po; « 1-1/2 ABS COUDE… » = 1 1/2 po; « 2X1-1/2 » = réduit 2 po x 1 1/2 po). Le diamètre du produit du catalogue doit être IDENTIQUE, sinon match = null. Respecte aussi les mots qui changent le produit (avec bouchon/cleanout, réduit, femelle vs mâle, regard, etc.): s'ils ne correspondent pas, match = null.
 Si aucun produit n'est équivalent de façon certaine, mets null. Ne devine pas entre deux dimensions.
 Réponds UNIQUEMENT par un tableau JSON: [{"i": numéro, "match": code du catalogue ou null}]`;
   const ctl = new AbortController();
@@ -124,6 +168,7 @@ Pour CHAQUE item reçu, retourne un objet. Réponds UNIQUEMENT par un tableau JS
 [{"i": numéro de l'item, "match": code du catalogue Plomberie Révolution si c'est le MÊME produit (même type ET même dimension/matière), sinon null, "std": nom standard français, "desc": description courte, "cat": catégorie}]
 
 Règles:
+- IMPORTANT — diamètre: chez les fournisseurs, le PREMIER nombre de la ligne est presque toujours le diamètre en pouces (« 3 ABS ADAPT… » = 3 po; « 1-1/2 ABS COUDE… » = 1 1/2 po; « 2X1-1/2 » = réduit 2 po x 1 1/2 po). Le diamètre du produit du catalogue doit être IDENTIQUE, sinon match = null. Respecte aussi les mots qui changent le produit (avec bouchon/cleanout, réduit, femelle vs mâle, regard, etc.): s'ils ne correspondent pas, match = null.
 - "match": mets un code SEULEMENT si le produit est vraiment équivalent (ex: "CAP EPREUVE DURE 1-1/2" ≠ "Cap Solide 1.5" si ce n'est pas le même article). En cas de doute: null.
 - "std": nom courant de plomberie, en français, SANS marque sauf si c'est essentiel (ex: Uponor, ProPress), format "Type [matière] dimension", dimensions en pouces avec fractions ("1 1/2 po", "3/4 po"), mêmes mots pour les mêmes produits (Coude, Réduit, Adaptateur mâle, Bouchon...). Si "match" est donné, le "std" sera remplacé par le nom du catalogue: mets quand même un nom.
 - "desc": UNE phrase de max 100 caractères qui explique à quoi sert l'article (sans inventer de caractéristiques précises que tu ne connais pas). Vide si "match" est donné.
@@ -193,12 +238,30 @@ async function runRematch(redis, sIndex, catalog, catalogText, started, budgetMs
       const r = map.get(it.k);
       if (!r || r.code === undefined) continue; // réponse manquante: on réessaiera
       it.rm = true;
-      const p = r.code != null ? catalog[String(r.code)] : null;
+      let p = r.code != null ? catalog[String(r.code)] : null;
+      if (p && !sizeOk(it.d, p)) p = null;
       if (p) { it.sc = p.code; it.s = catalogStd(p); it.sd = ''; }
     }
     await redis.set(supItemsKey(slug), items);
   }
   return { processed: results.length, remaining: Math.max(0, remainingTotal - results.length), phase: 'rematch', errors };
+}
+
+
+// Retire les liens au catalogue dont le diamètre ne correspond pas (une seule fois par item: it.v = 2)
+async function revalidate(redis, sIndex, catalog) {
+  let fixed = 0;
+  for (const slug of Object.keys(sIndex)) {
+    const items = (await redis.get(supItemsKey(slug))) || [];
+    let ch = false;
+    for (const it of items) {
+      if (it.v === 2) continue;
+      if (it.sc && !sizeOk(it.d, catalog[String(it.sc)])) { it.sc = null; it.s = null; it.sd = ''; fixed++; }
+      it.v = 2; ch = true;
+    }
+    if (ch) await redis.set(supItemsKey(slug), items);
+  }
+  return fixed;
 }
 
 // Un passage: traite jusqu'à BATCH*PARALLEL items. Retourne {processed, remaining, skipped}.
@@ -211,6 +274,7 @@ export async function runNormalize(redis, started, budgetMs = 45000) {
     const catalog = await loadCatalog(redis);
     const catalogText = Object.values(catalog).map((p) => `${p.code}|${p.name}|${dimText(p.dim)}|${p.category}`).join('\n');
     const usedNames = ((await redis.get(NAMES_KEY)) || []).slice(0, 400);
+    await revalidate(redis, sIndex, catalog).catch(() => {});
 
     // Items sans nom standard, tous fournisseurs confondus
     const todo = [];
@@ -233,7 +297,8 @@ export async function runNormalize(redis, started, budgetMs = 45000) {
           for (const o of out) {
             const src = g[o.i];
             if (!src) continue;
-            const p = o.match != null ? catalog[String(o.match)] : null;
+            let p = o.match != null ? catalog[String(o.match)] : null;
+            if (p && !sizeOk(src.it.d, p)) p = null;
             const std = p ? catalogStd(p) : String(o.std || src.it.d || '').trim().slice(0, 120) || src.it.d;
             results.push({ slug: src.slug, k: src.it.k, s: std, sc: p ? p.code : null, sd: p ? '' : String(o.desc || '').slice(0, 140), sg: String(o.cat || '').slice(0, 30) });
           }
