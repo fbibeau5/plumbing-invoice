@@ -51,7 +51,12 @@ async function saveItems(batches) {
         if (!desc && !code) continue;
         let price = toNum(l.unitPrice);
         const qty = toNum(l.quantity) || 1;
-        if (!price && toNum(l.lineTotal)) price = +(toNum(l.lineTotal) / qty).toFixed(4);
+        const lt = toNum(l.lineTotal);
+        // Le total de la ligne fait foi: prix par douzaine/centaine ou prix mal lu -> total ÷ quantité
+        if (lt && qty > 0) {
+          const per = lt / qty;
+          if (!price || Math.abs(price - per) / per > 0.03) price = +per.toFixed(4);
+        }
         if (!price) continue;
         const k = code ? 'c:' + normText(code).replace(/ /g, '') : 'd:' + normText(desc).slice(0, 60);
         const it = map.get(k) || { k, c: code, d: desc, u: '', p: 0, dt: '', n: 0, h: [] };
@@ -121,7 +126,7 @@ Retourne UNIQUEMENT un objet JSON (sans texte autour, sans backticks):
   "total": total avec taxes (nombre) ou null,
   "category": une de ${JSON.stringify(CATEGORIES)},
   "notes": courte description (max 80 caractères),
-  "lines": tableau des lignes d'items facturés (produits ou services seulement, PAS les taxes ni les sous-totaux): [{"code": code/SKU de l'article ou "", "description": description, "quantity": nombre, "unit": unité (ex: "ea","pi","m") ou "", "unitPrice": prix unitaire avant taxes (nombre), "lineTotal": total de la ligne (nombre)}]
+  "lines": tableau des lignes d'items facturés (produits ou services seulement, PAS les taxes ni les sous-totaux): [{"code": code/SKU de l'article ou "", "description": description, "quantity": nombre, "unit": unité (ex: "ea","pi","m") ou "", "unitPrice": prix pour UNE seule unité avant taxes (nombre; si la facture donne un prix par douzaine, centaine ou boîte, ou si quantité × prix ≠ total de la ligne, calcule total de la ligne ÷ quantité), "lineTotal": total de la ligne (nombre)}]
 }
 Fournisseurs déjà connus: ${JSON.stringify(knownSuppliers)}. Si c'est le même, réutilise EXACTEMENT le même nom.
 N'invente jamais un chiffre: mets null si tu ne le vois pas.`;
@@ -181,6 +186,13 @@ export default async function handler(req, res) {
       pageToken = list.nextPageToken || '';
     } while (pageToken && ids.length < 600);
 
+    if (req.query && req.query.rebuild) {
+      // Repart de zéro pour le catalogue seulement (les reçus ne sont pas touchés)
+      const idx = (await redis.get(SUP_INDEX_KEY)) || {};
+      for (const slug of Object.keys(idx)) await redis.del(supItemsKey(slug));
+      await redis.del(SUP_INDEX_KEY);
+      await redis.del(ITEMS_DONE_KEY);
+    }
     const done = new Set((await redis.smembers(DONE_KEY)) || []);
     const itemsDone = new Set((await redis.smembers(ITEMS_DONE_KEY)) || []);
     const todo = ids.filter((id) => !done.has(id) || !itemsDone.has(id));
