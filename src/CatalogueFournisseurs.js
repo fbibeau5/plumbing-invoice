@@ -130,6 +130,15 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
     return out.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, 200);
   }, [allItems, catalog]);
 
+  // Home Depot: tes vrais prix payés chez eux, comparés au coût de ton catalogue quand l'item est reconnu
+  const hdItems = useMemo(() => {
+    if (!allItems || !suppliers) return null;
+    const isHd = (sl) => /home-?depot|homedepot/.test(sl) || /home\s*depot/i.test((suppliers[sl] || {}).name || "");
+    const q2 = norm(q).split(/\s+/).filter(Boolean);
+    return allItems.filter((it) => isHd(it._sl) && matches(it, q2)).sort((a, b) => title(a).localeCompare(title(b), "fr")).slice(0, 300);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allItems, suppliers, q]);
+
   const chip = (active) => ({
     padding: "8px 12px", borderRadius: 999, fontSize: 13, fontWeight: 600, cursor: "pointer",
     border: `1px solid ${active ? C.accent : C.border}`, background: active ? C.accent : "transparent", color: active ? "#fff" : C.text,
@@ -148,7 +157,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
   return (
     <div>
       <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-        {[["fournisseur", "Par fournisseur"], ["tous", "Comparer"], ["hausses", "📈 Prix"], ["couts", "💲 Coûts"]].map(([id, label]) => (
+        {[["fournisseur", "Par fournisseur"], ["tous", "Comparer"], ["hausses", "📈 Prix"], ["couts", "💲 Coûts"], ["hd", "🏠 Home Depot"]].map(([id, label]) => (
           <button key={id} onClick={() => setMode(id)} style={{ ...chip(mode === id), flex: 1, padding: "8px 6px", fontSize: 12 }}>{label}</button>
         ))}
       </div>
@@ -159,7 +168,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
           </button>
         ))}
       </div>}
-      {(mode === "fournisseur" || mode === "tous") && <form onSubmit={(e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); }} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
+      {(mode === "fournisseur" || mode === "tous" || mode === "hd") && <form onSubmit={(e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); }} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
         <input
           type="search"
           enterKeyHint="search"
@@ -235,6 +244,34 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
           </div>
         </div>
       ))}
+      {mode === "hd" && hdItems === null && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Chargement…</div>}
+      {mode === "hd" && hdItems && !hdItems.length && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Aucun achat Home Depot trouvé pour l'instant. Les factures de Home Depot reçues par courriel (PDF) s'ajoutent ici automatiquement.</div>}
+      {mode === "hd" && hdItems && hdItems.map((it) => {
+        const cat = it.sc ? catalog[String(it.sc)] : null;
+        const pct = cat && cat.cost > 0 ? (it.p - cat.cost) / cat.cost : null;
+        return (
+          <div key={it._sl + it.k} onClick={() => setOpen(open === it.k ? "" : it.k)} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", marginBottom: 6, cursor: "pointer" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{title(it)}</div>
+                {it.d && <div style={{ fontSize: 12, color: C.textMuted }}>Nom chez Home Depot : {it.d}{it.c ? " (code " + it.c + ")" : ""}</div>}
+                <div style={{ fontSize: 12, color: C.textMuted }}>acheté {it.n}× · dernier achat {it.dt}</div>
+                {cat && <div style={{ fontSize: 12, color: C.text }}>Ton catalogue : {cat.name}{cat.dim ? " " + cat.dim : ""} — coût {money(cat.cost)}{pct !== null ? <b style={{ color: pct > 0 ? "#16a34a" : "#dc2626" }}> · Home Depot {pct > 0 ? "+" : ""}{(pct * 100).toFixed(0)} %</b> : null}</div>}
+              </div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: C.text, whiteSpace: "nowrap" }}>{money(it.p)}{it.u ? " /" + it.u : ""}</div>
+            </div>
+            {open === it.k && (
+              <div style={{ marginTop: 8, borderTop: `1px solid ${C.border}`, paddingTop: 6 }}>
+                {(it.h || []).map((h, i) => (
+                  <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: C.textMuted, padding: "2px 0" }}>
+                    <span>{h[0]}{h[3] ? " · fact. " + h[3] : ""}</span><span>{h[2]} × {money(h[1])}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
       {mode === "hausses" && changes === null && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Chargement…</div>}
       {mode === "hausses" && changes && !changes.length && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Aucune variation de prix de 8 % ou plus dans les 6 derniers mois.</div>}
       {mode === "hausses" && changes && changes.map((c) => (

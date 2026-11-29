@@ -216,3 +216,17 @@ function fixMojibake(src) {
 instead of `'Ã\u00A0'` (NBSP) to fix `à`, leaving some occurrences broken. A subsequent
 re-encode then shifted the lead byte from 0xC3 to 0xCD for those characters, creating
 a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety net.
+
+---
+
+## Achats / Fournisseurs (ajouté nov. 2026)
+
+- **Onglet Achats** (`src/Achats.js`): 3 sections — Reçus (photos + factures courriel « à vérifier »), Fournisseurs (`src/CatalogueFournisseurs.js`), Taxes (`src/Taxes.js`).
+- **Import Gmail** (`api/email-import.js`, cron `0 9 */2 * *`, protégé par `CRON_SECRET`): lit les PDF de fournisseurs (expéditeurs dans `SENDERS`), extrait totaux + lignes d'items avec Claude, crée des reçus `status: pending`, alimente le catalogue fournisseur.
+  - Paramètres utiles: `?since=YYYY/MM/DD` (relecture), `?auto=1` (page qui se recharge seule), `?slow=1` (gros PDF, modèle haiku), `?rebuild=1` (efface le catalogue fournisseur, UNE fois), `?normalize=1&auto=1` (noms standards), `?days=N`.
+  - Gmail connecté via `/api/google-auth` (jeton dans Redis `google_gmail_refresh_token`). Env: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CRON_SECRET`, `ANTHROPIC_API_KEY` (crédits sur la Console Anthropic, pas claude.ai).
+- **Catalogue fournisseur**: Redis `plombinvoice_supplier_items_v1_<slug>` (un fichier par fournisseur) + index `plombinvoice_supplier_index_v1`. Item: `k, c (code), d (nom fournisseur), u, p (dernier prix), dt, n, h (historique 10 max), s (nom standard), sc (code catalogue Révolution), sd (description), sg (catégorie)`. Prix unitaire = total de ligne ÷ quantité.
+- **Normalisation** (`api/_normalize.js`, cron quotidien `30 20 * * *`): noms standards d'après `api/_products.js` (copie des noms du catalogue; à régénérer si le catalogue de base change).
+- **PDF**: relus à la demande depuis Gmail (`/api/receipts-data?pdf=<id>&n=<i>`), affichés page par page avec pdf.js (`src/PdfPages.js`).
+- Limite Vercel Hobby: 12 fonctions max dans `api/` (fichiers préfixés `_` ne comptent pas) — ajouter des modes aux handlers existants plutôt que de nouveaux fichiers.
+- Sécurité (non fait, décidé de repousser): les endpoints `api/` n'ont pas d'authentification et le mot de passe de l'app est dans le code client.
