@@ -120,10 +120,17 @@ export default async function handler(req, res) {
 
   try {
     const token = await getAccessToken();
+    const since = req.query && /^\d{4}\/\d{2}\/\d{2}$/.test(req.query.since || '') ? req.query.since : '';
     const days = Math.min(90, Math.max(1, parseInt(req.query && req.query.days, 10) || 7));
-    const q = `from:(${SENDERS.join(' OR ')}) has:attachment filename:pdf newer_than:${days}d`;
-    const list = await gmail(token, 'messages?maxResults=30&q=' + encodeURIComponent(q));
-    const ids = (list.messages || []).map((m) => m.id);
+    const range = since ? `after:${since}` : `newer_than:${days}d`;
+    const q = `from:(${SENDERS.join(' OR ')}) has:attachment filename:pdf ${range}`;
+    const ids = [];
+    let pageToken = '';
+    do {
+      const list = await gmail(token, 'messages?maxResults=100&q=' + encodeURIComponent(q) + (pageToken ? '&pageToken=' + pageToken : ''));
+      ids.push(...(list.messages || []).map((m) => m.id));
+      pageToken = list.nextPageToken || '';
+    } while (pageToken && ids.length < 600);
 
     const done = new Set((await redis.smembers(DONE_KEY)) || []);
     const todo = ids.filter((id) => !done.has(id));
