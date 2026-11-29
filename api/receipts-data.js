@@ -52,6 +52,14 @@ export default async function handler(req, res) {
       if (req.query && req.query.photo) {
         const photo = await redis.get(photoKey(String(req.query.photo)));
         if (!photo) return res.status(404).json({ error: 'Photo introuvable' });
+        if (req.query.raw) {
+          const m = String(photo).match(/^data:(image\/[a-z+]+);base64,(.*)$/);
+          if (m) {
+            res.setHeader('Content-Type', m[1]);
+            res.setHeader('Cache-Control', 'private, max-age=86400');
+            return res.status(200).send(Buffer.from(m[2], 'base64'));
+          }
+        }
         return res.status(200).json({ photo });
       }
       if (req.query && req.query.suppliers) {

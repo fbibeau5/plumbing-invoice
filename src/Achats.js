@@ -221,6 +221,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
   const [period, setPeriod] = useState("ALL");
   const [catFilter, setCatFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [viewMode, setViewMode] = useState("liste"); // liste | photos
   const [detail, setDetail] = useState(null); // reçu ouvert
   const fileRef = useRef(null);
 
@@ -636,8 +637,39 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
             </div>
           )}
 
+          <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+            {[["liste", "☰ Liste"], ["photos", "🖼️ Banque de photos"]].map(([id, label]) => (
+              <button key={id} onClick={() => setViewMode(id)} style={{ ...btn(viewMode === id ? C.accent : C.inputBg, viewMode === id ? "#fff" : C.text), border: `1px solid ${C.border}`, flex: 1, padding: "8px 6px", fontSize: 13 }}>{label}</button>
+            ))}
+          </div>
+
+          {/* Banque de photos: reçus photographiés, par mois, du plus récent au plus ancien */}
+          {viewMode === "photos" && (() => {
+            const groups = grouped.map(([key, list]) => [key, list.filter((r) => r.source !== "email")]).filter(([, l]) => l.length);
+            if (!groups.length) return <div style={{ color: C.textMuted, fontSize: 13, padding: 12, textAlign: "center" }}>Aucune photo de reçu pour ces filtres.</div>;
+            return groups.map(([key, list]) => (
+              <div key={key} style={{ marginTop: 8 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontWeight: 700, color: C.text, margin: "10px 2px 6px" }}>
+                  <span>{key === "inconnu" ? "Date inconnue" : monthLabel(key)} · {list.length} photo{list.length > 1 ? "s" : ""}</span>
+                  <span style={{ color: C.accent }}>{fmt(list.reduce((s, r) => s + (r.total || 0), 0))}</span>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(3, 1fr)" : "repeat(6, 1fr)", gap: 6 }}>
+                  {list.map((r) => (
+                    <div key={r.id} onClick={() => setDetail(r)} style={{ position: "relative", cursor: "pointer", borderRadius: 8, overflow: "hidden", border: `1px solid ${C.border}`, aspectRatio: "3 / 4", background: C.inputBg }}>
+                      <img src={"/api/receipts-data?photo=" + encodeURIComponent(r.id) + "&raw=1"} alt={r.supplier || "Reçu"} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "10px 4px 3px", background: "linear-gradient(transparent, rgba(0,0,0,0.75))", color: "#fff", fontSize: 10, lineHeight: 1.25 }}>
+                        <div style={{ fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.supplier}</div>
+                        <div>{(r.date || "").slice(5)} · {fmt(r.total)}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ));
+          })()}
+
           {/* Liste par mois */}
-          {grouped.map(([key, list]) => (
+          {viewMode === "liste" && grouped.map(([key, list]) => (
             <div key={key} style={{ marginTop: 8 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontWeight: 700, color: C.text, margin: "10px 2px 6px" }}>
                 <span>{key === "inconnu" ? "Date inconnue" : monthLabel(key)}</span>
