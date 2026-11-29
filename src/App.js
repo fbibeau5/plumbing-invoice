@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import ShoppingList from "./ShoppingList";
+import SupplierRefs, { useSupplierIndex, gapOf, GapBanner } from "./SupplierRefs";
 import Achats from "./Achats";
 import EventExtras from "./EventExtras";
 import PaymentRow, { outstanding, fmtMoney } from "./PaymentRow";
@@ -213,6 +214,8 @@ export default function App() {
   const [jobDesc, setJobDesc] = useState("");
   const [invoiceNum, setInvoiceNum] = useState("001");
   const [showShopping, setShowShopping] = useState(false);
+  const [gapOnly, setGapOnly] = useState(false);
+  const supplierIndex = useSupplierIndex(tab === "catalog");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCat, setSelectedCat] = useState("ALL");
   const [themeName, setThemeName] = useState(() => localStorage.getItem('themeName') || "blue");
@@ -550,8 +553,11 @@ export default function App() {
   const filtered = allProducts.filter(p => {
     const matchCat = selectedCat === "ALL" || p.category === selectedCat;
     const matchSearch = !searchTerm || p.name.toLowerCase().includes(searchTerm.toLowerCase()) || String(p.code).includes(searchTerm);
-    return matchCat && matchSearch;
+    const matchGap = !gapOnly || !!gapOf(supplierIndex, p);
+    return matchCat && matchSearch && matchGap;
   });
+
+  const gapCount = supplierIndex ? allProducts.filter((p) => gapOf(supplierIndex, p)).length : 0;
 
   // Load rapport data when rapport tab is selected
     useEffect(() => {
@@ -1205,6 +1211,7 @@ export default function App() {
           {/* CATALOG TAB - mobile */}
           {tab === 'catalog' && (
             <div>
+              <GapBanner C={C} count={gapCount} gapOnly={gapOnly} onToggle={() => setGapOnly(g => !g)} />
               <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Rechercher..." style={{ width: '100%', background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 14px', color: C.text, fontFamily: 'inherit', fontSize: 16, outline: 'none', boxSizing: 'border-box', marginBottom: 10 }} />
               <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8, marginBottom: 12, WebkitOverflowScrolling: 'touch' }}>
                 {['ALL', 'ROUGH ABS', 'ROUGH PEX', 'FOND DE TERRE', 'FINITION'].map(cat => (
@@ -1337,6 +1344,7 @@ export default function App() {
                             </span>
                           </div>
                           <div style={{ fontSize: 11, color: C.textLight }}>coût: {fmt(p.cost)}</div>
+                          <SupplierRefs C={C} product={p} index={supplierIndex} onUpdateCost={updateProductCost} />
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
                           <div style={{ fontSize: 16, fontWeight: 700, color: C.accent }}>{fmt(p.sell)}</div>
@@ -2202,6 +2210,7 @@ export default function App() {
         {/* CATALOG TAB */}
         {tab === "catalog" && (
           <div>
+            <GapBanner C={C} count={gapCount} gapOnly={gapOnly} onToggle={() => setGapOnly(g => !g)} />
             {/* Search + filters + add button */}
             <div style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>
               <input
@@ -2410,6 +2419,7 @@ export default function App() {
                     <div style={{ textAlign: "right" }}>
                       <div style={{ fontSize: 15, fontWeight: 700, color: C.accent, marginBottom: 2 }}>{fmt(p.sell)}</div>
                       <div style={{ fontSize: 10, color: C.textLight, marginBottom: 6 }}>coût: {fmt(p.cost)}</div>
+                      <SupplierRefs C={C} product={p} index={supplierIndex} onUpdateCost={updateProductCost} />
                       <div style={{ display: "flex", gap: 6 }}>
                         <button onClick={() => startEdit(p)} style={{ padding: "4px 8px", background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 5, color: C.textMuted, cursor: "pointer", fontFamily: "inherit", fontSize: 11 }}>✏️</button>
                         {isCustom && (
