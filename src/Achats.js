@@ -204,7 +204,7 @@ function Bars({ C, entries }) {
 
 // ── Composant principal ──────────────────────────────────────────────────────
 export default function Achats({ C, isMobile }) {
-  const [receipts, setReceipts] = useState([]);
+  const [allReceipts, setAllReceipts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [drafts, setDrafts] = useState([]);
@@ -220,7 +220,7 @@ export default function Achats({ C, isMobile }) {
     fetch("/api/receipts-data")
       .then((r) => r.json())
       .then((data) => {
-        if (Array.isArray(data)) setReceipts(data);
+        if (Array.isArray(data)) setAllReceipts(data);
         else setLoadError("Réponse inattendue du serveur");
         setLoading(false);
       })
@@ -231,13 +231,18 @@ export default function Achats({ C, isMobile }) {
   };
   useEffect(loadReceipts, []);
 
+  // Les factures reçues par courriel restent « à vérifier » tant qu'elles ne sont pas approuvées
+  const receipts = useMemo(() => allReceipts.filter((r) => r.status !== "pending"), [allReceipts]);
+  const pendingEmails = useMemo(() => allReceipts.filter((r) => r.status === "pending"), [allReceipts]);
+  const setReceipts = setAllReceipts;
+
   const knownSuppliers = useMemo(
     () => [...new Set(receipts.map((r) => r.supplier).filter(Boolean))].slice(0, 60),
     [receipts]
   );
 
   const isDuplicate = (d) =>
-    receipts.some(
+    allReceipts.some(
       (r) =>
         r.supplier.toLowerCase() === (d.supplier || "").toLowerCase() &&
         r.date === d.date &&
@@ -483,10 +488,30 @@ export default function Achats({ C, isMobile }) {
         </div>
       )}
 
+      {pendingEmails.length > 0 && (
+        <div style={{ ...card, borderColor: "#2563eb" }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 4 }}>
+            📧 Factures reçues par courriel à vérifier ({pendingEmails.length})
+          </div>
+          <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 10 }}>
+            Elles ne comptent dans les totaux qu'après approbation.
+          </div>
+          {pendingEmails.map((r) => (
+            <div key={r.id} onClick={() => setDetail(r)} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "10px 0", borderTop: `1px solid ${C.border}`, cursor: "pointer" }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{r.supplier}</div>
+                <div style={{ fontSize: 12, color: C.textMuted }}>{r.date} · {r.category}{r.invoiceNumber ? " · #" + r.invoiceNumber : ""}</div>
+              </div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: C.text, whiteSpace: "nowrap" }}>{fmt(r.total)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {loading && <div style={{ color: C.textMuted, fontSize: 13 }}>Chargement…</div>}
       {loadError && <div style={{ color: "#dc2626", fontSize: 13 }}>⚠️ {loadError}</div>}
 
-      {!loading && receipts.length === 0 && drafts.length === 0 && (
+      {!loading && allReceipts.length === 0 && drafts.length === 0 && (
         <div style={{ ...card, textAlign: "center", color: C.textMuted, fontSize: 14, padding: 28 }}>
           Aucun reçu pour l'instant.<br />Appuie sur « Ajouter des reçus » et prends tes photos.
         </div>
@@ -585,17 +610,21 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
     notes: receipt.notes || "",
   });
 
+  const isPending = receipt.status === "pending";
+
   useEffect(() => {
+    if (receipt.source === "email") { setPhotoState("none"); return; }
     let alive = true;
     fetch("/api/receipts-data?photo=" + encodeURIComponent(receipt.id))
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((j) => alive && (setPhoto(j.photo), setPhotoState("ok")))
       .catch(() => alive && setPhotoState("none"));
     return () => { alive = false; };
-  }, [receipt.id]);
+  }, [receipt.id, receipt.source]);
 
-  const save = () =>
+  const save = (approve) =>
     onSave(receipt.id, {
+      ...(approve ? { status: "ok" } : {}),
       supplier: data.supplier.trim() || "Fournisseur inconnu",
       date: data.date,
       invoiceNumber: data.invoiceNumber,
@@ -616,12 +645,18 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
         </div>
         {photoState === "loading" && <div style={{ color: C.textMuted, fontSize: 13, marginBottom: 12 }}>Chargement de la photo…</div>}
         {photoState === "ok" && <img src={photo} alt="Reçu" style={{ width: "100%", borderRadius: 8, border: `1px solid ${C.border}`, marginBottom: 14 }} />}
-        {photoState === "none" && <div style={{ color: C.textMuted, fontSize: 13, marginBottom: 12 }}>Aucune photo disponible.</div>}
+        {receipt.source === "email" && (
+          <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 12 }}>
+            📧 {receipt.gmailFrom}<br />{receipt.gmailSubject}<br />
+            <a href={"https://mail.google.com/mail/#all/" + receipt.gmailMessageId} target="_blank" rel="noreferrer" style={{ color: C.accent }}>Ouvrir le courriel dans Gmail</a>
+          </div>
+        )}
+        {photoState === "none" && receipt.source !== "email" && <div style={{ color: C.textMuted, fontSize: 13, marginBottom: 12 }}>Aucune photo disponible.</div>}
         <Fields C={C} data={data} onChange={(f, v) => setData((p) => ({ ...p, [f]: v }))} />
         <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-          <button onClick={save} style={{ ...btn("#16a34a"), flex: 1 }}>Enregistrer</button>
+          <button onClick={() => save(isPending)} style={{ ...btn("#16a34a"), flex: 1 }}>{isPending ? "✅ Approuver" : "Enregistrer"}</button>
           <button
-            onClick={() => window.confirm("Supprimer ce reçu et sa photo?") && onDelete(receipt.id)}
+            onClick={() => window.confirm(isPending ? "Rejeter cette facture?" : "Supprimer ce reçu et sa photo?") && onDelete(receipt.id)}
             style={btn("#dc2626")}
           >
             🗑️
