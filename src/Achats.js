@@ -695,18 +695,20 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
     });
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, overflowY: "auto", padding: 12 }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 200, overflowY: "auto", padding: 12, paddingTop: "calc(env(safe-area-inset-top, 0px) + 56px)", paddingBottom: 100, WebkitOverflowScrolling: "touch" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 250, background: C.card, borderTop: `1px solid ${C.border}`, padding: "10px 12px", paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 10px)", display: "flex", gap: 10 }}>
+        <button onClick={onClose} style={{ flex: 1, background: "#475569", border: "none", borderRadius: 10, color: "#fff", fontSize: 16, fontWeight: 700, cursor: "pointer", padding: "14px 10px" }}>← Retour</button>
+      </div>
       {bigPdf && (
         <div onClick={(e) => e.stopPropagation()} style={{ position: "fixed", inset: 0, zIndex: 300, background: C.card, display: "flex", flexDirection: "column" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderBottom: `1px solid ${C.border}` }}>
-            <button onClick={() => setBigPdf(false)} style={{ background: "none", border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 14, fontWeight: 600, cursor: "pointer", padding: "8px 14px" }}>← Retour</button>
-            <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>Facture PDF</div>
-          </div>
           <iframe title="Facture PDF en grand" src={"/api/receipts-data?pdf=" + encodeURIComponent(receipt.id)} style={{ flex: 1, width: "100%", border: "none", background: "#fff" }} />
+          <div style={{ padding: "10px 12px", paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 10px)", borderTop: `1px solid ${C.border}` }}>
+            <button onClick={() => setBigPdf(false)} style={{ width: "100%", background: "#475569", border: "none", borderRadius: 10, color: "#fff", fontSize: 16, fontWeight: 700, cursor: "pointer", padding: "14px 10px" }}>← Retour</button>
+          </div>
         </div>
       )}
       <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560, margin: "0 auto", background: C.card, borderRadius: 12, padding: 16, border: `1px solid ${C.border}` }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, position: "sticky", top: 0, zIndex: 5, background: C.card, padding: "6px 0" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, padding: "6px 0" }}>
           <button onClick={onClose} style={{ background: "none", border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 14, fontWeight: 600, cursor: "pointer", padding: "8px 14px" }}>← Retour</button>
           <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>Reçu</div>
           <button onClick={onClose} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 24, cursor: "pointer", padding: "0 6px" }}>✕</button>
