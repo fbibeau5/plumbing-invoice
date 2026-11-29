@@ -84,15 +84,21 @@ export default function CatalogueFournisseurs({ C }) {
           </button>
         ))}
       </div>
-      <input
-        type="search"
-        autoComplete="off"
-        autoCorrect="off"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="🔍 Chercher un item ou un code…"
-        style={{ width: "100%", boxSizing: "border-box", padding: "12px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.inputBg, color: C.text, fontSize: 15, marginBottom: 10 }}
-      />
+      <form onSubmit={(e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); }} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
+        <input
+          type="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCorrect="off"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="🔍 Chercher un item ou un code…"
+          style={{ flex: 1, minWidth: 0, boxSizing: "border-box", padding: "12px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.inputBg, color: C.text, fontSize: 16 }}
+        />
+        <button type="submit" style={{ padding: "0 14px", borderRadius: 10, border: "none", background: C.accent, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>Chercher</button>
+        {q && <button type="button" onClick={() => setQ("")} style={{ padding: "0 12px", borderRadius: 10, border: `1px solid ${C.border}`, background: "transparent", color: C.text, fontSize: 15, cursor: "pointer" }}>✕</button>}
+      </form>
+      {items && <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>{q.trim() ? shown.length + " résultat(s) pour « " + q.trim() + " » sur " + items.length + " items" : items.length + " items"}</div>}
       {items === null && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Chargement…</div>}
       {items && !shown.length && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Aucun item.</div>}
       {shown.map((it) => (
