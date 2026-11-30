@@ -148,7 +148,7 @@ export default async function handler(req, res) {
         for (const it of items) {
           if (it.k !== b.k) continue;
           if (it.sc && String(it.sc) !== String(b.code)) it.bad = [...new Set([...(it.bad || []), String(it.sc)])];
-          it.sc = b.code; it.s = String(b.name || it.d).slice(0, 120); it.sd = ''; it.rm = true; n++;
+          it.sc = b.code; it.s = String(b.name || it.d).slice(0, 120); it.sd = ''; it.rm = true; it.man = true; n++;
         }
         if (n) await redis.set(key, items);
         return res.status(200).json({ ok: true, changed: n });

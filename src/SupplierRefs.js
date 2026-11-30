@@ -21,7 +21,7 @@ export function useSupplierIndex(active, catalog) {
         const index = {};
         for (const row of parts.flat()) {
           if (!row.it.sc || !(row.it.p > 0)) continue;
-          if (catalog && catalog[String(row.it.sc)] && !sizeOk(row.it.d, catalog[String(row.it.sc)])) continue; // diamètre différent: faux lien
+          if (!row.it.man && catalog && catalog[String(row.it.sc)] && !sizeOk(row.it.d, catalog[String(row.it.sc)])) continue; // diamètre différent: faux lien (sauf lien choisi à la main)
           const k = String(row.it.sc);
           (index[k] = index[k] || []).push(row);
         }
@@ -123,6 +123,7 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
   const [hidden, setHidden] = useState({});
   const [fixed, setFixed] = useState({}); // code produit -> prix unitaire corrigé
   const [notice, setNotice] = useState("");
+  const [pick, setPick] = useState(null); // { code (produit remplacé), q }
   const rows = useMemo(() => {
     const out = [];
     for (const p of products || []) {
@@ -157,6 +158,24 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
       setFixed((f) => ({ ...f, [p.code]: r.p }));
       setNotice("✅ Prix corrigé : « " + g.last.d + " » = " + money(r.p) + " par unité (facture ÷ " + div + ").");
     } catch (e) { window.alert("Impossible de corriger : " + e.message); }
+  };
+  const strip = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const pickResults = (q) => {
+    const toks = strip(q).split(/\s+/).filter(Boolean);
+    if (!toks.length) return [];
+    return (products || []).filter((x) => { const h = strip(x.name + " " + (x.dim || "") + " " + x.code + " " + (x.category || "")); return toks.every((t) => h.includes(t)); }).slice(0, 8);
+  };
+  const linkTo = async (p, g, target) => {
+    if (String(target.code) === String(p.code)) { window.alert("C'est déjà le produit actuel."); return; }
+    if (!window.confirm("Relier la ligne de facture\n« " + g.last.d + " » (" + g.refs[0].name + ")\n\nau produit du catalogue\n« " + target.name + (target.dim ? " " + target.dim : "") + " » ?")) return;
+    try {
+      const r = await fetch("/api/receipts-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "linkMatch", slug: g.refs[0].sl, k: g.last.k, code: target.code, name: target.name + (target.dim ? " " + target.dim : "") }) }).then((x) => x.json());
+      if (!r.ok) throw new Error(r.error || "Erreur");
+      const pct = target.cost > 0 ? (g.last.p - target.cost) / target.cost : 0;
+      setNotice("✅ Relié à « " + target.name + (target.dim ? " " + target.dim : "") + " » : coût catalogue " + money(target.cost) + ", prix payé " + money(g.last.p) + (Math.abs(pct) >= GAP ? " (" + (pct > 0 ? "+" : "") + (pct * 100).toFixed(0) + " % — il apparaîtra dans les écarts au prochain chargement)" : " (aucun écart)"));
+      setHidden((h) => ({ ...h, [p.code]: true }));
+      setPick(null);
+    } catch (e) { window.alert("Impossible de relier : " + e.message); }
   };
   const openCreate = (p, g) => setForm({ code: p.code, name: g.last.d, dim: dimFromDesc(g.last.d), category: "NOUVEAUX ITEMS", cost: String(g.last.p) });
   const submitCreate = async (p, g) => {
@@ -205,6 +224,26 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
         <button onClick={() => unitFix(p, g)} style={{ marginTop: 8, marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.textMuted, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
           ÷ Prix pour plusieurs unités
         </button>
+      )}
+      {!applied[p.code] && pick?.code !== p.code && (
+        <button onClick={() => setPick({ code: p.code, q: "" })} style={{ marginTop: 8, marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.accent, background: "transparent", color: C.accent, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+          🔗 Relier à un autre item
+        </button>
+      )}
+      {pick && pick.code === p.code && (
+        <div style={{ marginTop: 8, padding: 10, border: "1px solid " + C.accent, borderRadius: 8, background: C.inputBg }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: C.accent }}>Relier à quel produit du catalogue ?</div>
+            <button onClick={() => setPick(null)} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 18, cursor: "pointer", lineHeight: 1 }}>×</button>
+          </div>
+          <input autoFocus value={pick.q} onChange={(e) => setPick({ ...pick, q: e.target.value })} placeholder="Nom, dimension ou code…" style={{ width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: "1px solid " + C.border, background: C.card, color: C.text, fontSize: 16, fontFamily: "inherit", marginBottom: 6 }} />
+          {pick.q.trim() && pickResults(pick.q).length === 0 && <div style={{ fontSize: 12, color: C.textMuted }}>Aucun produit trouvé.</div>}
+          {pickResults(pick.q).map((x) => (
+            <button key={x.code} onClick={() => linkTo(p, g, x)} style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 10px", marginBottom: 4, borderRadius: 8, border: "1px solid " + C.border, background: C.card, color: C.text, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
+              <b>{x.name}{x.dim ? " " + x.dim : ""}</b> <span style={{ color: C.textMuted, fontSize: 11 }}>· #{x.code} · {x.category} · coût {money(x.cost)}</span>
+            </button>
+          ))}
+        </div>
       )}
       {!applied[p.code] && onCreateProduct && form?.code !== p.code && (
         <button onClick={() => openCreate(p, g)} style={{ marginTop: 8, marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.accent, background: "transparent", color: C.accent, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>

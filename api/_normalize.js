@@ -256,7 +256,7 @@ async function revalidate(redis, sIndex, catalog) {
     const items = (await redis.get(supItemsKey(slug))) || [];
     let ch = false;
     for (const it of items) {
-      if (it.v === 2) continue;
+      if (it.v === 2 || it.man) continue; // man = lien choisi à la main
       if (it.sc && !sizeOk(it.d, catalog[String(it.sc)])) { it.sc = null; it.s = null; it.sd = ''; fixed++; }
       it.v = 2; ch = true;
     }
