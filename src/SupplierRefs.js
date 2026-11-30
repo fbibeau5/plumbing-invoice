@@ -92,27 +92,15 @@ export default function SupplierRefs({ C, product, index, onUpdateCost }) {
   );
 }
 
-// Bandeau « écarts » : deux catégories (coût trop bas / coût trop haut) avec filtre
-export function GapBanner({ C, lowCount, highCount, gapFilter, onChange }) {
+// Bandeau « N écarts » avec filtre (la liste affichée est classée en coût trop bas / trop haut)
+export function GapBanner({ C, lowCount, highCount, gapOnly, onToggle }) {
   if (!lowCount && !highCount) return null;
-  const btn = (id, label, count, color) => count > 0 && (
-    <button
-      onClick={() => onChange(gapFilter === id ? "" : id)}
-      style={{ flex: 1, padding: "8px 10px", borderRadius: 8, border: "none", background: gapFilter === id ? "#475569" : color, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-    >
-      {gapFilter === id ? "Tout voir" : label + " (" + count + ")"}
-    </button>
-  );
   return (
-    <div style={{ background: "rgba(217,119,6,0.12)", border: "1px solid #d97706", borderRadius: 10, padding: "8px 12px", marginBottom: 10 }}>
-      <div style={{ fontSize: 13, color: C.text, marginBottom: 6 }}>Produits dont le coût diffère de 5 % ou plus des prix fournisseurs</div>
-      <div style={{ display: "flex", gap: 8 }}>
-        {btn("bas", "⚠️ Coût trop bas", lowCount, "#dc2626")}
-        {btn("haut", "💡 Coût trop haut", highCount, "#16a34a")}
-      </div>
-      <div style={{ fontSize: 11, color: C.textMuted, marginTop: 6 }}>
-        Trop bas = tu paies plus cher que le coût du catalogue. Trop haut = tu paies moins cher.
-      </div>
+    <div style={{ background: "rgba(217,119,6,0.12)", border: "1px solid #d97706", borderRadius: 10, padding: "8px 12px", marginBottom: 10, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+      <span style={{ fontSize: 13, color: C.text }}>⚠️ <b>{lowCount + highCount}</b> produit(s) dont le coût diffère de 5 % ou plus des prix fournisseurs ({lowCount} trop bas · {highCount} trop haut)</span>
+      <button onClick={onToggle} style={{ padding: "6px 10px", borderRadius: 8, border: "none", background: gapOnly ? "#475569" : "#d97706", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+        {gapOnly ? "Tout voir" : "Voir"}
+      </button>
     </div>
   );
 }

@@ -217,7 +217,7 @@ export default function App() {
   const [jobDesc, setJobDesc] = useState("");
   const [invoiceNum, setInvoiceNum] = useState("001");
   const [showShopping, setShowShopping] = useState(false);
-  const [gapFilter, setGapFilter] = useState("");
+  const [gapOnly, setGapOnly] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCat, setSelectedCat] = useState("ALL");
   const [themeName, setThemeName] = useState(() => localStorage.getItem('themeName') || "blue");
@@ -558,12 +558,17 @@ export default function App() {
   const filtered = allProducts.filter(p => {
     const matchCat = selectedCat === "ALL" || p.category === selectedCat;
     const matchSearch = !searchTerm || p.name.toLowerCase().includes(searchTerm.toLowerCase()) || String(p.code).includes(searchTerm);
-    const g = gapFilter ? gapOf(supplierIndex, p) : null;
-    const matchGap = !gapFilter || (!!g && (gapFilter === "bas" ? g.pct > 0 : g.pct < 0));
+    const matchGap = !gapOnly || !!gapOf(supplierIndex, p);
     return matchCat && matchSearch && matchGap;
   });
 
   const gapLowCount = supplierIndex ? allProducts.filter((p) => { const g = gapOf(supplierIndex, p); return g && g.pct > 0; }).length : 0;
+  const gapGroups = gapOnly
+    ? [
+        ["⚠️ Coût trop bas — tu paies plus cher que ton catalogue", filtered.filter((p) => { const g = gapOf(supplierIndex, p); return g && g.pct > 0; })],
+        ["💡 Coût trop haut — tu paies moins cher que ton catalogue", filtered.filter((p) => { const g = gapOf(supplierIndex, p); return g && g.pct < 0; })],
+      ].filter(([, l]) => l.length)
+    : [[null, filtered]];
   const gapHighCount = supplierIndex ? allProducts.filter((p) => { const g = gapOf(supplierIndex, p); return g && g.pct < 0; }).length : 0;
 
   // Load rapport data when rapport tab is selected
@@ -1221,7 +1226,7 @@ export default function App() {
           {/* CATALOG TAB - mobile */}
           {tab === 'catalog' && (
             <div>
-              <GapBanner C={C} lowCount={gapLowCount} highCount={gapHighCount} gapFilter={gapFilter} onChange={setGapFilter} />
+              <GapBanner C={C} lowCount={gapLowCount} highCount={gapHighCount} gapOnly={gapOnly} onToggle={() => setGapOnly(g => !g)} />
               <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Rechercher..." style={{ width: '100%', background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 14px', color: C.text, fontFamily: 'inherit', fontSize: 16, outline: 'none', boxSizing: 'border-box', marginBottom: 10 }} />
               <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8, marginBottom: 12, WebkitOverflowScrolling: 'touch' }}>
                 {['ALL', 'ROUGH ABS', 'ROUGH PEX', 'FOND DE TERRE', 'FINITION'].map(cat => (
@@ -1288,7 +1293,7 @@ export default function App() {
                   <button onClick={() => { setSelectedItems(new Set()); setBulkCat(''); }} style={{ padding: '6px 10px', background: 'transparent', border: '1px solid #475569', borderRadius: 6, color: '#94a3b8', fontSize: 11, cursor: 'pointer' }}>✕</button>
                 </div>
               )}
-{filtered.map(p => {
+{gapGroups.map(([gLabel, gList], gi) => (<React.Fragment key={gi}>{gLabel && <div style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: "10px 0 6px" }}>{gLabel} ({gList.length})</div>}{gList.map(p => {
                   const isCustom = !!customProducts[String(p.code)];
                   const isEditing = editingCode === String(p.code);
 
@@ -1372,7 +1377,7 @@ export default function App() {
                       </div>
                     </div>
                   );
-                })}
+                })}</React.Fragment>))}
               </div>
             </div>
           )}
@@ -2233,7 +2238,7 @@ export default function App() {
         {/* CATALOG TAB */}
         {tab === "catalog" && (
           <div>
-            <GapBanner C={C} lowCount={gapLowCount} highCount={gapHighCount} gapFilter={gapFilter} onChange={setGapFilter} />
+            <GapBanner C={C} lowCount={gapLowCount} highCount={gapHighCount} gapOnly={gapOnly} onToggle={() => setGapOnly(g => !g)} />
             {/* Search + filters + add button */}
             <div style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>
               <input
@@ -2345,7 +2350,7 @@ export default function App() {
                   <button onClick={() => { setSelectedItems(new Set()); setBulkCat(""); }} style={{ padding: "6px 10px", background: "transparent", border: "1px solid #475569", borderRadius: 6, color: "#94a3b8", fontSize: 12, cursor: "pointer" }}>✕</button>
                 </div>
               )}
-{filtered.map(p => {
+{gapGroups.map(([gLabel, gList], gi) => (<React.Fragment key={gi}>{gLabel && <div style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: "10px 0 6px" }}>{gLabel} ({gList.length})</div>}{gList.map(p => {
                 const isCustom = !!customProducts[String(p.code)];
                 const isEditing = editingCode === String(p.code);
 
@@ -2456,7 +2461,7 @@ export default function App() {
                     </div>
                   </div>
                 );
-              })}
+              })}</React.Fragment>))}
             </div>
           </div>
         )}
