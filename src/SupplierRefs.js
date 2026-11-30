@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { sizeOk } from "./sizeGuard";
+import { sizeOk, ruleOk } from "./sizeGuard";
 
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
 export const GAP = 0.05; // écart minimal (5 %) entre le coût du catalogue et le dernier prix payé
@@ -21,7 +21,7 @@ export function useSupplierIndex(active, catalog) {
         const index = {};
         for (const row of parts.flat()) {
           if (!row.it.sc || !(row.it.p > 0)) continue;
-          if (!row.it.man && catalog && catalog[String(row.it.sc)] && !sizeOk(row.it.d, catalog[String(row.it.sc)])) continue; // diamètre différent: faux lien (sauf lien choisi à la main)
+          if (!row.it.man && catalog && catalog[String(row.it.sc)] && (!sizeOk(row.it.d, catalog[String(row.it.sc)]) || !ruleOk(row.it.d, catalog[String(row.it.sc)], row.sl))) continue; // diamètre différent: faux lien (sauf lien choisi à la main)
           const k = String(row.it.sc);
           (index[k] = index[k] || []).push(row);
         }

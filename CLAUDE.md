@@ -250,6 +250,8 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 
 - Règle métier: le **premier nombre** de la description fournisseur est presque toujours le diamètre. Un match avec le catalogue Révolution est rejeté si un diamètre de tête du fournisseur est absent des diamètres du produit.
 - Code: `leadSizes` / `sizeOk` dans `api/_normalize.js` (serveur) et copie client `src/sizeGuard.js`. `revalidate()` nettoie les anciens matchs (`it.v = 2` = revalidé). Filtre aussi côté client dans `useSupplierIndex` (`src/SupplierRefs.js`).
+- Règle Emco/Noble: un item contenant « Q&E » est un produit **UPONOR** (expansion) → lien permis seulement vers un produit du catalogue dont le nom contient UPONOR/ProPEX/expansion (`ruleOk` dans `api/_normalize.js` et `src/sizeGuard.js`; `it.v = 3` = diamètre + règle Q&E vérifiés). Les liens faits à la main (`it.man`) ne sont jamais défaits automatiquement.
+- Page des écarts (`GapPage` dans `src/SupplierRefs.js`, bouton « Voir » du bandeau): sections coût trop bas / trop haut; menu « Mauvais match » (relier à un autre item / créer le bon item / retirer le lien) et « ÷ Prix pour plusieurs unités » (`it.pd` = diviseur mémorisé, appliqué aux prochaines factures dans `email-import.js`). Actions POST de `api/receipts-data.js`: `badMatch`, `linkMatch`, `unitFix`.
 - `src/CatalogueFournisseurs.js`: filtre/tri par diamètre, onglet 💲 Coûts (écart ≥ 5 % catalogue vs dernier prix payé) séparé en **« Coût trop bas »** (prix payé > coût catalogue) et **« Coût trop haut »** (prix payé < coût catalogue).
 
 ## Achats (compléments nov. 2026)

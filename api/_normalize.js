@@ -69,6 +69,14 @@ export function sizeOk(supplierDesc, p) {
   return lead.every((n) => [...sizes].some((c) => Math.abs(c - n) < 0.01));
 }
 
+// Règle Emco / Noble: un item « Q&E » est un produit UPONOR (expansion). Il ne peut être relié qu'à un produit UPONOR du catalogue.
+export const isQE = (d) => /\bQ\s*(?:&|\+|AND)\s*E\b/i.test(String(d || ''));
+const QE_SUPPLIER = /emco|noble/;
+export function ruleOk(desc, p, slug) {
+  if (!p || !QE_SUPPLIER.test(String(slug || '')) || !isQE(desc)) return true;
+  return /uponor|propex|expansion/i.test(String(p.name || '')) || String(p.category || '') === 'ROUGH UPONOR';
+}
+
 const INDEX_KEY = 'plombinvoice_receipts_v1';
 const slugOf = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'inconnu';
 
@@ -128,6 +136,7 @@ async function askMatches(catalogText, items) {
 Pour chaque item, trouve le produit du catalogue qui est le MÊME article (même type, même dimension, même matériau). Ignore la marque, la langue (anglais/français), l'ordre des mots et les codes fournisseur.
 Repères: « ABS » = catégorie ROUGH ABS; « PVC » = produits dont le nom contient PVC (catégorie FOND DE TERRE); « BNQ » = FOND DE TERRE avec dimension BNQ; « PEX » = ROUGH PEX; « Uponor » = ROUGH UPONOR; « ProPress/cuivre » = ROUGH PROPRESS; fonte = FONTE. Dimensions: 1.5 = 1 1/2 po, Demi = 1/2 po, Trois-Quart = 3/4 po, POUCE = 1 po. Coude 90 = 90° elbow, TY = sanitary tee, Y = wye, Longueur = pipe length, Coupling = coupling.
 IMPORTANT — diamètre: chez les fournisseurs, le PREMIER nombre de la ligne est presque toujours le diamètre en pouces (« 3 ABS ADAPT… » = 3 po; « 1-1/2 ABS COUDE… » = 1 1/2 po; « 2X1-1/2 » = réduit 2 po x 1 1/2 po). Le diamètre du produit du catalogue doit être IDENTIQUE, sinon match = null. Respecte aussi les mots qui changent le produit (avec bouchon/cleanout, réduit, femelle vs mâle, regard, etc.): s'ils ne correspondent pas, match = null.
+IMPORTANT — Q&E: chez Emco et Noble, un item dont le nom contient « Q&E » (Q & E) est un produit UPONOR à expansion: il ne peut correspondre QU'À un produit du catalogue dont le nom contient UPONOR (ROUGH UPONOR), jamais à du PEX ordinaire, ProPress, cuivre, etc.
 Si aucun produit n'est équivalent de façon certaine, mets null. Ne devine pas entre deux dimensions.
 Réponds UNIQUEMENT par un tableau JSON: [{"i": numéro, "match": code du catalogue ou null}]`;
   const ctl = new AbortController();
@@ -170,6 +179,7 @@ Pour CHAQUE item reçu, retourne un objet. Réponds UNIQUEMENT par un tableau JS
 
 Règles:
 - IMPORTANT — diamètre: chez les fournisseurs, le PREMIER nombre de la ligne est presque toujours le diamètre en pouces (« 3 ABS ADAPT… » = 3 po; « 1-1/2 ABS COUDE… » = 1 1/2 po; « 2X1-1/2 » = réduit 2 po x 1 1/2 po). Le diamètre du produit du catalogue doit être IDENTIQUE, sinon match = null. Respecte aussi les mots qui changent le produit (avec bouchon/cleanout, réduit, femelle vs mâle, regard, etc.): s'ils ne correspondent pas, match = null.
+- IMPORTANT — Q&E: chez Emco et Noble, un item dont le nom contient « Q&E » (Q & E) est un produit UPONOR à expansion. Il ne peut correspondre QU'À un produit du catalogue dont le nom contient UPONOR (catégorie ROUGH UPONOR), jamais à du PEX ordinaire, ProPress, cuivre, etc. Si aucun produit UPONOR identique (même type ET même diamètre) n'existe, match = null.
 - "match": mets un code SEULEMENT si le produit est vraiment équivalent (ex: "CAP EPREUVE DURE 1-1/2" ≠ "Cap Solide 1.5" si ce n'est pas le même article). En cas de doute: null.
 - "std": nom courant de plomberie, en français, SANS marque sauf si c'est essentiel (ex: Uponor, ProPress), format "Type [matière] dimension", dimensions en pouces avec fractions ("1 1/2 po", "3/4 po"), mêmes mots pour les mêmes produits (Coude, Réduit, Adaptateur mâle, Bouchon...). Si "match" est donné, le "std" sera remplacé par le nom du catalogue: mets quand même un nom.
 - "desc": UNE phrase de max 100 caractères qui explique à quoi sert l'article (sans inventer de caractéristiques précises que tu ne connais pas). Vide si "match" est donné.
@@ -240,7 +250,7 @@ async function runRematch(redis, sIndex, catalog, catalogText, started, budgetMs
       if (!r || r.code === undefined) continue; // réponse manquante: on réessaiera
       it.rm = true;
       let p = r.code != null ? catalog[String(r.code)] : null;
-      if (p && !sizeOk(it.d, p)) p = null;
+      if (p && (!sizeOk(it.d, p) || !ruleOk(it.d, p, slug) || (it.bad || []).includes(String(p.code)))) p = null;
       if (p) { it.sc = p.code; it.s = catalogStd(p); it.sd = ''; }
     }
     await redis.set(supItemsKey(slug), items);
@@ -256,9 +266,10 @@ async function revalidate(redis, sIndex, catalog) {
     const items = (await redis.get(supItemsKey(slug))) || [];
     let ch = false;
     for (const it of items) {
-      if (it.v === 2 || it.man) continue; // man = lien choisi à la main
-      if (it.sc && !sizeOk(it.d, catalog[String(it.sc)])) { it.sc = null; it.s = null; it.sd = ''; fixed++; }
-      it.v = 2; ch = true;
+      if (it.v >= 3 || it.man) continue; // man = lien choisi à la main; v3 = diamètre + règle Q&E vérifiés
+      if (it.sc && (!sizeOk(it.d, catalog[String(it.sc)]) || !ruleOk(it.d, catalog[String(it.sc)], slug))) { it.sc = null; it.s = null; it.sd = ''; it.rm = false; fixed++; }
+      else if (!it.sc && it.rm && QE_SUPPLIER.test(slug) && isQE(it.d)) it.rm = false; // Q&E non relié: on réessaie avec la nouvelle règle
+      it.v = 3; ch = true;
     }
     if (ch) await redis.set(supItemsKey(slug), items);
   }
@@ -299,7 +310,7 @@ export async function runNormalize(redis, started, budgetMs = 45000) {
             const src = g[o.i];
             if (!src) continue;
             let p = o.match != null ? catalog[String(o.match)] : null;
-            if (p && !sizeOk(src.it.d, p)) p = null;
+            if (p && (!sizeOk(src.it.d, p) || !ruleOk(src.it.d, p, src.slug) || (src.it.bad || []).includes(String(p.code)))) p = null;
             const std = p ? catalogStd(p) : String(o.std || src.it.d || '').trim().slice(0, 120) || src.it.d;
             results.push({ slug: src.slug, k: src.it.k, s: std, sc: p ? p.code : null, sd: p ? '' : String(o.desc || '').slice(0, 140), sg: String(o.cat || '').slice(0, 30) });
           }

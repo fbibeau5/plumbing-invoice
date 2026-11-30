@@ -44,3 +44,9 @@ export function sizeOk(supplierDesc, p) {
   return lead.every((n) => [...sizes].some((c) => Math.abs(c - n) < 0.01));
 }
 
+
+// Règle Emco / Noble: un item « Q&E » est un produit UPONOR (expansion): lien refusé vers un autre produit
+export function ruleOk(desc, p, slug) {
+  if (!p || !/emco|noble/.test(String(slug || '')) || !/\bQ\s*(?:&|\+|AND)\s*E\b/i.test(String(desc || ''))) return true;
+  return /uponor|propex|expansion/i.test(String(p.name || '')) || String(p.category || '') === 'ROUGH UPONOR';
+}
