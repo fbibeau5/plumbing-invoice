@@ -28,6 +28,8 @@ const getPos = () => new Promise((resolve) => {
 });
 const isRunning = (ev) => (ev.timeLog || []).length > 0 && !ev.timeLog[ev.timeLog.length - 1].e;
 const hasLog = (ev) => (ev.timeLog || []).length > 0;
+const loggedOn = (ev, day) => (ev.timeLog || []).some((x) => new Date(x.s).toLocaleDateString("en-CA") === day); // pointé ce jour-là (chantiers de plusieurs jours)
+const coversDay = (ev, day) => ev.date <= day && (ev.endDate || ev.date) >= day;
 
 export default function ArriveAssistant({ C, events, today, onArrive, onOpenEvent }) {
   const [card, setCard] = useState(null); // { ev, why: 'notif' | 'near' }
@@ -52,7 +54,7 @@ export default function ArriveAssistant({ C, events, today, onArrive, onOpenEven
   // (2) proximité: quand l'app est ouverte, on compare ta position aux adresses des rendez-vous du jour
   const checkNear = useCallback(async () => {
     if (Date.now() - lastCheck.current < 5 * 60 * 1000) return;
-    const cands = (evRef.current || []).filter((e) => e.date === today && e.address && e.status !== "cancelled" && !hasLog(e) && !dismissed().includes(e.id));
+    const cands = (evRef.current || []).filter((e) => coversDay(e, today) && e.address && e.status !== "cancelled" && !loggedOn(e, today) && !dismissed().includes(e.id));
     if (!cands.length || !navigator.geolocation) return;
     if (navigator.permissions && navigator.permissions.query) {
       try { const st = await navigator.permissions.query({ name: "geolocation" }); if (st.state === "denied") return; } catch (e) { /* ignore */ }

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { eventDays } from "./multiDay";
 
 // Pointage d'un rendez-vous: ev.timeLog = [{ s: ISO début, e: ISO fin | null }]
 const hm = (iso) => new Date(iso).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" });
@@ -29,7 +30,7 @@ export default function TimeClock({ ev, C, onUpdate, onLeave }) {
     onUpdate({ timeLog: log.slice(0, -1) });
   };
   const total = workedMs(ev);
-  const planned = parseFloat(ev.duration) > 0 ? parseFloat(ev.duration) * 3600000 : 0;
+  const planned = parseFloat(ev.duration) > 0 ? parseFloat(ev.duration) * 3600000 * Math.max(1, eventDays(ev).length) : 0; // durée prévue × nombre de jours
 
   return (
     <div style={{ marginTop: 8, padding: "8px 10px", background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 8 }} onClick={(e) => e.stopPropagation()}>

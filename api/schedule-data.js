@@ -56,7 +56,7 @@ export default async function handler(req, res) {
           const { date, min } = torontoNow();
           const events = (await redis.get(SCHEDULE_KEY)) || [];
           const sent = new Set((await redis.get(PUSH_SENT_KEY)) || []);
-          const due = events.filter(e => e.date === date && e.time && e.status !== 'cancelled' && e.status !== 'completed' && !e.allDay && !(e.timeLog && e.timeLog.length) && !sent.has(e.id + ':' + date)).filter(e => {
+          const due = events.filter(e => e.date <= date && (e.endDate || e.date) >= date && e.time && e.status !== 'cancelled' && e.status !== 'completed' && !e.allDay && !(e.timeLog || []).some(x => new Date(x.s).toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }) === date) && !sent.has(e.id + ':' + date)).filter(e => {
             const [h, m] = e.time.split(':').map(Number); const diff = h * 60 + m - min; return diff <= LEAD_MIN && diff >= -30;
           });
           const results = [];

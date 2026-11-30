@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import ShoppingList from "./ShoppingList";
 import AgendaList from "./AgendaList";
+import { eventDays, dayLabel, isMultiDay } from "./multiDay";
 import TimeClock from "./TimeClock";
 import ArriveAssistant, { PushToggle, registerSW } from "./ArriveAssistant";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./SupplierRefs";
@@ -41,7 +42,7 @@ const CAL_DAYS   = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 const CAL_MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 const EV_COLORS  = { scheduled:'#1a6bb5', completed:'#16a34a', cancelled:'#c0392b', pending:'#d97706' };
 const EV_LABELS  = { scheduled:'Planifié', completed:'Complété', cancelled:'Annulé', pending:'En attente' };
-const EMPTY_EV_FORM = { title:'', clientName:'', clientPhone:'', clientEmail:'', address:'', date:'', time:'09:00', duration:'2', notes:'', status:'scheduled', needsSignature:false };
+const EMPTY_EV_FORM = { title:'', clientName:'', clientPhone:'', clientEmail:'', address:'', date:'', endDate:'', time:'09:00', duration:'2', notes:'', status:'scheduled', needsSignature:false };
 const EMPTY_SIG_STATE = { eventId: null, sigData: null };
 const dateStr = (y,m,d) => `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
 const daysInMonth = (y,m) => new Date(y,m+1,0).getDate();
@@ -950,14 +951,15 @@ export default function App() {
 
   const openEditEvent = (ev) => {
     setEditingEvId(ev.id);
-    setEvForm({ title:ev.title||'', clientName:ev.clientName||'', clientPhone:ev.clientPhone||'', clientEmail:ev.clientEmail||'', address:ev.address||'', date:ev.date||'', time:ev.time||'09:00', duration:ev.duration||'2', notes:ev.notes||'', status:ev.status||'scheduled', needsSignature:ev.needsSignature||false });
+    setEvForm({ title:ev.title||'', clientName:ev.clientName||'', clientPhone:ev.clientPhone||'', clientEmail:ev.clientEmail||'', address:ev.address||'', date:ev.date||'', endDate:ev.endDate||'', time:ev.time||'09:00', duration:ev.duration||'2', notes:ev.notes||'', status:ev.status||'scheduled', needsSignature:ev.needsSignature||false });
     setShowEvForm(true);
   };
 
   const saveEventForm = () => {
     if (!evForm.title.trim() || !evForm.date || !evForm.time) return;
-    if (editingEvId) { updateScheduleEvent(editingEvId, evForm); }
-    else { addScheduleEvent(evForm); }
+    const data = { ...evForm, endDate: evForm.endDate && evForm.endDate > evForm.date ? evForm.endDate : '' };
+    if (editingEvId) { updateScheduleEvent(editingEvId, data); }
+    else { addScheduleEvent(data); }
     setShowEvForm(false);
     setEvForm(EMPTY_EV_FORM);
     setEditingEvId(null);
@@ -1416,9 +1418,9 @@ export default function App() {
             const offset    = firstWeekday(calYear, calMonth);
             const today     = new Date().toLocaleDateString('en-CA');
             const evsByDay  = {};
-            listSchedule.forEach(e => { if (!evsByDay[e.date]) evsByDay[e.date]=[]; evsByDay[e.date].push(e); });
+            listSchedule.forEach(e => { eventDays(e).forEach(d => { (evsByDay[d] = evsByDay[d] || []).push(e); }); });
             const dayEvs    = selectedDay ? (evsByDay[selectedDay]||[]) : [];
-            const upcoming  = listSchedule.filter(e => e.date >= today && e.status !== 'cancelled').slice(0,5);
+            const upcoming  = listSchedule.filter(e => (e.endDate || e.date) >= today && e.status !== 'cancelled').slice(0,5);
             return (
               <div>
                 {/* En-tête mois */}
@@ -1473,6 +1475,7 @@ export default function App() {
                           {ev.clientPhone && <div style={{ fontSize:12, color:C.textMuted }}>📞 {ev.clientPhone}</div>}
                           {ev.address && <div style={{ fontSize:12, color:C.textMuted }}>📍 {ev.address}</div>}
                           <div style={{ fontSize:12, color:C.textMuted }}>🕐 {ev.time ? ev.time : 'Toute la journée'}{ev.time && ev.duration ? ` (${ev.duration}h)` : ''}</div>
+                          {isMultiDay(ev) && <div style={{ fontSize:12, color:C.accent, fontWeight:700, marginTop:4 }}>📆 Chantier de plusieurs jours : {ev.date} → {ev.endDate}{selectedDay ? ' (' + dayLabel(ev, selectedDay) + ')' : ''}</div>}
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
@@ -1513,7 +1516,7 @@ export default function App() {
                     {upcoming.length===0 ? <div style={{ textAlign:'center', color:C.textMuted, fontSize:14, padding:'20px 0' }}>Aucun rendez-vous à venir</div> : upcoming.map(ev => (
                       <div key={ev.id} onClick={() => { setCalYear(parseInt(ev.date.slice(0,4))); setCalMonth(parseInt(ev.date.slice(5,7))-1); setSelectedDay(ev.date); }} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:'10px 12px', marginBottom:8, cursor:'pointer', borderLeft:`4px solid ${EV_COLORS[ev.status]||C.accent}` }}>
                         <div style={{ fontWeight:700, fontSize:13, color:C.text }}>{ev.title}</div>
-                        <div style={{ fontSize:12, color:C.textMuted }}>{ev.date} à {ev.time}{ev.clientName ? ` — ${ev.clientName}` : ''}</div>
+                        <div style={{ fontSize:12, color:C.textMuted }}>{ev.date}{isMultiDay(ev) ? ' → ' + ev.endDate : ''} à {ev.time}{ev.clientName ? ` — ${ev.clientName}` : ''}</div>
                       </div>
                     ))}
                   </div>
@@ -2060,7 +2063,7 @@ export default function App() {
           const offset    = firstWeekday(calYear, calMonth);
           const today     = new Date().toLocaleDateString('en-CA');
           const evsByDay  = {};
-          listSchedule.forEach(e => { if (!evsByDay[e.date]) evsByDay[e.date]=[]; evsByDay[e.date].push(e); });
+          listSchedule.forEach(e => { eventDays(e).forEach(d => { (evsByDay[d] = evsByDay[d] || []).push(e); }); });
           const dayEvs    = selectedDay ? (evsByDay[selectedDay]||[]) : [];
           return (
             <div style={{ display:'grid', gridTemplateColumns:'minmax(0,1fr) 360px', gap:24 }}>
@@ -2126,7 +2129,8 @@ export default function App() {
                       {ev.clientEmail && <div style={{ fontSize:12, color:C.textMuted }}>✉️ {ev.clientEmail}</div>}
                       {ev.address && <div style={{ fontSize:12, color:C.textMuted }}>📍 {ev.address}</div>}
                       <div style={{ fontSize:12, color:C.textMuted }}>🕐 {ev.time ? ev.time : 'Toute la journée'}{ev.time && ev.duration ? ` (${ev.duration}h)` : ''}</div>
-                      {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
+                      {isMultiDay(ev) && <div style={{ fontSize:12, color:C.accent, fontWeight:700, marginTop:4 }}>📆 Chantier de plusieurs jours : {ev.date} → {ev.endDate}{selectedDay ? ' (' + dayLabel(ev, selectedDay) + ')' : ''}</div>}
+                          {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
                       {ev.signature && <div style={{ fontSize:11, color:'#16a34a', marginTop:4 }}>✅ Entente signée le {ev.signedAt ? new Date(ev.signedAt).toLocaleDateString('fr-CA') : ''}</div>}
@@ -2158,10 +2162,10 @@ export default function App() {
                 ) : (
                   <div>
                     <div style={{ fontSize:11, fontWeight:700, color:C.textMuted, textTransform:'uppercase', letterSpacing:1, marginBottom:8 }}>Prochains rendez-vous</div>
-                    {listSchedule.filter(e => e.date >= today && e.status !== 'cancelled').slice(0,8).map(ev => (
+                    {listSchedule.filter(e => (e.endDate || e.date) >= today && e.status !== 'cancelled').slice(0,8).map(ev => (
                       <div key={ev.id} onClick={() => { setCalYear(parseInt(ev.date.slice(0,4))); setCalMonth(parseInt(ev.date.slice(5,7))-1); setSelectedDay(ev.date); }} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:'8px 12px', marginBottom:8, cursor:'pointer', borderLeft:`4px solid ${EV_COLORS[ev.status]||C.accent}` }}>
                         <div style={{ fontWeight:700, fontSize:13, color:C.text }}>{ev.title}</div>
-                        <div style={{ fontSize:12, color:C.textMuted }}>{ev.date} à {ev.time}{ev.clientName ? ` — ${ev.clientName}` : ''}</div>
+                        <div style={{ fontSize:12, color:C.textMuted }}>{ev.date}{isMultiDay(ev) ? ' → ' + ev.endDate : ''} à {ev.time}{ev.clientName ? ` — ${ev.clientName}` : ''}</div>
                       </div>
                     ))}
                   </div>
@@ -2691,6 +2695,14 @@ function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, onCl
             <label style={{ fontSize:12, fontWeight:700, color:C.textMuted, display:'block', marginBottom:4 }}>Heure *</label>
             <input type="time" value={evForm.time} onChange={e=>f('time',e.target.value)} style={{ width:'100%', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, padding:'10px 12px', color:C.text, fontFamily:'inherit', fontSize:14, outline:'none', boxSizing:'border-box' }} />
           </div>
+        </div>
+        <div style={{ marginBottom:12 }}>
+          <label style={{ fontSize:12, fontWeight:700, color:C.textMuted, display:'block', marginBottom:4 }}>Date de fin (optionnel — chantier sur plusieurs jours)</label>
+          <div style={{ display:'flex', gap:8, alignItems:'center' }}>
+            <input type="date" value={evForm.endDate || ''} min={evForm.date || undefined} onChange={e=>f('endDate',e.target.value)} style={{ flex:1, minWidth:0, background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, padding:'10px 12px', color:C.text, fontFamily:'inherit', fontSize:14, outline:'none', boxSizing:'border-box' }} />
+            {evForm.endDate && <button type="button" onClick={() => f('endDate','')} style={{ background:'none', border:'none', color:C.textMuted, fontSize:12, textDecoration:'underline', cursor:'pointer', fontFamily:'inherit' }}>Effacer</button>}
+          </div>
+          {evForm.date && evForm.endDate && evForm.endDate > evForm.date && <div style={{ fontSize:11, color:C.textMuted, marginTop:4 }}>{eventDays({ date: evForm.date, endDate: evForm.endDate }).length} jours — l'heure de début s'applique à chaque journée.</div>}
         </div>
         <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
           {inp('Client / Société', 'clientName')}
