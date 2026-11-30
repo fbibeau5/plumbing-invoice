@@ -104,3 +104,60 @@ export function GapBanner({ C, lowCount, highCount, gapOnly, onToggle }) {
     </div>
   );
 }
+
+// Page dédiée: produits dont le coût diffère de 5 % ou plus, classés « coût trop bas » / « coût trop haut »
+export function GapPage({ C, products, index, onUpdateCost, onBack }) {
+  const [applied, setApplied] = useState({});
+  const rows = useMemo(() => {
+    const out = [];
+    for (const p of products || []) {
+      const g = gapOf(index, p);
+      if (g) out.push({ p, g });
+    }
+    return out.sort((a, b) => Math.abs(b.g.pct) - Math.abs(a.g.pct));
+  }, [products, index]);
+  const sections = [
+    ["⚠️ Coût trop bas", "Tu paies plus cher que le coût de ton catalogue. Ta marge est plus petite que prévu: pense à monter le coût (et le prix de vente).", rows.filter((r) => r.g.pct > 0), "#dc2626"],
+    ["💡 Coût trop haut", "Tu paies moins cher que le coût de ton catalogue. Tes prix de vente sont peut-être plus élevés que nécessaire.", rows.filter((r) => r.g.pct < 0), "#16a34a"],
+  ];
+  const card = ({ p, g }, color) => (
+    <div key={p.code} style={{ background: C.card, border: "1px solid " + C.border, borderRadius: 10, padding: "10px 12px", marginBottom: 6 }}>
+      <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{p.name}{p.dim ? " " + p.dim : ""} <span style={{ fontSize: 11, color: C.textMuted }}>· {p.category}</span></div>
+      <div style={{ fontSize: 12, color: C.textMuted, margin: "2px 0 6px" }}>Dernier prix payé chez {g.refs[0].name} le {g.last.dt} ({g.last.d})</div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <div style={{ fontSize: 13, color: C.text }}>
+          Coût catalogue {money(p.cost)} → <b>{money(g.last.p)}</b>{" "}
+          <span style={{ color, fontWeight: 700 }}>({g.pct > 0 ? "+" : ""}{(g.pct * 100).toFixed(0)} %)</span>
+        </div>
+        {applied[p.code] ? (
+          <span style={{ fontSize: 12, color: "#16a34a", fontWeight: 700 }}>✅ Mis à jour (vente {money(applied[p.code].sell)})</span>
+        ) : onUpdateCost && (
+          <button
+            onClick={() => {
+              if (!window.confirm("Mettre le coût de « " + p.name + " » à " + money(g.last.p) + " ? Le prix de vente sera recalculé avec ta marge actuelle.")) return;
+              const r = onUpdateCost(p.code, g.last.p);
+              if (r) setApplied((a) => ({ ...a, [p.code]: r }));
+            }}
+            style={{ padding: "8px 10px", borderRadius: 8, border: "none", background: C.accent, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
+          >
+            Mettre à jour
+          </button>
+        )}
+      </div>
+    </div>
+  );
+  return (
+    <div>
+      <button onClick={onBack} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.text, fontSize: 13, fontWeight: 600, cursor: "pointer", marginBottom: 10 }}>← Retour au catalogue</button>
+      <div style={{ fontSize: 18, fontWeight: 700, color: C.text, marginBottom: 2 }}>Écarts de coût (5 % ou plus)</div>
+      <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 12 }}>{rows.length} produit(s). Chaque mise à jour demande ta confirmation — vérifie que l'unité est la même (pièce, boîte, pied).</div>
+      {sections.map(([title, hint, list, color]) => (
+        <div key={title} style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>{title} ({list.length})</div>
+          <div style={{ fontSize: 11, color: C.textMuted, margin: "2px 0 8px" }}>{hint}</div>
+          {list.length === 0 ? <div style={{ fontSize: 12, color: C.textMuted }}>Aucun.</div> : list.map((r) => card(r, color))}
+        </div>
+      ))}
+    </div>
+  );
+}
