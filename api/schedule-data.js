@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import * as webpush from 'web-push';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -6,12 +7,64 @@ const redis = new Redis({
 });
 
 const SCHEDULE_KEY = 'plombinvoice_schedule_v1';
+const VAPID_KEY = 'plombinvoice_vapid_v1';
+const PUSH_SUBS_KEY = 'plombinvoice_push_subs_v1';
+const PUSH_SENT_KEY = 'plombinvoice_push_sent_v1'; // ids de rendez-vous déjà notifiés
+const LEAD_MIN = 15; // on prévient jusqu'à 15 min avant le début
+
+// Clés VAPID générées une seule fois et gardées dans Redis (aucune variable d'environnement à saisir)
+async function vapid() {
+  let k = await redis.get(VAPID_KEY);
+  if (!k || !k.publicKey) { k = webpush.generateVAPIDKeys(); await redis.set(VAPID_KEY, k); }
+  webpush.setVapidDetails('mailto:info@plomberierevolution.ca', k.publicKey, k.privateKey);
+  return k;
+}
+const torontoNow = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute };
+};
+async function sendAll(payload) {
+  await vapid();
+  const subs = (await redis.get(PUSH_SUBS_KEY)) || [];
+  const alive = [];
+  let sent = 0;
+  for (const s of subs) {
+    try { await webpush.sendNotification(s.sub, JSON.stringify(payload)); alive.push(s); sent++; }
+    catch (e) { if (!(e && (e.statusCode === 404 || e.statusCode === 410))) alive.push(s); }
+  }
+  if (alive.length !== subs.length) await redis.set(PUSH_SUBS_KEY, alive);
+  return { sent, devices: subs.length };
+}
+const authorized = (req) => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return false;
+  const h = String(req.headers.authorization || '');
+  return h === `Bearer ${secret}` || (req.query && req.query.key === secret);
+};
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
 
   try {
     if (req.method === 'GET') {
+      if (req.query && req.query.vapid) { const k = await vapid(); return res.status(200).json({ publicKey: k.publicKey }); }
+      // Déclencheur (toutes les 5 min): rappel des rendez-vous qui commencent dans les 15 prochaines minutes
+      if (req.query && req.query.pushcheck) {
+        if (!authorized(req)) return res.status(401).json({ error: 'Non autorisé' });
+        const { date, min } = torontoNow();
+        const events = (await redis.get(SCHEDULE_KEY)) || [];
+        const sent = new Set((await redis.get(PUSH_SENT_KEY)) || []);
+        const due = events.filter(e => e.date === date && e.time && e.status !== 'cancelled' && e.status !== 'completed' && !e.allDay && !(e.timeLog && e.timeLog.length) && !sent.has(e.id + ':' + date)).filter(e => {
+          const [h, m] = e.time.split(':').map(Number); const diff = h * 60 + m - min; return diff <= LEAD_MIN && diff >= -30;
+        });
+        const results = [];
+        for (const e of due) {
+          const r = await sendAll({ title: `${e.time} · ${e.title}`, body: (e.address ? e.address + ' — ' : '') + 'Appuie pour pointer « Arrivé »', tag: 'ev-' + e.id, url: '/?arrive=' + encodeURIComponent(e.id) });
+          sent.add(e.id + ':' + date); results.push({ id: e.id, ...r });
+        }
+        if (due.length) await redis.set(PUSH_SENT_KEY, [...sent].slice(-400));
+        return res.status(200).json({ ok: true, date, min, checked: events.length, notified: results });
+      }
       const data = (await redis.get(SCHEDULE_KEY)) || [];
       return res.status(200).json(data);
     }
@@ -34,6 +87,19 @@ export default async function handler(req, res) {
         const updated = sortByDate([event, ...filtered]);
         await redis.set(SCHEDULE_KEY, updated);
         return res.status(200).json({ ok: true, count: updated.length });
+      }
+
+      if (action === 'pushSubscribe') {
+        if (!body.sub || !body.sub.endpoint) return res.status(400).json({ error: 'Abonnement invalide' });
+        const subs = ((await redis.get(PUSH_SUBS_KEY)) || []).filter(s => s.sub.endpoint !== body.sub.endpoint);
+        subs.push({ sub: body.sub, device: String(body.device || '').slice(0, 60), at: new Date().toISOString() });
+        await redis.set(PUSH_SUBS_KEY, subs);
+        return res.status(200).json({ ok: true, devices: subs.length });
+      }
+
+      if (action === 'pushTest') {
+        const r = await sendAll({ title: 'Test des rappels', body: 'Ça fonctionne! Tu recevras un rappel avant chaque rendez-vous.', tag: 'test', url: '/' });
+        return res.status(200).json({ ok: true, ...r });
       }
 
       if (action === 'import') {

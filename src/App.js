@@ -2,6 +2,7 @@ import React, { useState, useRef, useCallback, useEffect } from "react";
 import ShoppingList from "./ShoppingList";
 import AgendaList from "./AgendaList";
 import TimeClock from "./TimeClock";
+import ArriveAssistant, { PushToggle, registerSW } from "./ArriveAssistant";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner } from "./SupplierRefs";
 import Achats from "./Achats";
 import EventExtras from "./EventExtras";
@@ -285,6 +286,7 @@ export default function App() {
   // Auto-check all pending agreements on mount
   const [catQtyMap, setCatQtyMap] = React.useState({});
   React.useEffect(() => { listSchedule.forEach(function(ev){ checkAgreementStatus(ev.id); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { registerSW(); }, []);
 
   const saveToHistory = (items, client, job, num, bonus = 0) => {
     if (!items || items.length === 0) return;
@@ -897,6 +899,9 @@ export default function App() {
     fetch('/api/schedule-data', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'update', id, fields }) }).catch(()=>{});
   };
 
+  const arriveAt = (ev) => updateScheduleEvent(ev.id, { timeLog: [...(ev.timeLog || []), { s: new Date().toISOString(), e: null }] });
+  const openEventDay = (ev) => { setTab('schedule'); setCalYear(parseInt(ev.date.slice(0,4))); setCalMonth(parseInt(ev.date.slice(5,7))-1); setSelectedDay(ev.date); setCalView('grille'); };
+
   const deleteScheduleEvent = (id) => {
     const updated = listSchedule.filter(e => e.id !== id);
     setListSchedule(updated);
@@ -1374,7 +1379,7 @@ export default function App() {
           {tab === 'schedule' && (() => {
             const totalDays = daysInMonth(calYear, calMonth);
             const offset    = firstWeekday(calYear, calMonth);
-            const today     = new Date().toISOString().slice(0,10);
+            const today     = new Date().toLocaleDateString('en-CA');
             const evsByDay  = {};
             listSchedule.forEach(e => { if (!evsByDay[e.date]) evsByDay[e.date]=[]; evsByDay[e.date].push(e); });
             const dayEvs    = selectedDay ? (evsByDay[selectedDay]||[]) : [];
@@ -1408,6 +1413,7 @@ export default function App() {
                     );
                   })}
                 </div>
+                <PushToggle C={C} />
                 {/* Bouton ajouter */}
                 <button onClick={() => openNewEvent(selectedDay||today)} style={{ width:'100%', padding:12, background:C.accent, border:'none', borderRadius:10, color:'white', fontWeight:700, fontSize:14, cursor:'pointer', marginBottom:12, fontFamily:'inherit' }}>
                   + Ajouter un rendez-vous{selectedDay ? ` — ${selectedDay}` : ''}
@@ -1600,7 +1606,8 @@ export default function App() {
 
         {/* MODALS HORAIRE - mobile */}
         {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
-        {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
+        <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onOpenEvent={openEventDay} />
+{sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
 
         {/* CATEGORY DROPDOWN CLOSE - click outside */}
         {/* Category bottom sheet - mobile */}
@@ -2015,7 +2022,7 @@ export default function App() {
         {tab === "schedule" && (() => {
           const totalDays = daysInMonth(calYear, calMonth);
           const offset    = firstWeekday(calYear, calMonth);
-          const today     = new Date().toISOString().slice(0,10);
+          const today     = new Date().toLocaleDateString('en-CA');
           const evsByDay  = {};
           listSchedule.forEach(e => { if (!evsByDay[e.date]) evsByDay[e.date]=[]; evsByDay[e.date].push(e); });
           const dayEvs    = selectedDay ? (evsByDay[selectedDay]||[]) : [];
@@ -2065,6 +2072,7 @@ export default function App() {
                     <button onClick={syncSchedule} style={{ padding:'4px 8px', background:C.card, border:`1px solid ${C.border}`, borderRadius:6, color:C.textMuted, cursor:'pointer', fontSize:11 }}>🔄</button>
                   </div>
                 </div>
+                <PushToggle C={C} />
                 <button onClick={() => openNewEvent(selectedDay||today)} style={{ width:'100%', padding:'10px 0', background:C.accent, border:'none', borderRadius:8, color:'white', fontWeight:700, fontSize:13, cursor:'pointer', marginBottom:14, fontFamily:'inherit' }}>
                   + Nouveau rendez-vous{selectedDay ? ` — ${selectedDay}` : ''}
                 </button>
@@ -2613,7 +2621,8 @@ export default function App() {
 {/* fin content maxWidth:1200 */}
       {/* MODALS HORAIRE - desktop */}
       {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
-      {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
+      <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onOpenEvent={openEventDay} />
+{sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
     </div>
   );
 }
