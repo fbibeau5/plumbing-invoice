@@ -79,6 +79,7 @@ export function canonSupplier(name) {
   if (/\bnoble\b/.test(t)) return 'Noble';
   if (/\bemco\b/.test(t)) return 'Emco';
   if (/wolseley/.test(t)) return 'Wolseley';
+  if (/pierre\s*-?\s*berger/.test(t)) return 'Outils Pierre-Berger';
   if (/deschenes/.test(t)) return 'Deschênes';
   if (/sutton/.test(t)) return 'Sutton';
   if (/home\s*depot/.test(t)) return 'Home Depot';

@@ -20,7 +20,7 @@ const ITEMS_DONE_KEY = 'supplier_items_done_v1';
 const SUP_INDEX_KEY = 'plombinvoice_supplier_index_v1';
 const supItemsKey = (slug) => `plombinvoice_supplier_items_v1_${slug}`;
 const CATEGORIES = ['Matériaux', 'Outils', "Location d'équipement", 'Essence / véhicule', 'Sous-traitance', 'Autre'];
-const SENDERS = (process.env.SUPPLIER_SENDERS || 'mainmateriaux@gmail.com,nobleqc.ca,deschenes.ca,emcoltd.com,suttonplumbing.ca,wolseley,homedepot')
+const SENDERS = (process.env.SUPPLIER_SENDERS || 'mainmateriaux@gmail.com,nobleqc.ca,deschenes.ca,emcoltd.com,suttonplumbing.ca,wolseley,homedepot,pierreberger,pierre-berger')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
