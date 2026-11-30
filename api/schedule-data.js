@@ -49,26 +49,30 @@ const authorized = (req) => {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
 
+  // Déclencheur (GET ou POST, ex: QStash): rappel des rendez-vous qui commencent dans les 15 prochaines minutes
+  if (req.query && req.query.pushcheck) {
+    try {
+          // Pas de secret ici: le déclencheur n'envoie que les rappels dus (une fois chacun) et ne renvoie que des totaux.
+          const { date, min } = torontoNow();
+          const events = (await redis.get(SCHEDULE_KEY)) || [];
+          const sent = new Set((await redis.get(PUSH_SENT_KEY)) || []);
+          const due = events.filter(e => e.date === date && e.time && e.status !== 'cancelled' && e.status !== 'completed' && !e.allDay && !(e.timeLog && e.timeLog.length) && !sent.has(e.id + ':' + date)).filter(e => {
+            const [h, m] = e.time.split(':').map(Number); const diff = h * 60 + m - min; return diff <= LEAD_MIN && diff >= -30;
+          });
+          const results = [];
+          for (const e of due) {
+            const r = await sendAll({ title: `${e.time} · ${e.title}`, body: (e.address ? e.address + ' — ' : '') + 'Appuie pour pointer « Arrivé »', tag: 'ev-' + e.id, url: '/?arrive=' + encodeURIComponent(e.id) });
+            sent.add(e.id + ':' + date); results.push({ id: e.id, ...r });
+          }
+          if (due.length) await redis.set(PUSH_SENT_KEY, [...sent].slice(-400));
+          return res.status(200).json({ ok: true, date, min, checked: events.length, notified: results.length, devices: results.length ? results[0].devices : undefined });
+
+    } catch (e) { console.error('pushcheck error:', e); return res.status(500).json({ error: e.message }); }
+  }
+
   try {
     if (req.method === 'GET') {
       if (req.query && req.query.vapid) { const k = await vapid(); return res.status(200).json({ publicKey: k.publicKey }); }
-      // Déclencheur (toutes les 5 min): rappel des rendez-vous qui commencent dans les 15 prochaines minutes
-      if (req.query && req.query.pushcheck) {
-        // Pas de secret ici: le déclencheur n'envoie que les rappels dus (une fois chacun) et ne renvoie que des totaux.
-        const { date, min } = torontoNow();
-        const events = (await redis.get(SCHEDULE_KEY)) || [];
-        const sent = new Set((await redis.get(PUSH_SENT_KEY)) || []);
-        const due = events.filter(e => e.date === date && e.time && e.status !== 'cancelled' && e.status !== 'completed' && !e.allDay && !(e.timeLog && e.timeLog.length) && !sent.has(e.id + ':' + date)).filter(e => {
-          const [h, m] = e.time.split(':').map(Number); const diff = h * 60 + m - min; return diff <= LEAD_MIN && diff >= -30;
-        });
-        const results = [];
-        for (const e of due) {
-          const r = await sendAll({ title: `${e.time} · ${e.title}`, body: (e.address ? e.address + ' — ' : '') + 'Appuie pour pointer « Arrivé »', tag: 'ev-' + e.id, url: '/?arrive=' + encodeURIComponent(e.id) });
-          sent.add(e.id + ':' + date); results.push({ id: e.id, ...r });
-        }
-        if (due.length) await redis.set(PUSH_SENT_KEY, [...sent].slice(-400));
-        return res.status(200).json({ ok: true, date, min, checked: events.length, notified: results.length, devices: results.length ? results[0].devices : undefined });
-      }
       const data = (await redis.get(SCHEDULE_KEY)) || [];
       return res.status(200).json(data);
     }
