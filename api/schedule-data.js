@@ -36,6 +36,16 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, count: updated.length });
       }
 
+      if (action === 'import') {
+        // Import en lot (ex: TimeTree). Ne remplace jamais un événement existant (même id): ré-exécutable sans doublon.
+        const list = Array.isArray(body.events) ? body.events.filter(e => e && e.id && e.date) : [];
+        const have = new Set(existing.map(e => e.id));
+        const fresh = list.filter(e => !have.has(e.id));
+        const updated = sortByDate([...existing, ...fresh]);
+        await redis.set(SCHEDULE_KEY, updated);
+        return res.status(200).json({ ok: true, received: list.length, added: fresh.length, count: updated.length });
+      }
+
       if (action === 'update') {
         if (!id || !fields) return res.status(400).json({ error: 'Données manquantes' });
         const updated = sortByDate(existing.map(e => e.id === id ? { ...e, ...fields } : e));
