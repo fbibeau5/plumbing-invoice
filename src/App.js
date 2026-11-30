@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import ShoppingList from "./ShoppingList";
 import AgendaList from "./AgendaList";
+import AddressInput from "./AddressInput";
 import { eventDays, dayLabel, isMultiDay, multiDaySlots, multiDayBars } from "./multiDay";
 import TimeClock from "./TimeClock";
 import ArriveAssistant, { PushToggle, registerSW } from "./ArriveAssistant";
@@ -951,7 +952,7 @@ export default function App() {
 
   const openEditEvent = (ev) => {
     setEditingEvId(ev.id);
-    setEvForm({ title:ev.title||'', clientName:ev.clientName||'', clientPhone:ev.clientPhone||'', clientEmail:ev.clientEmail||'', address:ev.address||'', date:ev.date||'', endDate:ev.endDate||'', allDay:!!ev.allDay || !ev.time, time:ev.time||'09:00', duration:ev.duration||'2', notes:ev.notes||'', status:ev.status||'scheduled', needsSignature:ev.needsSignature||false });
+    setEvForm({ title:ev.title||'', clientName:ev.clientName||'', clientPhone:ev.clientPhone||'', clientEmail:ev.clientEmail||'', address:ev.address||'', lat:ev.lat||null, lon:ev.lon||null, date:ev.date||'', endDate:ev.endDate||'', allDay:!!ev.allDay || !ev.time, time:ev.time||'09:00', duration:ev.duration||'2', notes:ev.notes||'', status:ev.status||'scheduled', needsSignature:ev.needsSignature||false });
     setShowEvForm(true);
   };
 
@@ -2717,7 +2718,7 @@ function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, onCl
           {inp('Téléphone', 'clientPhone', 'tel')}
         </div>
         {inp('Courriel client', 'clientEmail', 'email')}
-        {inp('Adresse des travaux', 'address')}
+        <AddressInput C={C} value={evForm.address} onChange={(address, geo) => setEvForm(p => ({ ...p, address, lat: geo ? geo.lat : null, lon: geo ? geo.lon : null }))} />
         <div style={{ marginBottom:12 }}>
           <label style={{ fontSize:12, fontWeight:700, color:C.textMuted, display:'block', marginBottom:4 }}>Durée estimée</label>
           <select value={evForm.duration} onChange={e=>f('duration',e.target.value)} style={{ width:'100%', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, padding:'10px 12px', color:C.text, fontFamily:'inherit', fontSize:14, outline:'none', boxSizing:'border-box' }}>

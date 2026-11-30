@@ -64,7 +64,7 @@ export default function ArriveAssistant({ C, events, today, onArrive, onOpenEven
     if (!pos) return;
     let best = null;
     for (const ev of cands.slice(0, 8)) {
-      const pt = await geocode(ev.address);
+      const pt = ev.lat && ev.lon ? { lat: ev.lat, lon: ev.lon } : await geocode(ev.address);
       if (!pt) continue;
       const d = dist(pos, pt);
       if (d <= Math.max(250, Math.min(pos.acc || 0, 600)) && (!best || d < best.d)) best = { ev, d };
