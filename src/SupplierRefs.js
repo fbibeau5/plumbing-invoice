@@ -121,15 +121,23 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
   const [applied, setApplied] = useState({});
   const [form, setForm] = useState(null); // { code (produit remplacé), name, dim, category, cost }
   const [hidden, setHidden] = useState({});
+  const [fixed, setFixed] = useState({}); // code produit -> prix unitaire corrigé
+  const [notice, setNotice] = useState("");
   const rows = useMemo(() => {
     const out = [];
     for (const p of products || []) {
       if (hidden[p.code]) continue;
-      const g = gapOf(index, p);
+      let g = gapOf(index, p);
+      if (g && fixed[p.code] > 0) {
+        const np = fixed[p.code];
+        const pct = (np - p.cost) / p.cost;
+        if (Math.abs(pct) < GAP) continue; // l'écart a disparu avec la correction
+        g = { ...g, pct, last: { ...g.last, p: np } };
+      }
       if (g) out.push({ p, g });
     }
     return out.sort((a, b) => Math.abs(b.g.pct) - Math.abs(a.g.pct));
-  }, [products, index, hidden]);
+  }, [products, index, hidden, fixed]);
   const badMatch = async (p, g) => {
     if (!window.confirm("Mauvais match ?\n\nFacture fournisseur : « " + g.last.d + " » (" + g.refs[0].name + ")\nProduit du catalogue : « " + p.name + (p.dim ? " " + p.dim : "") + " »\n\nLe lien sera retiré et ne sera plus refait automatiquement.")) return;
     try {
@@ -137,6 +145,18 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
       if (!r.ok) throw new Error(r.error || "Erreur");
       setHidden((h) => ({ ...h, [p.code]: true }));
     } catch (e) { window.alert("Impossible de retirer le lien : " + e.message); }
+  };
+  const unitFix = async (p, g) => {
+    const v = window.prompt("Le prix de la facture (" + money(g.last.p) + ") est pour combien d'unités ?\n\nEx.: 100 si c'est le prix pour 100 pieds. Le prix sera divisé par ce nombre, aussi pour les prochaines factures de cet item.", "100");
+    if (!v) return;
+    const div = parseFloat(String(v).replace(",", "."));
+    if (!(div >= 1)) { window.alert("Entre un nombre de 1 ou plus."); return; }
+    try {
+      const r = await fetch("/api/receipts-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "unitFix", slug: g.refs[0].sl, k: g.last.k, div }) }).then((x) => x.json());
+      if (!r.ok) throw new Error(r.error || "Erreur");
+      setFixed((f) => ({ ...f, [p.code]: r.p }));
+      setNotice("✅ Prix corrigé : « " + g.last.d + " » = " + money(r.p) + " par unité (facture ÷ " + div + ").");
+    } catch (e) { window.alert("Impossible de corriger : " + e.message); }
   };
   const openCreate = (p, g) => setForm({ code: p.code, name: g.last.d, dim: dimFromDesc(g.last.d), category: "NOUVEAUX ITEMS", cost: String(g.last.p) });
   const submitCreate = async (p, g) => {
@@ -181,6 +201,11 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
           ✗ Mauvais match
         </button>
       )}
+      {!applied[p.code] && (
+        <button onClick={() => unitFix(p, g)} style={{ marginTop: 8, marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.textMuted, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+          ÷ Prix pour plusieurs unités
+        </button>
+      )}
       {!applied[p.code] && onCreateProduct && form?.code !== p.code && (
         <button onClick={() => openCreate(p, g)} style={{ marginTop: 8, marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.accent, background: "transparent", color: C.accent, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
           ➕ Créer le bon item
@@ -212,6 +237,7 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
       <button onClick={onBack} style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.text, fontSize: 13, fontWeight: 600, cursor: "pointer", marginBottom: 10 }}>← Retour au catalogue</button>
       <div style={{ fontSize: 18, fontWeight: 700, color: C.text, marginBottom: 2 }}>Écarts de coût (5 % ou plus)</div>
       <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 12 }}>{rows.length} produit(s). Chaque mise à jour demande ta confirmation — vérifie que l'unité est la même (pièce, boîte, pied).</div>
+      {notice && <div style={{ background: "rgba(22,163,74,0.12)", border: "1px solid #16a34a", borderRadius: 8, padding: "8px 10px", fontSize: 12, color: C.text, marginBottom: 10 }}>{notice}</div>}
       {sections.map(([title, hint, list, color]) => (
         <div key={title} style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>{title} ({list.length})</div>

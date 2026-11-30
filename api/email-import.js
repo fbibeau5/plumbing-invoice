@@ -62,6 +62,7 @@ async function saveItems(batches) {
         if (!price) continue;
         const k = code ? 'c:' + normText(code).replace(/ /g, '') : 'd:' + normText(desc).slice(0, 60);
         const it = map.get(k) || { k, c: code, d: desc, u: '', p: 0, dt: '', n: 0, h: [] };
+        if (it.pd > 1) price = +(price / it.pd).toFixed(4); // correction d'unité faite par Bibe (ex.: prix facturé par 100 pi)
         it.n += 1;
         if (!it.c && code) it.c = code;
         if (desc && (!it.d || desc.length > it.d.length)) it.d = desc;

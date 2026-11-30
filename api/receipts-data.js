@@ -154,6 +154,28 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, changed: n });
       }
 
+      if (action === 'unitFix') {
+        // « Le prix de la facture est pour N unités »: divise le prix (et l'historique) par N, et se souvient pour les prochaines factures
+        const b = body || {};
+        const slug = String(b.slug || '').replace(/[^a-z0-9-]/g, '');
+        const div = parseFloat(b.div);
+        if (!slug || b.k === undefined || !(div >= 1) || div > 100000) return res.status(400).json({ error: 'Paramètres invalides' });
+        const key = 'plombinvoice_supplier_items_v1_' + slug;
+        const items = (await redis.get(key)) || [];
+        let price = null;
+        for (const it of items) {
+          if (it.k !== b.k) continue;
+          const ratio = (it.pd || 1) / div; // pd = diviseur déjà appliqué
+          it.p = +(it.p * ratio).toFixed(4);
+          it.h = (it.h || []).map((x) => [x[0], +(x[1] * ratio).toFixed(4), ...x.slice(2)]);
+          it.pd = div > 1 ? div : undefined;
+          price = it.p;
+        }
+        if (price === null) return res.status(404).json({ error: 'Item introuvable' });
+        await redis.set(key, items);
+        return res.status(200).json({ ok: true, p: price });
+      }
+
       if (action === 'delete') {
         if (!id) return res.status(400).json({ error: 'ID manquant' });
         const next = list.filter((r) => r.id !== id);
