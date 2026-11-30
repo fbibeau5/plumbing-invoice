@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import ShoppingList from "./ShoppingList";
 import AgendaList from "./AgendaList";
+import TimeClock from "./TimeClock";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner } from "./SupplierRefs";
 import Achats from "./Achats";
 import EventExtras from "./EventExtras";
@@ -1433,6 +1434,7 @@ export default function App() {
                           <div style={{ fontSize:12, color:C.textMuted }}>🕐 {ev.time ? ev.time : 'Toute la journée'}{ev.time && ev.duration ? ` (${ev.duration}h)` : ''}</div>
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
+                      <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} />
                         </div>
                         <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:6 }}>
                           <span style={{ fontSize:11, fontWeight:700, color:'white', background:EV_COLORS[ev.status]||C.accent, borderRadius:4, padding:'2px 7px' }}>{EV_LABELS[ev.status]||ev.status}</span>
@@ -2082,6 +2084,7 @@ export default function App() {
                       <div style={{ fontSize:12, color:C.textMuted }}>🕐 {ev.time ? ev.time : 'Toute la journée'}{ev.time && ev.duration ? ` (${ev.duration}h)` : ''}</div>
                       {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
+                      <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} />
                       {ev.signature && <div style={{ fontSize:11, color:'#16a34a', marginTop:4 }}>✅ Entente signée le {ev.signedAt ? new Date(ev.signedAt).toLocaleDateString('fr-CA') : ''}</div>}
                       <div style={{ display:'flex', gap:6, marginTop:10, flexWrap:'wrap' }}>
                         <button onClick={() => openEditEvent(ev)} style={{ flex:1, padding:'7px 0', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:6, color:C.text, fontSize:12, cursor:'pointer', fontFamily:'inherit' }}>✏️ Modifier</button>

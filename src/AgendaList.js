@@ -1,4 +1,5 @@
 import React from "react";
+import { workedMs, fmtDur } from "./TimeClock";
 
 const EV_COLORS = { scheduled: "#1a6bb5", completed: "#16a34a", cancelled: "#c0392b", pending: "#d97706" };
 const EV_LABELS = { scheduled: "Planifié", completed: "Complété", cancelled: "Annulé", pending: "En attente" };
@@ -33,7 +34,7 @@ export default function AgendaList({ C, events, year, month, today, onOpen }) {
                 </div>
                 {ev.address && <div style={{ fontSize: 12, color: C.textMuted, ...wrap }}>📍 {ev.address}</div>}
                 {ev.notes && <div style={{ fontSize: 12, color: C.textMuted, fontStyle: "italic", marginTop: 2, ...wrap }}>{ev.notes.length > 160 ? ev.notes.slice(0, 160) + "…" : ev.notes}</div>}
-                <div style={{ fontSize: 10, color: EV_COLORS[ev.status] || C.accent, marginTop: 2 }}>{EV_LABELS[ev.status] || ev.status}</div>
+                <div style={{ fontSize: 10, color: EV_COLORS[ev.status] || C.accent, marginTop: 2 }}>{EV_LABELS[ev.status] || ev.status}{ev.timeLog && ev.timeLog.length ? `  ·  ⏱ ${fmtDur(workedMs(ev))}` : ""}</div>
               </div>
             ))}
           </div>
