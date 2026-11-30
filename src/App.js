@@ -218,6 +218,7 @@ export default function App() {
   const [invoiceNum, setInvoiceNum] = useState("001");
   const [showShopping, setShowShopping] = useState(false);
   const [gapOnly, setGapOnly] = useState(false);
+  const [leaveBanner, setLeaveBanner] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCat, setSelectedCat] = useState("ALL");
   const [themeName, setThemeName] = useState(() => localStorage.getItem('themeName') || "blue");
@@ -902,6 +903,23 @@ export default function App() {
 
   const arriveAt = (ev) => updateScheduleEvent(ev.id, { timeLog: [...(ev.timeLog || []), { s: new Date().toISOString(), e: null }] });
   const openEventDay = (ev) => { setTab('schedule'); setCalYear(parseInt(ev.date.slice(0,4))); setCalMonth(parseInt(ev.date.slice(5,7))-1); setSelectedDay(ev.date); setCalView('grille'); };
+  // En quittant un chantier (« Parti »): aller aux Notes pour faire la liste de matériel, sauf si elle est déjà faite pour ce client
+  const leaveSite = (ev) => {
+    const same = (a, b) => !!a.trim() && a.trim().toLowerCase() === (b || '').trim().toLowerCase();
+    if (invoiceItems.length > 0 && same(clientName, ev.clientName)) return;
+    if (invoiceItems.length === 0) { setClientName(ev.clientName || ''); setJobAddress(ev.address || ''); setJobDesc(ev.notes || ev.title || ''); }
+    setLeaveBanner({ title: ev.clientName || ev.title || 'ce chantier', otherList: invoiceItems.length > 0 });
+    setTab('parse');
+  };
+  const leaveBannerEl = leaveBanner && (
+    <div style={{ background: 'rgba(22,163,74,0.12)', border: '1px solid #16a34a', borderRadius: 10, padding: '10px 12px', marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+      <div style={{ fontSize: 13, color: C.text }}>
+        👋 Tu viens de quitter <b>{leaveBanner.title}</b>. Fais la liste de matériel maintenant, pendant que c'est frais.
+        {leaveBanner.otherList && <div style={{ fontSize: 11, color: C.textMuted, marginTop: 4 }}>Attention: la liste en cours ({invoiceItems.length} article(s)) est pour un autre client — rien n'a été changé.</div>}
+      </div>
+      <button onClick={() => setLeaveBanner(null)} style={{ background: 'none', border: 'none', color: C.textMuted, fontSize: 18, cursor: 'pointer', lineHeight: 1 }}>×</button>
+    </div>
+  );
 
   const deleteScheduleEvent = (id) => {
     const updated = listSchedule.filter(e => e.id !== id);
@@ -1062,6 +1080,7 @@ export default function App() {
           {/* PARSE TAB - mobile */}
           {tab === 'parse' && (
             <div>
+              {leaveBannerEl}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: 1.5, color: C.accent, textTransform: 'uppercase' }}>Coller la liste de matériaux</div>
                 {notesText.trim() && (
@@ -1442,7 +1461,7 @@ export default function App() {
                           <div style={{ fontSize:12, color:C.textMuted }}>🕐 {ev.time ? ev.time : 'Toute la journée'}{ev.time && ev.duration ? ` (${ev.duration}h)` : ''}</div>
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
-                      <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} />
+                      <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
                         </div>
                         <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:6 }}>
                           <span style={{ fontSize:11, fontWeight:700, color:'white', background:EV_COLORS[ev.status]||C.accent, borderRadius:4, padding:'2px 7px' }}>{EV_LABELS[ev.status]||ev.status}</span>
@@ -1771,6 +1790,7 @@ export default function App() {
         {/* PARSE TAB */}
         {tab === "parse" && (
           <div>
+            {leaveBannerEl}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
               <div>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
@@ -2094,7 +2114,7 @@ export default function App() {
                       <div style={{ fontSize:12, color:C.textMuted }}>🕐 {ev.time ? ev.time : 'Toute la journée'}{ev.time && ev.duration ? ` (${ev.duration}h)` : ''}</div>
                       {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
-                      <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} />
+                      <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
                       {ev.signature && <div style={{ fontSize:11, color:'#16a34a', marginTop:4 }}>✅ Entente signée le {ev.signedAt ? new Date(ev.signedAt).toLocaleDateString('fr-CA') : ''}</div>}
                       <div style={{ display:'flex', gap:6, marginTop:10, flexWrap:'wrap' }}>
                         <button onClick={() => openEditEvent(ev)} style={{ flex:1, padding:'7px 0', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:6, color:C.text, fontSize:12, cursor:'pointer', fontFamily:'inherit' }}>✏️ Modifier</button>

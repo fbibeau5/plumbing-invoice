@@ -9,7 +9,7 @@ export const fmtDur = (ms) => {
 export const workedMs = (ev, now = Date.now()) =>
   (ev.timeLog || []).reduce((s, x) => s + ((x.e ? new Date(x.e).getTime() : now) - new Date(x.s).getTime()), 0);
 
-export default function TimeClock({ ev, C, onUpdate }) {
+export default function TimeClock({ ev, C, onUpdate, onLeave }) {
   const log = ev.timeLog || [];
   const running = log.length > 0 && !log[log.length - 1].e;
   const [, tick] = useState(0);
@@ -20,7 +20,10 @@ export default function TimeClock({ ev, C, onUpdate }) {
   }, [running]);
 
   const start = () => onUpdate({ timeLog: [...log, { s: new Date().toISOString(), e: null }] });
-  const stop = () => onUpdate({ timeLog: log.map((x, i) => (i === log.length - 1 ? { ...x, e: new Date().toISOString() } : x)) });
+  const stop = () => {
+    onUpdate({ timeLog: log.map((x, i) => (i === log.length - 1 ? { ...x, e: new Date().toISOString() } : x)) });
+    if (onLeave) onLeave(ev); // ex.: rediriger vers les notes pour faire la liste de matériel
+  };
   const undo = () => {
     if (!window.confirm("Annuler le dernier pointage?")) return;
     onUpdate({ timeLog: log.slice(0, -1) });
