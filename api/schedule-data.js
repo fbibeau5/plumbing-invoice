@@ -54,7 +54,7 @@ export default async function handler(req, res) {
       if (req.query && req.query.vapid) { const k = await vapid(); return res.status(200).json({ publicKey: k.publicKey }); }
       // Déclencheur (toutes les 5 min): rappel des rendez-vous qui commencent dans les 15 prochaines minutes
       if (req.query && req.query.pushcheck) {
-        if (!authorized(req)) return res.status(401).json({ error: 'Non autorisé' });
+        // Pas de secret ici: le déclencheur n'envoie que les rappels dus (une fois chacun) et ne renvoie que des totaux.
         const { date, min } = torontoNow();
         const events = (await redis.get(SCHEDULE_KEY)) || [];
         const sent = new Set((await redis.get(PUSH_SENT_KEY)) || []);
@@ -67,7 +67,7 @@ export default async function handler(req, res) {
           sent.add(e.id + ':' + date); results.push({ id: e.id, ...r });
         }
         if (due.length) await redis.set(PUSH_SENT_KEY, [...sent].slice(-400));
-        return res.status(200).json({ ok: true, date, min, checked: events.length, notified: results });
+        return res.status(200).json({ ok: true, date, min, checked: events.length, notified: results.length, devices: results.length ? results[0].devices : undefined });
       }
       const data = (await redis.get(SCHEDULE_KEY)) || [];
       return res.status(200).json(data);
