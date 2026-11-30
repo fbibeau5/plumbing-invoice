@@ -124,6 +124,7 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
   const [fixed, setFixed] = useState({}); // code produit -> prix unitaire corrigé
   const [notice, setNotice] = useState("");
   const [pick, setPick] = useState(null); // { code (produit remplacé), q }
+  const [menu, setMenu] = useState(null); // code du produit dont le menu « Mauvais match » est ouvert
   const rows = useMemo(() => {
     const out = [];
     for (const p of products || []) {
@@ -216,7 +217,7 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
         )}
       </div>
       {!applied[p.code] && (
-        <button onClick={() => badMatch(p, g)} style={{ marginTop: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.textMuted, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+        <button onClick={() => setMenu(menu === p.code ? null : p.code)} style={{ marginTop: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.textMuted, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
           ✗ Mauvais match
         </button>
       )}
@@ -225,10 +226,14 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
           ÷ Prix pour plusieurs unités
         </button>
       )}
-      {!applied[p.code] && pick?.code !== p.code && (
-        <button onClick={() => setPick({ code: p.code, q: "" })} style={{ marginTop: 8, marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.accent, background: "transparent", color: C.accent, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
-          🔗 Relier à un autre item
-        </button>
+      {menu === p.code && !applied[p.code] && !(pick && pick.code === p.code) && !(form && form.code === p.code) && (
+        <div style={{ marginTop: 8, padding: 10, border: "1px solid " + C.border, borderRadius: 8, background: C.inputBg }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: C.text, marginBottom: 8 }}>Que faire avec ce lien ?</div>
+          <button onClick={() => { setMenu(null); setPick({ code: p.code, q: "" }); }} style={{ display: "block", width: "100%", textAlign: "left", padding: "10px 12px", marginBottom: 6, borderRadius: 8, border: "1px solid " + C.accent, background: "transparent", color: C.accent, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>🔗 Relier à un autre item du catalogue</button>
+          {onCreateProduct && <button onClick={() => { setMenu(null); openCreate(p, g); }} style={{ display: "block", width: "100%", textAlign: "left", padding: "10px 12px", marginBottom: 6, borderRadius: 8, border: "1px solid " + C.accent, background: "transparent", color: C.accent, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>➕ Créer le bon item</button>}
+          <button onClick={() => { setMenu(null); badMatch(p, g); }} style={{ display: "block", width: "100%", textAlign: "left", padding: "10px 12px", marginBottom: 6, borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.text, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>Juste retirer le lien</button>
+          <button onClick={() => setMenu(null)} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 12, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>Annuler</button>
+        </div>
       )}
       {pick && pick.code === p.code && (
         <div style={{ marginTop: 8, padding: 10, border: "1px solid " + C.accent, borderRadius: 8, background: C.inputBg }}>
@@ -244,11 +249,6 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
             </button>
           ))}
         </div>
-      )}
-      {!applied[p.code] && onCreateProduct && form?.code !== p.code && (
-        <button onClick={() => openCreate(p, g)} style={{ marginTop: 8, marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.accent, background: "transparent", color: C.accent, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
-          ➕ Créer le bon item
-        </button>
       )}
       {form && form.code === p.code && (
         <div style={{ marginTop: 8, padding: 10, border: "1px solid " + C.accent, borderRadius: 8, background: C.inputBg }}>
