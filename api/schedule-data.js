@@ -1,5 +1,4 @@
 import { Redis } from '@upstash/redis';
-import * as webpush from 'web-push';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -13,7 +12,11 @@ const PUSH_SENT_KEY = 'plombinvoice_push_sent_v1'; // ids de rendez-vous déjà 
 const LEAD_MIN = 15; // on prévient jusqu'à 15 min avant le début
 
 // Clés VAPID générées une seule fois et gardées dans Redis (aucune variable d'environnement à saisir)
+// web-push est chargé seulement quand on en a besoin: l'agenda ne dépend jamais de lui
+let wp = null;
+async function getWp() { if (!wp) { const m = await import('web-push'); wp = m.default && m.default.sendNotification ? m.default : m; } return wp; }
 async function vapid() {
+  const webpush = await getWp();
   let k = await redis.get(VAPID_KEY);
   if (!k || !k.publicKey) { k = webpush.generateVAPIDKeys(); await redis.set(VAPID_KEY, k); }
   webpush.setVapidDetails('mailto:info@plomberierevolution.ca', k.publicKey, k.privateKey);
@@ -25,6 +28,7 @@ const torontoNow = () => {
 };
 async function sendAll(payload) {
   await vapid();
+  const webpush = await getWp();
   const subs = (await redis.get(PUSH_SUBS_KEY)) || [];
   const alive = [];
   let sent = 0;
