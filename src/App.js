@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import ShoppingList from "./ShoppingList";
+import AgendaList from "./AgendaList";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner } from "./SupplierRefs";
 import Achats from "./Achats";
 import EventExtras from "./EventExtras";
@@ -252,6 +253,7 @@ export default function App() {
   const [calYear,  setCalYear]  = useState(new Date().getFullYear());
   const [calMonth, setCalMonth] = useState(new Date().getMonth());
   const [selectedDay, setSelectedDay] = useState(null); // 'YYYY-MM-DD'
+  const [calView, setCalView] = useState('grille'); // grille | liste
   const [showEvForm, setShowEvForm] = useState(false);
   const [editingEvId, setEditingEvId] = useState(null);
   const [evForm, setEvForm] = useState(EMPTY_EV_FORM);
@@ -1384,8 +1386,12 @@ export default function App() {
                   <div style={{ fontSize:15, fontWeight:700, color:C.text }}>{CAL_MONTHS[calMonth]} {calYear}</div>
                   <button onClick={() => { let m=calMonth+1,y=calYear; if(m>11){m=0;y++;} setCalMonth(m);setCalYear(y);setSelectedDay(null); }} style={{ padding:'6px 12px', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, color:C.text, fontSize:18, cursor:'pointer' }}>›</button>
                 </div>
+{/* Vue */}
+                <div style={{ display:'flex', gap:6, marginBottom:12 }}>
+                  {[['grille','📅 Grille'],['liste','📋 Liste par jour']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ flex:1, padding:'8px 4px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
+                </div>
                 {/* Grille calendrier */}
-                <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', gap:2, marginBottom:14 }}>
+                <div style={{ display: calView==='liste' ? 'none' : 'grid', gridTemplateColumns:'repeat(7,minmax(0,1fr))', gap:2, marginBottom:14 }}>
                   {CAL_DAYS.map(d => <div key={d} style={{ textAlign:'center', fontSize:11, fontWeight:700, color:C.textMuted, padding:'4px 0' }}>{d}</div>)}
                   {Array(offset).fill(null).map((_,i) => <div key={'e'+i}/>)}
                   {Array(totalDays).fill(null).map((_,i) => {
@@ -1413,19 +1419,19 @@ export default function App() {
                   <button onClick={syncSchedule} style={{ padding:'4px 8px', background:C.card, border:`1px solid ${C.border}`, borderRadius:6, color:C.textMuted, cursor:'pointer', fontSize:11, fontFamily:'inherit' }}>🔄</button>
                 </div>
                 {/* Événements du jour sélectionné ou prochains */}
-                {selectedDay ? (
+                {calView==='liste' ? <AgendaList C={C} events={listSchedule} year={calYear} month={calMonth} today={today} onOpen={openEditEvent} /> : selectedDay ? (
                   dayEvs.length === 0 ? (
                     <div style={{ textAlign:'center', color:C.textMuted, fontSize:14, padding:'20px 0' }}>Aucun rendez-vous ce jour</div>
                   ) : dayEvs.map(ev => (
                     <div key={ev.id} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:12, marginBottom:10 }}>
                       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start' }}>
-                        <div style={{ flex:1 }}>
+                        <div style={{ flex:1, minWidth:0, overflowWrap:'anywhere' }}>
                           <div style={{ fontWeight:700, fontSize:14, color:C.text, marginBottom:2 }}>{ev.title}</div>
                           {ev.clientName && <div style={{ fontSize:12, color:C.textMuted }}>👤 {ev.clientName}</div>}
                           {ev.clientPhone && <div style={{ fontSize:12, color:C.textMuted }}>📞 {ev.clientPhone}</div>}
                           {ev.address && <div style={{ fontSize:12, color:C.textMuted }}>📍 {ev.address}</div>}
-                          <div style={{ fontSize:12, color:C.textMuted }}>🕐 {ev.time}{ev.duration ? ` (${ev.duration}h)` : ''}</div>
-                          {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic' }}>{ev.notes}</div>}
+                          <div style={{ fontSize:12, color:C.textMuted }}>🕐 {ev.time ? ev.time : 'Toute la journée'}{ev.time && ev.duration ? ` (${ev.duration}h)` : ''}</div>
+                          {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                         </div>
                         <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:6 }}>
@@ -2012,7 +2018,7 @@ export default function App() {
           listSchedule.forEach(e => { if (!evsByDay[e.date]) evsByDay[e.date]=[]; evsByDay[e.date].push(e); });
           const dayEvs    = selectedDay ? (evsByDay[selectedDay]||[]) : [];
           return (
-            <div style={{ display:'grid', gridTemplateColumns:'1fr 360px', gap:24 }}>
+            <div style={{ display:'grid', gridTemplateColumns:'minmax(0,1fr) 360px', gap:24 }}>
               {/* Colonne gauche : calendrier */}
               <div>
                 {/* Header mois */}
@@ -2021,8 +2027,12 @@ export default function App() {
                   <div style={{ fontSize:20, fontWeight:700, color:C.text }}>{CAL_MONTHS[calMonth]} {calYear}</div>
                   <button onClick={() => { let m=calMonth+1,y=calYear; if(m>11){m=0;y++;} setCalMonth(m);setCalYear(y);setSelectedDay(null); }} style={{ padding:'8px 16px', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, color:C.text, fontSize:20, cursor:'pointer' }}>›</button>
                 </div>
+                <div style={{ display:'flex', gap:6, marginBottom:12 }}>
+                  {[['grille','📅 Grille'],['liste','📋 Liste par jour']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ padding:'8px 16px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
+                </div>
+                {calView==='liste' && <AgendaList C={C} events={listSchedule} year={calYear} month={calMonth} today={today} onOpen={openEditEvent} />}
                 {/* Grille */}
-                <div style={{ display:'grid', gridTemplateColumns:'repeat(7,1fr)', gap:4 }}>
+                <div style={{ display: calView==='liste' ? 'none' : 'grid', gridTemplateColumns:'repeat(7,minmax(0,1fr))', gap:4 }}>
                   {CAL_DAYS.map(d => <div key={d} style={{ textAlign:'center', fontSize:12, fontWeight:700, color:C.textMuted, padding:'6px 0' }}>{d}</div>)}
                   {Array(offset).fill(null).map((_,i) => <div key={'e'+i}/>)}
                   {Array(totalDays).fill(null).map((_,i) => {
@@ -2069,8 +2079,8 @@ export default function App() {
                       {ev.clientPhone && <div style={{ fontSize:12, color:C.textMuted }}>📞 {ev.clientPhone}</div>}
                       {ev.clientEmail && <div style={{ fontSize:12, color:C.textMuted }}>✉️ {ev.clientEmail}</div>}
                       {ev.address && <div style={{ fontSize:12, color:C.textMuted }}>📍 {ev.address}</div>}
-                      <div style={{ fontSize:12, color:C.textMuted }}>🕐 {ev.time}{ev.duration ? ` (${ev.duration}h)` : ''}</div>
-                      {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic' }}>{ev.notes}</div>}
+                      <div style={{ fontSize:12, color:C.textMuted }}>🕐 {ev.time ? ev.time : 'Toute la journée'}{ev.time && ev.duration ? ` (${ev.duration}h)` : ''}</div>
+                      {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       {ev.signature && <div style={{ fontSize:11, color:'#16a34a', marginTop:4 }}>✅ Entente signée le {ev.signedAt ? new Date(ev.signedAt).toLocaleDateString('fr-CA') : ''}</div>}
                       <div style={{ display:'flex', gap:6, marginTop:10, flexWrap:'wrap' }}>
