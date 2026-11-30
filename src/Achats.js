@@ -219,6 +219,8 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
   const [drafts, setDrafts] = useState([]);
   const [saving, setSaving] = useState(false);
   const [period, setPeriod] = useState("ALL");
+  const [dateFrom, setDateFrom] = useState(""); // YYYY-MM-DD, vide = pas de début
+  const [dateTo, setDateTo] = useState("");
   const [catFilter, setCatFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState("liste"); // liste | photos
@@ -401,7 +403,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return receipts
-      .filter((r) => period === "ALL" || (r.date || "").startsWith(period))
+      .filter((r) => (!dateFrom || (r.date || "") >= dateFrom) && (!dateTo || (r.date || "") <= dateTo))
       .filter((r) => catFilter === "ALL" || r.category === catFilter)
       .filter(
         (r) =>
@@ -411,7 +413,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
           (r.invoiceNumber || "").toLowerCase().includes(q)
       )
       .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-  }, [receipts, period, catFilter, search]);
+  }, [receipts, dateFrom, dateTo, catFilter, search]);
 
   const totals = useMemo(() => {
     const t = { total: 0, tps: 0, tvq: 0, byCat: {}, bySupplier: {} };
@@ -463,7 +465,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `achats_${period === "ALL" ? "tous" : period}.csv`;
+    a.download = `achats_${dateFrom || "debut"}_${dateTo || "fin"}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -588,8 +590,13 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
         <>
           {/* Filtres */}
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "1fr 1fr 2fr", gap: 8, marginBottom: 12 }}>
-            <select style={input} value={period} onChange={(e) => setPeriod(e.target.value)}>
-              <option value="ALL">Toutes les dates</option>
+            <select style={input} value={period} onChange={(e) => {
+              const m = e.target.value; setPeriod(m);
+              if (m === "ALL") { setDateFrom(""); setDateTo(""); return; }
+              const [y, mo] = m.split("-").map(Number);
+              setDateFrom(`${m}-01`); setDateTo(`${m}-${String(new Date(y, mo, 0).getDate()).padStart(2, "0")}`);
+            }}>
+              <option value="ALL">Mois: tous</option>
               {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
             </select>
             <select style={input} value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
@@ -598,6 +605,40 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
             </select>
             <input style={{ ...input, gridColumn: isMobile ? "1 / -1" : "auto" }} placeholder="🔍 Fournisseur, note, no facture…" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
+
+          {/* Période personnalisée: date de début → date de fin, ou raccourcis */}
+          {(() => {
+            const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            const now = new Date();
+            const fyY = now.getMonth() >= 9 ? now.getFullYear() : now.getFullYear() - 1; // année fiscale: 1er oct → 30 sept
+            const presets = [
+              ["Tout", "", ""],
+              [`Année fiscale ${fyY}-${String(fyY + 1).slice(2)}`, `${fyY}-10-01`, `${fyY + 1}-09-30`],
+              [`Année fiscale ${fyY - 1}-${String(fyY).slice(2)}`, `${fyY - 1}-10-01`, `${fyY}-09-30`],
+              ["Ce mois", iso(new Date(now.getFullYear(), now.getMonth(), 1)), iso(new Date(now.getFullYear(), now.getMonth() + 1, 0))],
+              ["Mois dernier", iso(new Date(now.getFullYear(), now.getMonth() - 1, 1)), iso(new Date(now.getFullYear(), now.getMonth(), 0))],
+              ["Cette année", `${now.getFullYear()}-01-01`, `${now.getFullYear()}-12-31`],
+            ];
+            const setRange = (f, to) => { setDateFrom(f); setDateTo(to); setPeriod("ALL"); };
+            return (
+              <div style={{ marginBottom: 12 }}>
+                <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6 }}>
+                  {presets.map(([label, f, to]) => {
+                    const on = dateFrom === f && dateTo === to;
+                    return <button key={label} onClick={() => setRange(f, to)} style={{ ...btn(on ? C.accent : C.inputBg, on ? "#fff" : C.text), border: `1px solid ${C.border}`, padding: "5px 10px", fontSize: 12, whiteSpace: "nowrap", flexShrink: 0 }}>{label}</button>;
+                  })}
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <label style={{ fontSize: 11, color: C.textMuted }}>Du
+                    <input type="date" style={{ ...input, marginTop: 2 }} value={dateFrom} max={dateTo || undefined} onChange={(e) => { setDateFrom(e.target.value); setPeriod("ALL"); }} />
+                  </label>
+                  <label style={{ fontSize: 11, color: C.textMuted }}>Au
+                    <input type="date" style={{ ...input, marginTop: 2 }} value={dateTo} min={dateFrom || undefined} onChange={(e) => { setDateTo(e.target.value); setPeriod("ALL"); }} />
+                  </label>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Totaux */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8, marginBottom: 12 }}>
