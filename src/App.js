@@ -2320,7 +2320,7 @@ export default function App() {
                 <button onClick={() => syncCatalog()} disabled={catalogSync === 'sync'} style={{ padding: '6px 12px', background: C.card, border: `1px solid ${C.border}`, borderRadius: 6, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, opacity: catalogSync === 'sync' ? 0.5 : 1 }}>🔄 Rafraîchir</button>
               </div>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 12, alignItems: "stretch" }}>
                             {selectedItems.size > 0 && (
                 <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "#0f2a4a", borderRadius: 8, marginBottom: 12, border: "1px solid #3b82f6", gridColumn: "1 / -1" }}>
                   <span style={{ color: "#93c5fd", fontSize: 13, fontWeight: 700, flex: 1 }}>{selectedItems.size} sélectionné{selectedItems.size > 1 ? "s" : ""}</span>
@@ -2385,15 +2385,15 @@ export default function App() {
                 return (
                   <div key={p.code} style={{
                     background: C.card, border: `1px solid ${isCustom ? C.accent : C.border}`, borderRadius: 8,
-                    padding: "12px 14px", display: "flex", justifyContent: "space-between", alignItems: "center",
+                    padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, position: "relative", minWidth: 0,
                     boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
                   }}>
-                    <div style={{ flex: 1 }}>
+                    <div style={{ minWidth: 0, paddingRight: 78 }}>
                       <div style={{ fontSize: 13, fontWeight: 500, marginBottom: 3, color: C.text }}>
                         {p.name}
                         {isCustom && <span style={{ fontSize: 9, background: C.accent, color: "white", borderRadius: 3, padding: "1px 5px", marginLeft: 6, fontWeight: 700 }}>CUSTOM</span>}
                       </div>
-                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                         <span style={{ fontSize: 11, color: C.textLight }}>#{p.code}</span>
                         <span style={{ fontSize: 11, color: C.textLight }}>{p.dim}</span>
                         <div style={{ marginTop: 4, position: 'relative', display: 'inline-block' }}>
@@ -2426,17 +2426,19 @@ export default function App() {
                 </div>
                       </div>
                     </div>
-                    <div style={{ textAlign: "right" }}>
+                    <div style={{ position: "absolute", top: 12, right: 14, textAlign: "right" }}>
                       <div style={{ fontSize: 15, fontWeight: 700, color: C.accent, marginBottom: 2 }}>{fmt(p.sell)}</div>
-                      <div style={{ fontSize: 10, color: C.textLight, marginBottom: 6 }}>coût: {fmt(p.cost)}</div>
-                      <SupplierRefs C={C} product={p} index={supplierIndex} onUpdateCost={updateProductCost} />
-                      <div style={{ display: "flex", gap: 6 }}>
+                      <div style={{ fontSize: 10, color: C.textLight }}>coût: {fmt(p.cost)}</div>
+                    </div>
+                    <SupplierRefs C={C} product={p} index={supplierIndex} onUpdateCost={updateProductCost} />
+                    <div style={{ minWidth: 0, marginTop: "auto" }}>
+                      <div style={{ display: "flex", gap: 6, alignItems: "stretch" }}>
                         <button onClick={() => startEdit(p)} style={{ padding: "4px 8px", background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 5, color: C.textMuted, cursor: "pointer", fontFamily: "inherit", fontSize: 11 }}>✏️</button>
                         {isCustom && (
                           <button onClick={() => deleteCustomProduct(String(p.code))} style={{ padding: "4px 8px", background: "#fdecea", border: "1px solid #f5c6c6", borderRadius: 5, color: "#c0392b", cursor: "pointer", fontFamily: "inherit", fontSize: 11 }}>✕</button>
                         )}
                         <input type="number" min="1" value={catQtyMap[p.code]||1} onChange={e=>setCatQtyMap(prev=>({...prev,[p.code]:Math.max(1,parseInt(e.target.value)||1)}))} style={{width:42,padding:'3px 2px',borderRadius:4,border:`1px solid ${C.border}`,background:C.inputBg,color:C.text,fontSize:11,textAlign:'center',fontFamily:'inherit'}}/>
-                        <button onClick={()=>{addProduct(p.code,catQtyMap[p.code]||1);setCatQtyMap(prev=>{const n={...prev};delete n[p.code];return n;});setTab("invoice");}} style={{padding:"5px 10px",background:C.accent,border:"none",borderRadius:5,color:"white",cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:600}}>+ Ajouter</button>
+                        <button onClick={()=>{addProduct(p.code,catQtyMap[p.code]||1);setCatQtyMap(prev=>{const n={...prev};delete n[p.code];return n;});setTab("invoice");}} style={{padding:"5px 10px",background:C.accent,border:"none",borderRadius:5,color:"white",cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:600,flex:1,whiteSpace:"nowrap"}}>+ Ajouter</button>
                       </div>
                     </div>
                   </div>
