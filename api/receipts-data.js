@@ -120,6 +120,23 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, approved: n });
       }
 
+      if (action === 'badMatch') {
+        // « Mauvais match »: on détache l'item fournisseur du produit du catalogue (et on ne le re-matche plus)
+        const slug = String((body || {}).slug || '').replace(/[^a-z0-9-]/g, '');
+        const k = (body || {}).k;
+        if (!slug || k === undefined) return res.status(400).json({ error: 'Item manquant' });
+        const key = 'plombinvoice_supplier_items_v1_' + slug;
+        const items = (await redis.get(key)) || [];
+        let n = 0;
+        for (const it of items) {
+          if (it.k !== k) continue;
+          if (it.sc) it.bad = [...new Set([...(it.bad || []), String(it.sc)])];
+          it.sc = null; it.s = it.d; it.sd = ''; it.rm = true; n++;
+        }
+        if (n) await redis.set(key, items);
+        return res.status(200).json({ ok: true, changed: n });
+      }
+
       if (action === 'delete') {
         if (!id) return res.status(400).json({ error: 'ID manquant' });
         const next = list.filter((r) => r.id !== id);

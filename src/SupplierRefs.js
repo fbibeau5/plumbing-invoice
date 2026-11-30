@@ -108,14 +108,24 @@ export function GapBanner({ C, lowCount, highCount, gapOnly, onToggle }) {
 // Page dédiée: produits dont le coût diffère de 5 % ou plus, classés « coût trop bas » / « coût trop haut »
 export function GapPage({ C, products, index, onUpdateCost, onBack }) {
   const [applied, setApplied] = useState({});
+  const [hidden, setHidden] = useState({});
   const rows = useMemo(() => {
     const out = [];
     for (const p of products || []) {
+      if (hidden[p.code]) continue;
       const g = gapOf(index, p);
       if (g) out.push({ p, g });
     }
     return out.sort((a, b) => Math.abs(b.g.pct) - Math.abs(a.g.pct));
-  }, [products, index]);
+  }, [products, index, hidden]);
+  const badMatch = async (p, g) => {
+    if (!window.confirm("Mauvais match ?\n\nFacture fournisseur : « " + g.last.d + " » (" + g.refs[0].name + ")\nProduit du catalogue : « " + p.name + (p.dim ? " " + p.dim : "") + " »\n\nLe lien sera retiré et ne sera plus refait automatiquement.")) return;
+    try {
+      const r = await fetch("/api/receipts-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "badMatch", slug: g.refs[0].sl, k: g.last.k }) }).then((x) => x.json());
+      if (!r.ok) throw new Error(r.error || "Erreur");
+      setHidden((h) => ({ ...h, [p.code]: true }));
+    } catch (e) { window.alert("Impossible de retirer le lien : " + e.message); }
+  };
   const sections = [
     ["⚠️ Coût trop bas", "Tu paies plus cher que le coût de ton catalogue. Ta marge est plus petite que prévu: pense à monter le coût (et le prix de vente).", rows.filter((r) => r.g.pct > 0), "#dc2626"],
     ["💡 Coût trop haut", "Tu paies moins cher que le coût de ton catalogue. Tes prix de vente sont peut-être plus élevés que nécessaire.", rows.filter((r) => r.g.pct < 0), "#16a34a"],
@@ -123,7 +133,7 @@ export function GapPage({ C, products, index, onUpdateCost, onBack }) {
   const card = ({ p, g }, color) => (
     <div key={p.code} style={{ background: C.card, border: "1px solid " + C.border, borderRadius: 10, padding: "10px 12px", marginBottom: 6 }}>
       <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{p.name}{p.dim ? " " + p.dim : ""} <span style={{ fontSize: 11, color: C.textMuted }}>· {p.category}</span></div>
-      <div style={{ fontSize: 12, color: C.textMuted, margin: "2px 0 6px" }}>Dernier prix payé chez {g.refs[0].name} le {g.last.dt} ({g.last.d})</div>
+      <div style={{ fontSize: 12, color: C.textMuted, margin: "2px 0 6px" }}>Facture {g.refs[0].name} du {g.last.dt} : <b style={{ color: C.text }}>{g.last.d}</b></div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <div style={{ fontSize: 13, color: C.text }}>
           Coût catalogue {money(p.cost)} → <b>{money(g.last.p)}</b>{" "}
@@ -144,6 +154,11 @@ export function GapPage({ C, products, index, onUpdateCost, onBack }) {
           </button>
         )}
       </div>
+      {!applied[p.code] && (
+        <button onClick={() => badMatch(p, g)} style={{ marginTop: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.textMuted, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+          ✗ Mauvais match
+        </button>
+      )}
     </div>
   );
   return (
