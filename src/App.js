@@ -543,6 +543,20 @@ export default function App() {
     return { cost, sell };
   };
 
+  // Crée un produit du catalogue à partir d'une ligne de facture fournisseur (depuis la page des écarts)
+  const createProductFromSupplier = ({ name, dim, category, cost }) => {
+    const c = Math.round(parseFloat(cost) * 100) / 100;
+    if (!name || !name.trim() || !(c > 0)) return false;
+    const nums = Object.keys({ ...PRODUCTS, ...customProducts }).map((k) => parseInt(k, 10)).filter((n) => !isNaN(n));
+    const code = String(Math.max(0, ...nums) + 1);
+    const product = { code, name: name.trim(), dim: (dim || '').trim(), category: category || 'NOUVEAUX ITEMS', cost: c, sell: getSellPrice(c, category || 'NOUVEAUX ITEMS') };
+    const updated = { ...customProducts, [code]: product };
+    setCustomProducts(updated);
+    localStorage.setItem('customProducts', JSON.stringify(updated));
+    fetch('/api/catalog-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'save', product }) }).catch(() => {});
+    return product;
+  };
+
   const deleteCustomProduct = (code) => {
     const updated = { ...customProducts };
     delete updated[code];
@@ -1237,7 +1251,7 @@ export default function App() {
           )}
 
           {/* CATALOG TAB - mobile */}
-          {tab === 'catalog' && gapOnly && <GapPage C={C} products={allProducts} index={supplierIndex} onUpdateCost={updateProductCost} onBack={() => setGapOnly(false)} />}
+          {tab === 'catalog' && gapOnly && <GapPage C={C} products={allProducts} index={supplierIndex} onUpdateCost={updateProductCost} onCreateProduct={createProductFromSupplier} categories={Object.keys(CAT_COLORS)} onBack={() => setGapOnly(false)} />}
           {tab === 'catalog' && !gapOnly && (
             <div>
               <GapBanner C={C} lowCount={gapLowCount} highCount={gapHighCount} gapOnly={gapOnly} onToggle={() => setGapOnly(g => !g)} />
@@ -2251,7 +2265,7 @@ export default function App() {
         )}
 
         {/* CATALOG TAB */}
-        {tab === "catalog" && gapOnly && <GapPage C={C} products={allProducts} index={supplierIndex} onUpdateCost={updateProductCost} onBack={() => setGapOnly(false)} />}
+        {tab === "catalog" && gapOnly && <GapPage C={C} products={allProducts} index={supplierIndex} onUpdateCost={updateProductCost} onCreateProduct={createProductFromSupplier} categories={Object.keys(CAT_COLORS)} onBack={() => setGapOnly(false)} />}
         {tab === "catalog" && !gapOnly && (
           <div>
             <GapBanner C={C} lowCount={gapLowCount} highCount={gapHighCount} gapOnly={gapOnly} onToggle={() => setGapOnly(g => !g)} />

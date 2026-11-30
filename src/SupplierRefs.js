@@ -106,8 +106,20 @@ export function GapBanner({ C, lowCount, highCount, gapOnly, onToggle }) {
 }
 
 // Page dédiée: produits dont le coût diffère de 5 % ou plus, classés « coût trop bas » / « coût trop haut »
-export function GapPage({ C, products, index, onUpdateCost, onBack }) {
+// « 1-1/2 ABS COUDE » → « 1.5 »; « 2X1-1/2 » → « 2x1.5 » (même format que les dimensions du catalogue)
+function dimFromDesc(desc) {
+  const m = String(desc || "").toUpperCase().match(/^\s*(\d+(?:[-\s]\d+\/\d+|\/\d+|\.\d+)?(?:\s*X\s*\d+(?:[-\s]\d+\/\d+|\/\d+|\.\d+)?)*)/);
+  if (!m) return "";
+  return m[1].split(/\s*X\s*/).map((t) => {
+    const w = t.match(/^(\d+)[-\s](\d+)\/(\d+)$/);
+    if (w) return String(Math.round((+w[1] + +w[2] / +w[3]) * 100) / 100);
+    return t.trim();
+  }).join("x");
+}
+
+export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, categories = [], onBack }) {
   const [applied, setApplied] = useState({});
+  const [form, setForm] = useState(null); // { code (produit remplacé), name, dim, category, cost }
   const [hidden, setHidden] = useState({});
   const rows = useMemo(() => {
     const out = [];
@@ -125,6 +137,16 @@ export function GapPage({ C, products, index, onUpdateCost, onBack }) {
       if (!r.ok) throw new Error(r.error || "Erreur");
       setHidden((h) => ({ ...h, [p.code]: true }));
     } catch (e) { window.alert("Impossible de retirer le lien : " + e.message); }
+  };
+  const openCreate = (p, g) => setForm({ code: p.code, name: g.last.d, dim: dimFromDesc(g.last.d), category: "NOUVEAUX ITEMS", cost: String(g.last.p) });
+  const submitCreate = async (p, g) => {
+    const prod = onCreateProduct && onCreateProduct(form);
+    if (!prod) { window.alert("Nom et coût valides requis."); return; }
+    try {
+      await fetch("/api/receipts-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "linkMatch", slug: g.refs[0].sl, k: g.last.k, code: prod.code, name: prod.name }) });
+    } catch (e) { /* le produit est créé; le lien se refera à la prochaine normalisation */ }
+    setHidden((h) => ({ ...h, [p.code]: true }));
+    setForm(null);
   };
   const sections = [
     ["⚠️ Coût trop bas", "Tu paies plus cher que le coût de ton catalogue. Ta marge est plus petite que prévu: pense à monter le coût (et le prix de vente).", rows.filter((r) => r.g.pct > 0), "#dc2626"],
@@ -158,6 +180,30 @@ export function GapPage({ C, products, index, onUpdateCost, onBack }) {
         <button onClick={() => badMatch(p, g)} style={{ marginTop: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.textMuted, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
           ✗ Mauvais match
         </button>
+      )}
+      {!applied[p.code] && onCreateProduct && form?.code !== p.code && (
+        <button onClick={() => openCreate(p, g)} style={{ marginTop: 8, marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.accent, background: "transparent", color: C.accent, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+          ➕ Créer le bon item
+        </button>
+      )}
+      {form && form.code === p.code && (
+        <div style={{ marginTop: 8, padding: 10, border: "1px solid " + C.accent, borderRadius: 8, background: C.inputBg }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: C.accent, marginBottom: 6 }}>Nouveau produit du catalogue</div>
+          {[["Nom", "name", "text"], ["Dimension", "dim", "text"], ["Coût ($)", "cost", "number"]].map(([label, f, type]) => (
+            <label key={f} style={{ display: "block", fontSize: 11, color: C.textMuted, marginBottom: 6 }}>{label}
+              <input type={type} step={type === "number" ? "0.01" : undefined} value={form[f]} onChange={(e) => setForm({ ...form, [f]: e.target.value })} style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 2, padding: "8px 10px", borderRadius: 8, border: "1px solid " + C.border, background: C.card, color: C.text, fontSize: 16, fontFamily: "inherit" }} />
+            </label>
+          ))}
+          <label style={{ display: "block", fontSize: 11, color: C.textMuted, marginBottom: 8 }}>Catégorie
+            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 2, padding: "8px 10px", borderRadius: 8, border: "1px solid " + C.border, background: C.card, color: C.text, fontSize: 16, fontFamily: "inherit" }}>
+              {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={() => submitCreate(p, g)} style={{ flex: 1, padding: "9px 10px", borderRadius: 8, border: "none", background: C.accent, color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Créer et relier</button>
+            <button onClick={() => setForm(null)} style={{ padding: "9px 12px", borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.textMuted, fontSize: 13, cursor: "pointer" }}>Annuler</button>
+          </div>
+        </div>
       )}
     </div>
   );
