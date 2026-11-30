@@ -179,10 +179,40 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
     border: `1px solid ${active ? C.accent : C.border}`, background: active ? C.accent : "transparent", color: active ? "#fff" : C.text,
   });
 
+  const costCard = (d) => (
+        <div key={d.code} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", marginBottom: 6 }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{d.p.name}{d.p.dim ? " " + d.p.dim : ""} <span style={{ fontSize: 11, color: C.textMuted }}>· {d.p.category}</span></div>
+          <div style={{ fontSize: 12, color: C.textMuted, margin: "2px 0 6px" }}>
+            Dernier prix payé chez {(suppliers[d.it._sl] || {}).name} le {d.it.dt} ({d.it.d})
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <div style={{ fontSize: 13, color: C.text }}>
+              Coût catalogue {money(d.p.cost)} → <b>{money(d.it.p)}</b>{" "}
+              <span style={{ color: d.pct > 0 ? "#dc2626" : "#16a34a", fontWeight: 700 }}>({d.pct > 0 ? "+" : ""}{(d.pct * 100).toFixed(0)} %)</span>
+            </div>
+            {applied[d.code] ? (
+              <span style={{ fontSize: 12, color: "#16a34a", fontWeight: 700 }}>✅ Mis à jour (vente {money(applied[d.code].sell)})</span>
+            ) : (
+              <button
+                onClick={() => {
+                  if (!onUpdateCost) return;
+                  if (!window.confirm("Mettre le coût de « " + d.p.name + " » à " + money(d.it.p) + " ? Le prix de vente sera recalculé avec ta marge actuelle.")) return;
+                  const r = onUpdateCost(d.code, d.it.p);
+                  if (r) setApplied((a) => ({ ...a, [d.code]: r }));
+                }}
+                style={{ padding: "8px 10px", borderRadius: 8, border: "none", background: C.accent, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
+              >
+                Mettre à jour
+              </button>
+            )}
+          </div>
+        </div>
+  );
+
   if (suppliers === null) return <div style={{ color: C.textMuted, fontSize: 13, padding: 12 }}>Chargement…</div>;
   const slugs = Object.keys(suppliers);
   if (!slugs.length) {
-    return (
+  return (
       <div style={{ color: C.textMuted, fontSize: 13, padding: 16, textAlign: "center" }}>
         Le catalogue est vide pour l'instant. Il se remplit avec les factures PDF importées par courriel.
       </div>
@@ -342,33 +372,14 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
 
       {mode === "couts" && costDiffs === null && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Chargement…</div>}
       {mode === "couts" && costDiffs && !costDiffs.length && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Aucun écart de 5 % ou plus entre ton catalogue et les derniers prix payés (ou la normalisation des noms n'est pas terminée).</div>}
-      {mode === "couts" && costDiffs && costDiffs.map((d) => (
-        <div key={d.code} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", marginBottom: 6 }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{d.p.name}{d.p.dim ? " " + d.p.dim : ""} <span style={{ fontSize: 11, color: C.textMuted }}>· {d.p.category}</span></div>
-          <div style={{ fontSize: 12, color: C.textMuted, margin: "2px 0 6px" }}>
-            Dernier prix payé chez {(suppliers[d.it._sl] || {}).name} le {d.it.dt} ({d.it.d})
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <div style={{ fontSize: 13, color: C.text }}>
-              Coût catalogue {money(d.p.cost)} → <b>{money(d.it.p)}</b>{" "}
-              <span style={{ color: d.pct > 0 ? "#dc2626" : "#16a34a", fontWeight: 700 }}>({d.pct > 0 ? "+" : ""}{(d.pct * 100).toFixed(0)} %)</span>
-            </div>
-            {applied[d.code] ? (
-              <span style={{ fontSize: 12, color: "#16a34a", fontWeight: 700 }}>✅ Mis à jour (vente {money(applied[d.code].sell)})</span>
-            ) : (
-              <button
-                onClick={() => {
-                  if (!onUpdateCost) return;
-                  if (!window.confirm("Mettre le coût de « " + d.p.name + " » à " + money(d.it.p) + " ? Le prix de vente sera recalculé avec ta marge actuelle.")) return;
-                  const r = onUpdateCost(d.code, d.it.p);
-                  if (r) setApplied((a) => ({ ...a, [d.code]: r }));
-                }}
-                style={{ padding: "8px 10px", borderRadius: 8, border: "none", background: C.accent, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}
-              >
-                Mettre à jour
-              </button>
-            )}
-          </div>
+      {mode === "couts" && costDiffs && costDiffs.length > 0 && [
+        ["bas", "⚠️ Coût trop bas", "Ton catalogue est plus bas que le dernier prix payé : tu vends peut-être à perte ou à marge réduite.", costDiffs.filter((d) => d.pct > 0)],
+        ["haut", "💡 Coût trop haut", "Ton catalogue est plus haut que le dernier prix payé : tes prix de vente sont peut-être trop élevés.", costDiffs.filter((d) => d.pct < 0)],
+      ].map(([id, title2, hint, list]) => list.length > 0 && (
+        <div key={id} style={{ marginBottom: 12 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: "8px 0 2px" }}>{title2} ({list.length})</div>
+          <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 6 }}>{hint}</div>
+          {list.map(costCard)}
         </div>
       ))}
       {mode === "couts" && costDiffs && <div style={{ fontSize: 11, color: C.textMuted, marginTop: 6 }}>Chaque mise à jour demande ta confirmation. Vérifie que l'unité est la même (pièce vs boîte vs pied) avant d'appliquer.</div>}

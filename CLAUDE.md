@@ -230,3 +230,31 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - **PDF**: relus à la demande depuis Gmail (`/api/receipts-data?pdf=<id>&n=<i>`), affichés page par page avec pdf.js (`src/PdfPages.js`).
 - Limite Vercel Hobby: 12 fonctions max dans `api/` (fichiers préfixés `_` ne comptent pas) — ajouter des modes aux handlers existants plutôt que de nouveaux fichiers.
 - Sécurité (non fait, décidé de repousser): les endpoints `api/` n'ont pas d'authentification et le mot de passe de l'app est dans le code client.
+
+---
+
+## Calendrier, heures et rappels (ajouté nov. 2026)
+
+- **Données agenda**: `api/schedule-data.js` (Redis `plombinvoice_schedule_v1`). Actions POST: `add/update/delete`, `import` (import en masse idempotent, ignore les ids existants), `pushSubscribe`, `pushTest`. GET `?vapid=1` retourne la clé publique.
+- **Import TimeTree** (fait une fois, oct. 2025 → ): via l'API web de TimeTree (cookie de session de Bibe, header `X-Timetreea`), envoi POST en `text/plain` vers l'API de l'app. Descriptions incluses. Ids `tt_<id>`.
+- **Vues**: `src/AgendaList.js` (liste par jour, affiche les heures ⏱), bascule `calView` dans `App.js`. Correctif « aujourd'hui » = date locale (`toLocaleDateString('en-CA')`, pas `toISOString`).
+- **Heures par rendez-vous**: `src/TimeClock.js` — boutons « Arrivé / Parti » sur chaque rendez-vous (champ timelog sur l'événement).
+- **Rappels push** (iOS = app installée sur l'écran d'accueil, déjà fait sur les 2 iPhone):
+  - `public/sw.js` (service worker), `public/manifest.json`, `src/ArriveAssistant.js` (bandeau de proximité + `PushToggle` + `registerSW`).
+  - Clés VAPID générées une fois côté serveur, stockées dans Redis `plombinvoice_vapid_v1`; abonnements `plombinvoice_push_subs_v1`; envoyés `plombinvoice_push_sent_v1`.
+  - `web-push` est ESM-only → toujours `await import('web-push')` (lazy, dans `getWp()`), sinon FUNCTION_INVOCATION_FAILED.
+  - Déclencheur: **Upstash QStash** (gratuit) POST sur `/api/schedule-data?pushcheck=1`, cron `*/10 5-18 * * *` (fuseau America/New_York). Accepte GET et POST, sans secret (idempotent, retourne seulement des compteurs). Notifie les événements du jour dont l'heure est entre −30 et +15 min, une fois par événement/jour, sauf annulé / terminé / journée entière / heure déjà saisie.
+- **Google Timeline**: évalué sur l'export de Bibe (nov. 2026): ~63 % des rendez-vous détectés à ≤300 m, seulement ~27 % avec arrivée à ±30 min, durées peu fiables → **abandonné**, ne pas relancer.
+
+## Catalogue fournisseur — garde-fou de diamètre (nov. 2026)
+
+- Règle métier: le **premier nombre** de la description fournisseur est presque toujours le diamètre. Un match avec le catalogue Révolution est rejeté si un diamètre de tête du fournisseur est absent des diamètres du produit.
+- Code: `leadSizes` / `sizeOk` dans `api/_normalize.js` (serveur) et copie client `src/sizeGuard.js`. `revalidate()` nettoie les anciens matchs (`it.v = 2` = revalidé). Filtre aussi côté client dans `useSupplierIndex` (`src/SupplierRefs.js`).
+- `src/CatalogueFournisseurs.js`: filtre/tri par diamètre, onglet 💲 Coûts (écart ≥ 5 % catalogue vs dernier prix payé) séparé en **« Coût trop bas »** (prix payé > coût catalogue) et **« Coût trop haut »** (prix payé < coût catalogue).
+
+## Achats (compléments nov. 2026)
+
+- `src/Achats.js`: vue Photos (galerie triée par date, `/api/receipts-data?photo=<id>&raw=1`), « ✅ Tout approuver », plage de dates personnalisée + presets (année fiscale 1er oct → 30 sept).
+- Nouveau fournisseur: **Outils Pierre-Berger** (expéditeur Lcaisse2@outilspierreberger.com; les courriels arrivent à info@plomberierevolution.ca). Relecture depuis le début de l'année fiscale: `/api/email-import?since=2025/10/01&auto=1&key=<CRON_SECRET>`.
+- Interface: l'affichage desktop/laptop du catalogue a été réaménagé (grille `minmax(0,1fr)`); l'iPhone était déjà correct — ne tester les changements de mise en page que sur laptop sauf demande contraire.
+- Rappel sécurité: le CRON_SECRET a été partagé en clair dans une conversation → à changer dans Vercel.
