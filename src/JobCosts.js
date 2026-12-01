@@ -1,0 +1,92 @@
+import React, { useEffect, useState } from "react";
+import { workedMs, fmtDur } from "./TimeClock";
+
+// Suivi par chantier (chantier = un rendez-vous du calendrier).
+// Reçus: receipt.eventId — Factures sauvegardées (historique): entry.eventId.
+
+const money = (n) => new Intl.NumberFormat("fr-CA", { style: "currency", currency: "CAD" }).format(n || 0);
+const receiptCost = (r) => r.subtotal || Math.max(0, (r.total || 0) - (r.tps || 0) - (r.tvq || 0));
+
+export const eventLabel = (ev) =>
+  `${ev.date || ""}${ev.endDate && ev.endDate !== ev.date ? "→" + ev.endDate.slice(5) : ""} · ${[ev.clientName, ev.title].filter(Boolean).join(" – ") || "Sans titre"}`;
+
+// Liste déroulante des rendez-vous (les plus récents d'abord)
+export function EventSelect({ C, events, value, onChange, style }) {
+  const list = [...(events || [])].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  return (
+    <select value={value || ""} onChange={(e) => onChange(e.target.value)} style={style}>
+      <option value="">— Aucun chantier —</option>
+      {list.map((ev) => (
+        <option key={ev.id} value={ev.id}>{eventLabel(ev)}</option>
+      ))}
+    </select>
+  );
+}
+
+// Données partagées (une seule lecture par session d'écran, rafraîchie à la demande)
+let cache = null;
+let inflight = null;
+const loadAll = (force) => {
+  if (cache && !force) return Promise.resolve(cache);
+  if (inflight && !force) return inflight;
+  inflight = Promise.all([
+    fetch("/api/receipts-data").then((r) => r.json()).catch(() => []),
+    fetch("/api/history-data").then((r) => r.json()).catch(() => []),
+  ]).then(([receipts, history]) => {
+    cache = { receipts: Array.isArray(receipts) ? receipts : [], history: Array.isArray(history) ? history : [] };
+    inflight = null;
+    return cache;
+  });
+  return inflight;
+};
+export const refreshJobCosts = () => { cache = null; };
+
+// Résumé d'un chantier, affiché sous le pointage des heures
+export default function JobCosts({ ev, C }) {
+  const [data, setData] = useState(cache);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    loadAll(false).then((d) => alive && setData(d));
+    return () => { alive = false; };
+  }, []);
+
+  if (!data) return null;
+  const rcs = data.receipts.filter((r) => r.eventId === ev.id && r.status !== "pending");
+  const invs = data.history.filter((h) => h.eventId === ev.id);
+  const mat = rcs.reduce((s, r) => s + receiptCost(r), 0);
+  const billed = invs.reduce((s, h) => s + (h.subtotal || 0), 0);
+  const hours = workedMs(ev);
+  if (!rcs.length && !invs.length && !hours) return null;
+
+  const cell = { flex: 1, minWidth: 90 };
+  const lab = { fontSize: 10, color: C.textMuted };
+  const val = { fontSize: 14, fontWeight: 700, color: C.text };
+  return (
+    <div style={{ marginTop: 8, padding: "8px 10px", background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 8 }} onClick={(e) => e.stopPropagation()}>
+      <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, marginBottom: 4 }}>📊 Chantier</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div style={cell}><div style={lab}>Heures</div><div style={val}>{hours ? fmtDur(hours) : "—"}</div></div>
+        <div style={cell}><div style={lab}>Matériel ({rcs.length} reçu{rcs.length > 1 ? "s" : ""})</div><div style={val}>{rcs.length ? money(mat) : "—"}</div></div>
+        <div style={cell}><div style={lab}>Facturé (avant taxes)</div><div style={val}>{invs.length ? money(billed) : "—"}</div></div>
+      </div>
+      {invs.length > 0 && rcs.length > 0 && (
+        <div style={{ fontSize: 12, marginTop: 6, color: billed - mat >= 0 ? "#16a34a" : "#c0392b", fontWeight: 700 }}>
+          Facturé − matériel : {money(billed - mat)}
+        </div>
+      )}
+      {rcs.length > 0 && (
+        <>
+          <button onClick={() => setOpen((o) => !o)} style={{ marginTop: 4, background: "none", border: "none", padding: 0, color: C.accent, fontSize: 11, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>
+            {open ? "Masquer les reçus" : "Voir les reçus"}
+          </button>
+          {open && rcs.map((r) => (
+            <div key={r.id} style={{ fontSize: 11, color: C.textMuted, display: "flex", justifyContent: "space-between", gap: 8 }}>
+              <span>{r.date} · {r.supplier}</span><span>{money(receiptCost(r))}</span>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}

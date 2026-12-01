@@ -1,4 +1,5 @@
 import { EmailPdfs } from "./PdfPages";
+import { EventSelect, refreshJobCosts } from "./JobCosts";
 import CatalogueFournisseurs from "./CatalogueFournisseurs";
 import Taxes from "./Taxes";
 import APayer from "./APayer";
@@ -120,6 +121,7 @@ function normalizeRead(r) {
     category: CATEGORIES_ACHATS.includes(r.category) ? r.category : "Autre",
     notes: r.notes || "",
     job: "",
+    eventId: "",
   };
 }
 
@@ -144,7 +146,7 @@ function makeStyles(C) {
   };
 }
 
-function Fields({ C, data, onChange }) {
+function Fields({ C, data, onChange, events }) {
   const { input, label } = makeStyles(C);
   return (
   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -184,6 +186,12 @@ function Fields({ C, data, onChange }) {
         ))}
       </select>
     </div>
+    {events && (
+      <div style={{ gridColumn: "1 / -1" }}>
+        <span style={label}>Chantier du calendrier (optionnel)</span>
+        <EventSelect C={C} events={events} value={data.eventId} onChange={(v) => onChange("eventId", v)} style={input} />
+      </div>
+    )}
     <div style={{ gridColumn: "1 / -1" }}>
       <span style={label}>Chantier / client (optionnel)</span>
       <input style={input} list="achats-jobs" value={data.job || ""} onChange={(e) => onChange("job", e.target.value)} />
@@ -212,7 +220,7 @@ function Bars({ C, entries }) {
 }
 
 // ── Composant principal ──────────────────────────────────────────────────────
-export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
+export default function Achats({ C, isMobile, catalog, onUpdateCost, events }) {
   const [allReceipts, setAllReceipts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -319,6 +327,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
       category: d.data.category,
       notes: d.data.notes || "",
       job: (d.data.job || "").trim(),
+      eventId: d.data.eventId || "",
       createdAt: new Date().toISOString(),
     };
     const res = await fetch("/api/receipts-data", {
@@ -361,6 +370,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "update", id, fields }),
     });
+    refreshJobCosts();
     setReceipts((prev) => prev.map((r) => (r.id === id ? { ...r, ...fields } : r)));
     setDetail(null);
   };
@@ -535,7 +545,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
                   )}
                   {d.status === "ready" && (
                     <div>
-                      <Fields C={C} data={d.data} onChange={(f, v) => editDraft(d.tmpId, f, v)} />
+                      <Fields C={C} data={d.data} events={events} onChange={(f, v) => editDraft(d.tmpId, f, v)} />
                       {isDuplicate(d.data) && (
                         <div style={{ color: "#d97706", fontSize: 12, marginTop: 8 }}>⚠️ Un reçu identique (même fournisseur, date et total) existe déjà.</div>
                       )}
@@ -746,6 +756,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
         <ReceiptDetail
           receipt={detail}
           C={C}
+          events={events}
           onClose={() => setDetail(null)}
           onSave={updateReceipt}
           onDelete={deleteReceipt}
@@ -757,7 +768,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost }) {
 }
 
 // ── Détail d'un reçu: photo + modification + suppression ─────────────────────
-function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
+function ReceiptDetail({ receipt, C, events, onClose, onSave, onDelete }) {
   const { btn } = makeStyles(C);
   const [photo, setPhoto] = useState(null);
   const [photoState, setPhotoState] = useState("loading");
@@ -773,6 +784,7 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
     category: receipt.category || "Autre",
     notes: receipt.notes || "",
     job: receipt.job || "",
+    eventId: receipt.eventId || "",
   });
 
   const isPending = receipt.status === "pending";
@@ -800,6 +812,7 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
       category: data.category,
       notes: data.notes,
       job: (data.job || "").trim(),
+      eventId: data.eventId || "",
     });
 
   return (
@@ -832,7 +845,7 @@ function ReceiptDetail({ receipt, C, onClose, onSave, onDelete }) {
           </div>
         )}
         {photoState === "none" && receipt.source !== "email" && <div style={{ color: C.textMuted, fontSize: 13, marginBottom: 12 }}>Aucune photo disponible.</div>}
-        <Fields C={C} data={data} onChange={(f, v) => setData((p) => ({ ...p, [f]: v }))} />
+        <Fields C={C} data={data} events={events} onChange={(f, v) => setData((p) => ({ ...p, [f]: v }))} />
         <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
           <button onClick={() => save(isPending)} style={{ ...btn("#16a34a"), flex: 1 }}>{isPending ? "✅ Approuver" : "Enregistrer"}</button>
           <button

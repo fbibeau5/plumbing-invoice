@@ -260,3 +260,8 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - Nouveau fournisseur: **Outils Pierre-Berger** (expéditeur Lcaisse2@outilspierreberger.com; les courriels arrivent à info@plomberierevolution.ca). Relecture depuis le début de l'année fiscale: `/api/email-import?since=2025/10/01&auto=1&key=<CRON_SECRET>`.
 - Interface: l'affichage desktop/laptop du catalogue a été réaménagé (grille `minmax(0,1fr)`); l'iPhone était déjà correct — ne tester les changements de mise en page que sur laptop sauf demande contraire.
 - Rappel sécurité: le CRON_SECRET a été partagé en clair dans une conversation → à changer dans Vercel.
+
+## Suivi par chantier (nov. 2026)
+
+- Chantier = un rendez-vous du calendrier. Liens **manuels seulement**: `receipt.eventId` (menu « Chantier du calendrier » dans la fiche d'un reçu/brouillon, `src/Achats.js`) et `historyEntry.eventId` (menu « 🔗 Chantier du calendrier » sur chaque facture de l'onglet Historique, mobile + desktop).
+- `src/JobCosts.js`: `EventSelect` (menu des rendez-vous), `refreshJobCosts()` (vide le cache), et le composant `JobCosts` affiché sous `TimeClock` : heures pointées, matériel (reçus approuvés reliés, avant taxes = subtotal ou total−tps−tvq), facturé avant taxes (`entry.subtotal`) et « facturé − matériel ». Pas de coût de main-d'œuvre ni de % de profit (non demandé). Aucune nouvelle fonction API (champs ajoutés aux `update` existants).

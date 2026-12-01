@@ -4,6 +4,7 @@ import AgendaList from "./AgendaList";
 import AddressInput from "./AddressInput";
 import { eventDays, dayLabel, isMultiDay, multiDaySlots, multiDayBars } from "./multiDay";
 import TimeClock from "./TimeClock";
+import JobCosts, { EventSelect, refreshJobCosts } from './JobCosts';
 import ArriveAssistant, { PushToggle, registerSW } from "./ArriveAssistant";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./SupplierRefs";
 import Achats from "./Achats";
@@ -1482,6 +1483,7 @@ export default function App() {
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
+<JobCosts ev={ev} C={C} />
                         </div>
                         <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:6 }}>
                           <span style={{ fontSize:11, fontWeight:700, color:'white', background:EV_COLORS[ev.status]||C.accent, borderRadius:4, padding:'2px 7px' }}>{EV_LABELS[ev.status]||ev.status}</span>
@@ -1530,7 +1532,7 @@ export default function App() {
 
           {/* HISTORY TAB - mobile */}
           {showShopping && <ShoppingList C={C} items={invoiceItems} title={[clientName, jobDesc].filter(Boolean).join(' — ')} onClose={() => setShowShopping(false)} />}
-          {tab === 'achats' && <Achats C={C} isMobile={true} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} />}
+          {tab === 'achats' && <Achats C={C} isMobile={true} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} events={listSchedule} />}
           {tab === 'history' && (
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
@@ -1596,6 +1598,10 @@ export default function App() {
                             <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 10, lineHeight: 1.6 }}>
                               {entry.items.slice(0, 3).map(i => `${i.qty}× ${i.product.name}`).join(' · ')}
                               {entry.items.length > 3 && ` · +${entry.items.length - 3} autres`}
+                            </div>
+                            <div style={{ marginBottom: 10 }}>
+                              <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 3 }}>🔗 Chantier du calendrier</div>
+                              <EventSelect C={C} events={listSchedule} value={entry.eventId} onChange={(v) => { updateHistoryEntry(entry.id, { eventId: v }); refreshJobCosts(); }} style={{ width: '100%', boxSizing: 'border-box', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: '8px 10px', color: C.text, fontFamily: 'inherit', fontSize: 13 }} />
                             </div>
                             <PaymentRow entry={entry} C={C} onChange={(payments) => updateHistoryEntry(entry.id, { payments })} />
                             <div style={{ display: 'flex', gap: 8 }}>
@@ -2138,6 +2144,7 @@ export default function App() {
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
+<JobCosts ev={ev} C={C} />
                       {ev.signature && <div style={{ fontSize:11, color:'#16a34a', marginTop:4 }}>✅ Entente signée le {ev.signedAt ? new Date(ev.signedAt).toLocaleDateString('fr-CA') : ''}</div>}
                       <div style={{ display:'flex', gap:6, marginTop:10, flexWrap:'wrap' }}>
                         <button onClick={() => openEditEvent(ev)} style={{ flex:1, padding:'7px 0', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:6, color:C.text, fontSize:12, cursor:'pointer', fontFamily:'inherit' }}>✏️ Modifier</button>
@@ -2182,7 +2189,7 @@ export default function App() {
 
         {/* HISTORY TAB */}
         {showShopping && <ShoppingList C={C} items={invoiceItems} title={[clientName, jobDesc].filter(Boolean).join(' — ')} onClose={() => setShowShopping(false)} />}
-          {tab === "achats" && <Achats C={C} isMobile={false} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} />}
+          {tab === "achats" && <Achats C={C} isMobile={false} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} events={listSchedule} />}
         {tab === "history" && (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
@@ -2250,6 +2257,10 @@ export default function App() {
                           <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 12, lineHeight: 1.7, borderTop: `1px solid ${C.border}`, paddingTop: 10 }}>
                             {entry.items.slice(0, 4).map(i => `${i.qty}× ${i.product.name}`).join(' · ')}
                             {entry.items.length > 4 && ` · +${entry.items.length - 4} autres`}
+                          </div>
+                          <div style={{ marginBottom: 10 }}>
+                            <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 3 }}>🔗 Chantier du calendrier</div>
+                            <EventSelect C={C} events={listSchedule} value={entry.eventId} onChange={(v) => { updateHistoryEntry(entry.id, { eventId: v }); refreshJobCosts(); }} style={{ width: '100%', boxSizing: 'border-box', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: '8px 10px', color: C.text, fontFamily: 'inherit', fontSize: 13 }} />
                           </div>
                           <PaymentRow entry={entry} C={C} onChange={(payments) => updateHistoryEntry(entry.id, { payments })} />
                           <div style={{ display: 'flex', gap: 8 }}>
