@@ -24,7 +24,7 @@ async function loadSupplierItems() {
     Object.keys(sup).map((sl) =>
       fetch("/api/receipts-data?items=" + encodeURIComponent(sl))
         .then((r) => r.json())
-        .then((d) => (Array.isArray(d) ? d : []).map((it) => ({ sl, k: it.k, sc: it.sc, name: it.s || it.d || "", p: Number(it.p) || 0, from: (sup[sl] || {}).name || sl })))
+        .then((d) => (Array.isArray(d) ? d : []).map((it) => ({ sl, k: it.k, sc: it.sc, name: it.s || it.d || "", raw: it.d || "", p: Number(it.p) || 0, from: (sup[sl] || {}).name || sl })))
         .catch(() => [])
     )
   );
@@ -138,6 +138,7 @@ Rules:
 function ImportModal({ C, catalog, existingCount, onClose, onDone }) {
   const [text, setText] = useState("");
   const [mode, setMode] = useState("replace");
+  const [countDate, setCountDate] = useState(new Date().toLocaleDateString("en-CA"));
   const [phase, setPhase] = useState("paste"); // paste | matching | review | saving
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [error, setError] = useState("");
@@ -196,7 +197,7 @@ function ImportModal({ C, catalog, existingCount, onClose, onDone }) {
     setPhase("saving");
     const items = rows.map((r) => (r.pick ? { code: r.pick, text: r.note, qty: r.qty } : { text: r.note, qty: r.qty }));
     try {
-      const out = await api({ action: "import", mode, items });
+      const out = await api({ action: "import", mode, items, countDate });
       if (out.error) throw new Error(out.error);
       onDone();
     } catch (e) { setError(e.message); setPhase("review"); }
@@ -217,6 +218,10 @@ function ImportModal({ C, catalog, existingCount, onClose, onDone }) {
           <>
             <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>Colle ta note d'inventaire (une ligne par item, avec la quantité). Les lignes sont reliées au catalogue par paquets; tu ne vérifies que les incertaines.</div>
             <textarea value={text} onChange={(e) => setText(e.target.value)} rows={12} placeholder={"6x coude 90 1.5\"\n2 valve antibélier UPONOR\n…"} style={{ width: "100%", boxSizing: "border-box", background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 8, padding: 10, color: C.text, fontSize: 14, fontFamily: "inherit", marginBottom: 10 }} />
+            <div style={{ marginBottom: 10 }}>
+              <label style={{ fontSize: 12, fontWeight: 700, color: C.textMuted, display: "block", marginBottom: 4 }}>Date du décompte (jour où l'inventaire a été fait)</label>
+              <input type="date" value={countDate} onChange={(e) => setCountDate(e.target.value)} style={{ background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "9px 10px", color: C.text, fontSize: 15, fontFamily: "inherit" }} />
+            </div>
             <div style={{ marginBottom: 10 }}>
               <label style={{ display: "flex", gap: 8, fontSize: 13, color: C.text, marginBottom: 4 }}><input type="radio" checked={mode === "replace"} onChange={() => setMode("replace")} /> Remplacer tout le stock (nouveau décompte)</label>
               <label style={{ display: "flex", gap: 8, fontSize: 13, color: C.text }}><input type="radio" checked={mode === "add"} onChange={() => setMode("add")} /> Ajouter aux quantités actuelles</label>
@@ -260,6 +265,180 @@ function ImportModal({ C, catalog, existingCount, onClose, onDone }) {
   );
 }
 
+// ── Recherche automatique des lignes « À relier » dans les items fournisseurs ───────────────────────────
+async function matchSupplierBatch(batch) {
+  const body = batch.map((l, i) => `L${i}: ${l.q}\n` + l.cands.map((c, j) => `   ${j + 1}) ${c.x.name}${c.x.raw && c.x.raw !== c.x.name ? ` | ${c.x.raw}` : ""} [${c.x.from}]`).join("\n")).join("\n");
+  const prompt = `You match plumbing stock-inventory lines to supplier catalog items. For each line (L0, L1…) a numbered list of candidate supplier items is given. Pick the candidates that are the SAME product (same material, same fitting type, same size).
+
+${body}
+
+Rules:
+- The first number in a supplier description is almost always the pipe diameter: it must agree with the line's diameter.
+- The line starts with its section in the note (e.g. "ABS", "Fonte" = cast iron, "bnq" = PVC BNQ, Uponor, Pex, Propress); the material must agree. "MJ" clips are cast-iron couplings. "22" = 22.5° elbow, "45" = 45° elbow, "90" = 90° elbow, "TY" = sanitary tee, "Y" = wye.
+- If no candidate is clearly the same product, return an empty list for that line.
+
+Return ONLY a compact JSON array with no explanation and no markdown fences, one object per line: {"i": line index (integer), "c": confidence 0 to 1 that the first pick is right, "m": [up to 3 candidate numbers, best first]}`;
+  const res = await fetch("/api/parse", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 4000, messages: [{ role: "user", content: prompt }] }),
+  });
+  const txt = await res.text();
+  let data;
+  try { data = JSON.parse(txt); } catch (e) { throw new Error(`Serveur (${res.status})`); }
+  if (data.error) throw new Error((data.error.message || JSON.stringify(data.error)).slice(0, 160));
+  const raw = (data.content || []).map((i) => i.text || "").join("");
+  const a = raw.indexOf("["), b = raw.lastIndexOf("]");
+  if (a < 0 || b < a) throw new Error("Réponse illisible");
+  return JSON.parse(raw.slice(a, b + 1));
+}
+
+function SupplierMatchModal({ C, items, catalog, onClose, onApplied }) {
+  const [phase, setPhase] = useState("matching"); // matching | review | saving
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [rows, setRows] = useState([]); // { it, cands, status, pick }
+  const [noCands, setNoCands] = useState(0);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let dead = false;
+    (async () => {
+      try {
+        const sup = await loadSupplierItems();
+        const lines = items.map((it) => {
+          const q = cleanNote(it.text).replace(/ · /g, " ");
+          const cands = sup.map((x) => ({ x, s: score(q, `${x.name} ${x.raw}`) })).filter((c) => c.s >= 0.5).sort((a, b) => b.s - a.s).slice(0, 8);
+          return { it, q, cands };
+        });
+        const withC = lines.filter((l) => l.cands.length);
+        if (!dead) setNoCands(lines.length - withC.length);
+        const batches = [];
+        for (let i = 0; i < withC.length; i += 15) batches.push(withC.slice(i, i + 15));
+        setProgress({ done: 0, total: batches.length });
+        const built = [];
+        let next = 0, done = 0, lastErr = "";
+        const worker = async () => {
+          while (next < batches.length) {
+            const bi = next++;
+            const batch = batches[bi];
+            let out = null;
+            for (let a = 0; a < 2 && !out; a++) { try { out = await matchSupplierBatch(batch); } catch (e) { lastErr = e.message; } }
+            (out || []).forEach((r) => {
+              const l = batch[Number(r.i)];
+              const picks = (Array.isArray(r.m) ? r.m : []).map((n) => l && l.cands[Number(n) - 1]).filter(Boolean);
+              if (!l || !picks.length) return;
+              const conf = Number(r.c) || 0;
+              built.push({ it: l.it, cands: picks, status: conf >= 0.85 ? "auto" : "uncertain", pick: conf >= 0.85 ? picks[0] : null });
+            });
+            if (!dead) setProgress({ done: ++done, total: batches.length });
+          }
+        };
+        await Promise.all([worker(), worker(), worker()]);
+        if (dead) return;
+        if (lastErr && !built.length) setError("Détail de l'erreur: " + lastErr);
+        setRows(built);
+        setPhase("review");
+      } catch (e) { if (!dead) { setError(e.message); setPhase("review"); } }
+    })();
+    return () => { dead = true; };
+    // eslint-disable-next-line
+  }, []);
+
+  const picks = rows.filter((r) => r.pick);
+  const apply = async () => {
+    setPhase("saving");
+    const links = picks.map((r) => {
+      const x = r.pick.x;
+      return { id: r.it.id, ...(x.sc && catalog[String(x.sc)] ? { code: x.sc } : { sup: { sl: x.sl, k: x.k, name: x.name, p: x.p } }) };
+    });
+    try {
+      const out = await api({ action: "linkMany", links });
+      if (Array.isArray(out)) onApplied(out);
+      onClose();
+    } catch (e) { setError(e.message); setPhase("review"); }
+  };
+  const chip = (on) => ({ padding: "7px 10px", borderRadius: 8, border: `1px solid ${on ? C.accent : C.border}`, background: on ? C.accent : C.card, color: on ? "#fff" : C.text, fontSize: 12, cursor: "pointer", fontFamily: "inherit", textAlign: "left", marginRight: 6, marginBottom: 6 });
+  const candLabel = (c) => `${c.x.name} · ${c.x.from}${c.x.p > 0 ? " · " + money(c.x.p) : ""}`;
+
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 300, overflowY: "auto", padding: 12 }}>
+      <div style={{ maxWidth: 640, margin: "30px auto", background: C.bg, borderRadius: 12, padding: 14, border: `1px solid ${C.border}` }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>🔎 Chercher chez les fournisseurs</div>
+          {phase === "review" && <button onClick={onClose} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 22, cursor: "pointer" }}>✕</button>}
+        </div>
+        {phase === "matching" && (
+          <div style={{ padding: "24px 0", textAlign: "center", color: C.text }}>
+            <div style={{ fontSize: 14, marginBottom: 8 }}>⏳ Recherche… paquet {Math.min(progress.done + 1, Math.max(progress.total, 1))} / {progress.total || "…"}</div>
+            <div style={{ height: 8, background: C.border, borderRadius: 4, overflow: "hidden" }}><div style={{ height: "100%", width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%`, background: C.accent }} /></div>
+            <div style={{ fontSize: 12, color: C.textMuted, marginTop: 8 }}>Garde cet écran ouvert.</div>
+          </div>
+        )}
+        {(phase === "review" || phase === "saving") && (
+          <>
+            <div style={{ fontSize: 13, color: C.text, marginBottom: 8 }}>
+              ✅ {rows.filter((r) => r.status === "auto").length} trouvées · ❓ {rows.filter((r) => r.status === "uncertain").length} à vérifier · ➖ {items.length - rows.length} sans correspondance chez les fournisseurs{noCands > 0 ? ` (dont ${noCands} sans aucun candidat)` : ""}
+            </div>
+            {error && <div style={{ fontSize: 12, color: "#c0392b", marginBottom: 8 }}>{error}</div>}
+            {rows.map((r, idx) => (
+              <div key={r.it.id} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: 10, marginBottom: 8 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 6 }}>« {cleanNote(r.it.text)} » <span style={{ color: C.textMuted, fontWeight: 400 }}>· qté {r.it.qty}</span></div>
+                {r.cands.map((c) => (
+                  <button key={c.x.sl + c.x.k} onClick={() => setRows((prev) => prev.map((z, i) => (i === idx ? { ...z, pick: c } : z)))} style={chip(r.pick === c)}>{candLabel(c)}</button>
+                ))}
+                <button onClick={() => setRows((prev) => prev.map((z, i) => (i === idx ? { ...z, pick: null } : z)))} style={chip(r.pick === null)}>Laisser à relier</button>
+              </div>
+            ))}
+            <button onClick={apply} disabled={phase === "saving" || !picks.length} style={{ width: "100%", padding: 12, background: "#16a34a", border: "none", borderRadius: 10, color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: "inherit", opacity: picks.length ? 1 : 0.5 }}>
+              {phase === "saving" ? "Enregistrement…" : `Relier ${picks.length} ligne${picks.length > 1 ? "s" : ""}`}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Copies datées de l'inventaire (valeur figée) ──────────────────────────────────────────────────────────
+function SnapshotView({ C, snap, onClose }) {
+  const [full, setFull] = useState(null);
+  useEffect(() => { fetch("/api/catalog-data?stock=1&snapshot=" + encodeURIComponent(snap.id)).then((r) => r.json()).then(setFull).catch(() => setFull(false)); }, [snap.id]);
+  const csv = () => {
+    const m = (n) => String(Number(n || 0).toFixed(2)).replace(".", ",");
+    const esc = (x) => `"${String(x ?? "").replace(/"/g, '""')}"`;
+    const rows = [["Date du décompte", "Produit", "Quantité", "Coût unitaire", "Valeur"], ...(full.lines || []).map((l) => [snap.date, l.name, String(l.qty).replace(".", ","), m(l.unit), m(l.total)])];
+    const blob = new Blob(["﻿" + rows.map((r) => r.map(esc).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `inventaire_${snap.date}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 300, overflowY: "auto", padding: 12 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 640, margin: "30px auto", background: C.bg, borderRadius: 12, padding: 14, border: `1px solid ${C.border}` }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>📌 Inventaire du {snap.date}</div>
+          <button onClick={onClose} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 22, cursor: "pointer" }}>✕</button>
+        </div>
+        <div style={{ fontSize: 20, fontWeight: 800, color: C.text, margin: "4px 0" }}>{money(snap.value)}</div>
+        <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 10 }}>{snap.count} lignes{snap.noCost > 0 ? ` · ${snap.noCost} sans coût (non comptées)` : ""} · valeur figée à l'enregistrement</div>
+        {full === null && <div style={{ color: C.textMuted, fontSize: 13 }}>Chargement…</div>}
+        {full && (
+          <>
+            <button onClick={csv} style={{ padding: "8px 12px", background: C.accent, border: "none", borderRadius: 8, color: "#fff", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit", marginBottom: 10 }}>⬇️ Télécharger en CSV</button>
+            {(full.lines || []).map((l, i) => (
+              <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: C.text, padding: "4px 0", borderBottom: `1px solid ${C.border}` }}>
+                <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{l.qty} × {l.name}</span>
+                <span style={{ whiteSpace: "nowrap", color: l.total > 0 ? C.text : C.textMuted }}>{l.total > 0 ? money(l.total) : "—"}</span>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ── Page Stock ─────────────────────────────────────────────────────────────────────────────────────────
 export default function Stock({ C, catalog }) {
   const [items, setItems] = useState(null);
@@ -268,13 +447,21 @@ export default function Stock({ C, catalog }) {
   const [onlyFree, setOnlyFree] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [linkFor, setLinkFor] = useState(null);
+  const [meta, setMeta] = useState({});
+  const [snaps, setSnaps] = useState([]);
+  const [viewSnap, setViewSnap] = useState(null);
+  const [showSupMatch, setShowSupMatch] = useState(false);
 
   const load = () =>
     fetch("/api/catalog-data?stock=1")
       .then((r) => r.json())
       .then((d) => { if (Array.isArray(d)) { setItems(d); setError(""); } else setError("Réponse inattendue du serveur"); })
       .catch((e) => setError(e.message));
-  useEffect(() => { load(); }, []);
+  const loadExtra = () => {
+    fetch("/api/catalog-data?stock=1&meta=1").then((r) => r.json()).then((m) => setMeta(m || {})).catch(() => {});
+    fetch("/api/catalog-data?stock=1&snapshots=1").then((r) => r.json()).then((l) => Array.isArray(l) && setSnaps(l)).catch(() => {});
+  };
+  useEffect(() => { load(); loadExtra(); }, []);
 
   const labelOf = (it) => {
     const p = it.code && catalog[String(it.code)];
@@ -322,6 +509,20 @@ export default function Stock({ C, catalog }) {
   const freeCount = (items || []).filter((it) => !labelOf(it).linked).length; // eslint-disable-line
   const totalUnits = (items || []).reduce((s, it) => s + (Number(it.qty) || 0), 0);
 
+  const saveSnapshot = async () => {
+    const date = window.prompt("Date du décompte (AAAA-MM-JJ):", meta.countDate || new Date().toLocaleDateString("en-CA"));
+    if (!date) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) { window.alert("Format de date invalide. Exemple: 2026-10-20"); return; }
+    const lines = (items || []).map((it) => ({ name: labelOf(it).name, qty: Number(it.qty) || 0, unit: unitCost(it), total: lineValue(it) }));
+    const out = await api({ action: "snapshot", date: date.trim(), value: totalValue, noCost: noCost.length, lines }).catch(() => null);
+    if (out && out.ok) loadExtra(); else window.alert("Erreur: la copie n'a pas été enregistrée.");
+  };
+  const deleteSnapshot = (sn) => {
+    if (!window.confirm(`Supprimer la copie du ${sn.date}?`)) return;
+    setSnaps((prev) => prev.filter((x) => x.id !== sn.id));
+    api({ action: "snapshotDelete", id: sn.id }).catch(() => {});
+  };
+
   const inputS = { background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontFamily: "inherit" };
   const small = { width: 34, height: 34, ...inputS, fontSize: 18, cursor: "pointer", padding: 0 };
 
@@ -330,6 +531,7 @@ export default function Stock({ C, catalog }) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
         <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>
           🗃️ Stock {items && <span style={{ fontWeight: 400, color: C.textMuted }}>· {items.length} lignes · {Math.round(totalUnits * 100) / 100} unités</span>}
+          {meta.countDate && <div style={{ fontWeight: 400, fontSize: 12, color: C.textMuted }}>Dernier décompte importé: {meta.countDate}</div>}
         </div>
         <button onClick={() => setShowImport(true)} style={{ padding: "9px 14px", background: C.accent, border: "none", borderRadius: 8, color: "#fff", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>📥 Importer un inventaire</button>
       </div>
@@ -344,6 +546,9 @@ export default function Stock({ C, catalog }) {
               <button onClick={() => setOnlyFree((v) => !v)} style={{ ...inputS, padding: "0 12px", fontSize: 12, cursor: "pointer", background: onlyFree ? C.accent : C.card, color: onlyFree ? "#fff" : C.text }}>⚠️ À relier ({freeCount})</button>
             )}
           </div>
+          {freeCount > 0 && (
+            <button onClick={() => setShowSupMatch(true)} style={{ width: "100%", padding: 10, marginBottom: 10, background: C.card, border: `1px solid ${C.accent}`, borderRadius: 8, color: C.accent, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>🔎 Chercher les {freeCount} lignes « À relier » chez les fournisseurs</button>
+          )}
           {groups.length === 0 && <div style={{ color: C.textMuted, fontSize: 13 }}>Aucun résultat</div>}
           {groups.map(([cat, list]) => (
             <div key={cat} style={{ marginBottom: 14 }}>
@@ -371,9 +576,25 @@ export default function Stock({ C, catalog }) {
               </div>
             )}
           </div>
+          <div style={{ marginTop: 14 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: C.textMuted, marginBottom: 6 }}>📌 COPIES DATÉES DE L'INVENTAIRE</div>
+            <button onClick={saveSnapshot} style={{ width: "100%", padding: 10, background: C.card, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit", marginBottom: 8 }}>📌 Enregistrer une copie datée (valeur figée)</button>
+            {snaps.length === 0 && <div style={{ fontSize: 12, color: C.textMuted }}>Aucune copie. Une copie garde la liste et la valeur du jour, même si le stock change ensuite (utile pour la fin d'année fiscale).</div>}
+            {snaps.map((sn) => (
+              <div key={sn.id} style={{ display: "flex", alignItems: "center", gap: 8, background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "8px 10px", marginBottom: 6 }}>
+                <button onClick={() => setViewSnap(sn)} style={{ flex: 1, textAlign: "left", background: "none", border: "none", padding: 0, color: C.text, cursor: "pointer", fontFamily: "inherit" }}>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>Inventaire du {sn.date} · {money(sn.value)}</div>
+                  <div style={{ fontSize: 11, color: C.textMuted }}>{sn.count} lignes{sn.noCost > 0 ? ` · ${sn.noCost} sans coût` : ""}</div>
+                </button>
+                <button onClick={() => deleteSnapshot(sn)} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 16, cursor: "pointer" }}>✕</button>
+              </div>
+            ))}
+          </div>
         </>
       )}
-      {showImport && <ImportModal C={C} catalog={catalog} existingCount={(items || []).length} onClose={() => setShowImport(false)} onDone={() => { setShowImport(false); load(); }} />}
+      {showImport && <ImportModal C={C} catalog={catalog} existingCount={(items || []).length} onClose={() => setShowImport(false)} onDone={() => { setShowImport(false); load(); loadExtra(); }} />}
+      {showSupMatch && <SupplierMatchModal C={C} items={(items || []).filter((it) => !labelOf(it).linked)} catalog={catalog} onClose={() => setShowSupMatch(false)} onApplied={(list) => setItems(list)} />}
+      {viewSnap && <SnapshotView C={C} snap={viewSnap} onClose={() => setViewSnap(null)} />}
       {linkFor && <LinkModal C={C} item={linkFor} catalog={catalog} onClose={() => setLinkFor(null)} onLinked={(list) => setItems(list)} />}
     </div>
   );
