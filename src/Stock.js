@@ -24,7 +24,7 @@ async function loadSupplierItems() {
     Object.keys(sup).map((sl) =>
       fetch("/api/receipts-data?items=" + encodeURIComponent(sl))
         .then((r) => r.json())
-        .then((d) => (Array.isArray(d) ? d : []).map((it) => ({ sl, k: it.k, sc: it.sc, name: it.s || it.d || "", from: (sup[sl] || {}).name || sl })))
+        .then((d) => (Array.isArray(d) ? d : []).map((it) => ({ sl, k: it.k, sc: it.sc, name: it.s || it.d || "", p: Number(it.p) || 0, from: (sup[sl] || {}).name || sl })))
         .catch(() => [])
     )
   );
@@ -32,6 +32,7 @@ async function loadSupplierItems() {
   return supCache;
 }
 
+const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
 const prodLabel = (p) => `${p.name}${p.dim ? ` (${p.dim})` : ""}`;
 
 // ── Relier une ligne à un produit (catalogue Révolution ou item fournisseur) ─────────────────────────────
@@ -67,7 +68,7 @@ function LinkModal({ C, item, catalog, onClose, onLinked }) {
         <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, margin: "10px 0 6px" }}>ITEMS FOURNISSEURS {sup === null && "(chargement…)"}</div>
         {sup && suppliers.length === 0 && <div style={{ fontSize: 12, color: C.textMuted }}>Aucun résultat</div>}
         {suppliers.map(({ x }) => (
-          <button key={x.sl + x.k} onClick={() => (x.sc && catalog[String(x.sc)] ? link({ code: x.sc }) : link({ sup: { sl: x.sl, k: x.k, name: x.name } }))} style={btn}>
+          <button key={x.sl + x.k} onClick={() => (x.sc && catalog[String(x.sc)] ? link({ code: x.sc }) : link({ sup: { sl: x.sl, k: x.k, name: x.name, p: x.p } }))} style={btn}>
             {x.name} <span style={{ color: C.textMuted, fontSize: 11 }}>· {x.from}{x.sc && catalog[String(x.sc)] ? ` → ${prodLabel(catalog[String(x.sc)])}` : ""}</span>
           </button>
         ))}
@@ -308,6 +309,16 @@ export default function Stock({ C, catalog }) {
     return Object.entries(g).sort(([a], [b]) => (a === "À RELIER" ? -1 : b === "À RELIER" ? 1 : a.localeCompare(b, "fr")));
   }, [view]);
 
+  // Valeur au coûtant: coût du catalogue Révolution, sinon dernier prix payé de l'item fournisseur relié
+  const unitCost = (it) => {
+    const p = it.code && catalog[String(it.code)];
+    if (p && Number(p.cost) > 0) return Number(p.cost);
+    if (it.sup && Number(it.sup.p) > 0) return Number(it.sup.p);
+    return 0;
+  };
+  const lineValue = (it) => (Number(it.qty) || 0) * unitCost(it);
+  const totalValue = (items || []).reduce((s, it) => s + lineValue(it), 0);
+  const noCost = (items || []).filter((it) => (Number(it.qty) || 0) > 0 && unitCost(it) === 0);
   const freeCount = (items || []).filter((it) => !labelOf(it).linked).length; // eslint-disable-line
   const totalUnits = (items || []).reduce((s, it) => s + (Number(it.qty) || 0), 0);
 
@@ -336,7 +347,7 @@ export default function Stock({ C, catalog }) {
           {groups.length === 0 && <div style={{ color: C.textMuted, fontSize: 13 }}>Aucun résultat</div>}
           {groups.map(([cat, list]) => (
             <div key={cat} style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: cat === "À RELIER" ? "#d97706" : C.textMuted, margin: "6px 2px" }}>{cat} ({list.length})</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: cat === "À RELIER" ? "#d97706" : C.textMuted, margin: "6px 2px" }}>{cat} ({list.length}){cat !== "À RELIER" && <span style={{ fontWeight: 400 }}> · {money(list.reduce((s, r) => s + lineValue(r.it), 0))}</span>}</div>
               {list.map(({ it, name, linked }) => (
                 <div key={it.id} style={{ background: C.card, border: `1px solid ${linked ? C.border : "#d97706"}`, borderRadius: 10, padding: "8px 10px", marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>
                   <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
@@ -351,6 +362,15 @@ export default function Stock({ C, catalog }) {
               ))}
             </div>
           ))}
+          <div style={{ background: C.card, border: `1px solid ${C.accent}`, borderRadius: 10, padding: "12px 14px", marginTop: 8 }}>
+            <div style={{ fontSize: 12, color: C.textMuted }}>💰 Valeur du stock au prix coûtant</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: C.text }}>{money(totalValue)}</div>
+            {noCost.length > 0 && (
+              <div style={{ fontSize: 12, color: "#d97706", marginTop: 4 }}>
+                ⚠️ {noCost.length} ligne{noCost.length > 1 ? "s" : ""} sans coût (non comptée{noCost.length > 1 ? "s" : ""}) — les lignes « À relier » et les produits sans coût dans le catalogue.
+              </div>
+            )}
+          </div>
         </>
       )}
       {showImport && <ImportModal C={C} catalog={catalog} existingCount={(items || []).length} onClose={() => setShowImport(false)} onDone={() => { setShowImport(false); load(); }} />}
