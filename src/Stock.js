@@ -78,7 +78,7 @@ function LinkModal({ C, item, catalog, onClose, onLinked }) {
 }
 
 // ── Import d'une note d'inventaire (collée), reliée au catalogue par paquets ─────────────────────────────
-const BATCH = 40;
+const BATCH = 25;
 // Découpe la note en lignes, chacune avec son titre de section. Un bloc (lignes collées, séparé par des lignes vides)
 // dont AUCUNE ligne ne commence par un chiffre est un titre (ex. « BNQ », « ABS », « Truck / Uponor 1/2 »).
 export function parseInventory(text) {
@@ -103,28 +103,33 @@ INVENTORY LINES (the [bracketed] prefix is the section title of the note, e.g. B
 ${lines.join("\n")}
 
 Return ONLY a JSON array with no explanation, no markdown fences. One object per line that describes a stock item (skip titles, dates, section headers and empty lines). Each object:
-- "note": the line text exactly as given, keeping the [section] prefix but WITHOUT the leading quantity
-- "qty": quantity in stock as a decimal number (if no quantity is written, use 1; "2.5 longueurs" → 2.5)
-- "confidence": 0 to 1, how sure you are of the best match
-- "matches": array of up to 3 best catalog products, each {"code": integer, "name", "dim", "category"}; use [] if nothing in the catalog fits
+- "n": the line text exactly as given, keeping the [section] prefix but WITHOUT the leading quantity
+- "q": quantity in stock as a decimal number (if no quantity is written, use 1; "2.5 longueurs" → 2.5)
+- "c": confidence 0 to 1 that the first code in "m" is right
+- "m": array of up to 3 best catalog product codes (integers only, best first); use [] if nothing in the catalog fits
+Keep the output compact: no extra fields, no spaces or line breaks beyond what JSON needs.
 
 Rules:
 - Use the section title to pick the right material: a line "22 4\"" under [ABS] is an ABS 22° elbow 4\", under [Fonte] cast iron, "bnq" = BNQ PVC; "uponor"/"pex"/"propress" sections decide the system. 'MJ' clips are cast-iron couplings.
 - Only use product codes that exist in the catalog above. Never invent a code.
-- confidence >= 0.85 only for a very sure (exact or near-exact name and dimension) match; otherwise give 2-3 alternatives
-- If a product code is written directly (like "1003"), confidence = 1.0
+- "c" >= 0.85 only for a very sure (exact or near-exact name and dimension) match; otherwise give 2-3 alternatives
+- If a product code is written directly (like "1003"), "c" = 1.0
 - NEVER match "valve" to a T or TY pipe fitting; NEVER match "coude" to a valve
 - "valve antibelier uponor" → code 4044; "valve antibelier" → code 4043; "valve angle" → 4034 or 4069 only; "valve droite" → 4035 or 4070 only
-- The first item in "matches" is always your best guess`;
+- The first code in "m" is always your best guess`;
   const res = await fetch("/api/parse", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: "claude-sonnet-4-5", max_tokens: 12000, messages: [{ role: "user", content: prompt }] }),
+    body: JSON.stringify({ model: "claude-sonnet-4-5", max_tokens: 8000, messages: [{ role: "user", content: prompt }] }),
   });
-  const data = await res.json();
-  if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
+  const txt = await res.text();
+  let data;
+  try { data = JSON.parse(txt); } catch (e) { throw new Error(`Serveur (${res.status}): ${txt.replace(/<[^>]+>/g, " ").trim().slice(0, 120)}`); }
+  if (data.error) throw new Error((data.error.message || JSON.stringify(data.error)).slice(0, 160));
   const raw = (data.content || []).map((i) => i.text || "").join("");
-  const arr = JSON.parse(raw.replace(/```json|```/g, "").trim());
+  const a = raw.indexOf("["), b = raw.lastIndexOf("]");
+  if (a < 0 || b < a) throw new Error("Réponse illisible: " + raw.slice(0, 80));
+  const arr = JSON.parse(raw.slice(a, b + 1));
   if (!Array.isArray(arr)) throw new Error("Réponse invalide");
   return arr;
 }
@@ -148,6 +153,7 @@ function ImportModal({ C, catalog, existingCount, onClose, onDone }) {
     setProgress({ done: 0, total: batches.length });
     const results = new Array(batches.length);
     const bad = [];
+    let lastErr = "";
     let next = 0;
     let done = 0;
     const worker = async () => {
@@ -155,7 +161,7 @@ function ImportModal({ C, catalog, existingCount, onClose, onDone }) {
         const i = next++;
         let out = null;
         for (let attempt = 0; attempt < 2 && !out; attempt++) {
-          try { out = await matchBatch(batches[i], catalog); } catch (e) { /* nouvel essai */ }
+          try { out = await matchBatch(batches[i], catalog); } catch (e) { lastErr = e.message || String(e); }
         }
         if (out) results[i] = out; else bad.push(...batches[i]);
         setProgress({ done: ++done, total: batches.length });
@@ -164,16 +170,17 @@ function ImportModal({ C, catalog, existingCount, onClose, onDone }) {
     await Promise.all([worker(), worker(), worker()]);
     const built = [];
     results.filter(Boolean).flat().forEach((i) => {
-      const valid = (i.matches || []).map((m) => catalog[String(m.code)]).filter(Boolean);
-      const conf = Number(i.confidence) || 0;
-      const qty = Number(i.qty);
-      const base = { note: String(i.note || ""), qty: Number.isFinite(qty) ? qty : 1 };
+      const valid = (Array.isArray(i.m) ? i.m : []).map((c) => catalog[String(c && typeof c === "object" ? c.code : c)]).filter(Boolean);
+      const conf = Number(i.c) || 0;
+      const qty = Number(i.q);
+      const base = { note: String(i.n || ""), qty: Number.isFinite(qty) ? qty : 1 };
       if (valid.length && conf >= 0.85) built.push({ ...base, status: "auto", matches: valid.slice(0, 1).map((p) => ({ p })), pick: valid[0].code });
       else if (valid.length) built.push({ ...base, status: "uncertain", matches: valid.map((p) => ({ p })), pick: null });
       else built.push({ ...base, status: "free", matches: [], pick: null });
     });
     setRows(built);
     setFailed(bad);
+    setError(bad.length ? `Détail de l'erreur: ${lastErr}` : "");
     setPhase("review");
   };
 
