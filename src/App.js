@@ -949,7 +949,14 @@ export default function App() {
     fetch('/api/schedule-data', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'update', id, fields, by:getWho() }) }).catch(()=>{});
   };
 
-  const arriveAt = (ev) => updateScheduleEvent(ev.id, { timeLog: [...(ev.timeLog || []), { s: new Date().toISOString(), e: null }] });
+  // « Parti » depuis la notification de départ: ferme le pointage en cours puis ouvre les notes (comme le bouton Parti)
+  const leaveAt = (ev) => {
+    const log = ev.timeLog || [];
+    if (!log.length || log[log.length - 1].e) return;
+    updateScheduleEvent(ev.id, { timeLog: log.map((x, i) => (i === log.length - 1 ? { ...x, e: new Date().toISOString() } : x)) });
+    leaveSite(ev);
+  };
+  const arriveAt = (ev) => updateScheduleEvent(ev.id, { timeLog: [...(ev.timeLog || []), { s: new Date().toISOString(), e: null, w: getWho() }] });
   const openEventDay = (ev) => { setTab('schedule'); setCalYear(parseInt(ev.date.slice(0,4))); setCalMonth(parseInt(ev.date.slice(5,7))-1); setSelectedDay(ev.date); setCalView('grille'); };
   // En quittant un chantier (« Parti »): aller aux Notes pour faire la liste de matériel, sauf si elle est déjà faite pour ce client
   const leaveSite = (ev) => {
@@ -1694,7 +1701,7 @@ export default function App() {
         {/* MODALS HORAIRE - mobile */}
         {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
         <WhoPrompt C={C} />
-        <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onOpenEvent={openEventDay} />
+        <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
 
         {/* CATEGORY DROPDOWN CLOSE - click outside */}
@@ -2722,7 +2729,7 @@ export default function App() {
       {/* MODALS HORAIRE - desktop */}
       {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
       <WhoPrompt C={C} />
-        <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onOpenEvent={openEventDay} />
+        <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
     </div>
   );

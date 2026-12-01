@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { eventDays } from "./multiDay";
+import { getWho } from "./Identity";
 
 // Pointage d'un rendez-vous: ev.timeLog = [{ s: ISO début, e: ISO fin | null }]
 const hm = (iso) => new Date(iso).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit" });
@@ -20,7 +21,7 @@ export default function TimeClock({ ev, C, onUpdate, onLeave }) {
     return () => clearInterval(t);
   }, [running]);
 
-  const start = () => onUpdate({ timeLog: [...log, { s: new Date().toISOString(), e: null }] });
+  const start = () => onUpdate({ timeLog: [...log, { s: new Date().toISOString(), e: null, w: getWho() }] }); // w = qui a pointé (pour le rappel de départ)
   const stop = () => {
     onUpdate({ timeLog: log.map((x, i) => (i === log.length - 1 ? { ...x, e: new Date().toISOString() } : x)) });
     if (onLeave) onLeave(ev); // ex.: rediriger vers les notes pour faire la liste de matériel

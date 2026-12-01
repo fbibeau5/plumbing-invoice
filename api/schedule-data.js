@@ -31,16 +31,18 @@ const torontoNow = () => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute };
 };
-async function sendAll(payload, exceptWho) {
+async function sendAll(payload, exceptWho, onlyWho) {
   await vapid();
   const webpush = await getWp();
   const subs = (await redis.get(PUSH_SUBS_KEY)) || [];
   const alive = [];
   let sent = 0;
   const skip = String(exceptWho || '').trim().toLowerCase();
+  const only = String(onlyWho || '').trim().toLowerCase(); // si précisé: seulement les appareils de cette personne (ceux sans nom reçoivent quand même)
   for (const s of subs) {
     // L'auteur de la modification ne reçoit pas sa propre notification (appareils sans nom: on envoie quand même)
     if (skip && String(s.who || '').trim().toLowerCase() === skip) { alive.push(s); continue; }
+    if (only && s.who && String(s.who).trim().toLowerCase() !== only) { alive.push(s); continue; }
     try { await webpush.sendNotification(s.sub, JSON.stringify(payload)); alive.push(s); sent++; }
     catch (e) { if (!(e && (e.statusCode === 404 || e.statusCode === 410))) alive.push(s); }
   }
@@ -86,7 +88,26 @@ export default async function handler(req, res) {
             const r = await sendAll({ title: `${e.time} · ${e.title}`, body: (e.address ? e.address + ' — ' : '') + 'Appuie pour pointer « Arrivé »', tag: 'ev-' + e.id, url: '/?arrive=' + encodeURIComponent(e.id) });
             sent.add(e.id + ':' + date); results.push({ id: e.id, ...r });
           }
-          if (due.length) await redis.set(PUSH_SENT_KEY, [...sent].slice(-400));
+
+          // Rappel de départ: pointé « Arrivé » mais pas « Parti » une fois l'heure de fin prévue passée (ou 30 min après l'arrivée si on arrive en retard)
+          const lastLog = (e) => (e.timeLog || [])[(e.timeLog || []).length - 1];
+          const endDue = events.filter(e => e.date <= date && (e.endDate || e.date) >= date && e.time && !e.allDay && e.status !== 'cancelled' && e.status !== 'completed' && !sent.has('end:' + e.id + ':' + date)).filter(e => {
+            const l = lastLog(e);
+            if (!l || l.e) return false; // pas d'arrivée, ou déjà parti
+            const arrived = new Date(l.s);
+            if (arrived.toLocaleDateString('en-CA', { timeZone: 'America/Toronto' }) !== date) return false; // pointage oublié d'un autre jour: on ne relance pas
+            const [h, m] = e.time.split(':').map(Number);
+            const endMin = h * 60 + m + Math.round((parseFloat(e.duration) || 1) * 60);
+            const arrMin = (Date.now() - arrived.getTime()) / 60000;
+            return min >= endMin && arrMin >= 30;
+          });
+          let leaveNotified = 0;
+          for (const e of endDue) {
+            const l = lastLog(e);
+            await sendAll({ title: `Tu as quitté ${e.title}?`, body: 'Appuie pour pointer « Parti »', tag: 'end-' + e.id, url: '/?leave=' + encodeURIComponent(e.id) }, '', l.w || '');
+            sent.add('end:' + e.id + ':' + date); leaveNotified++;
+          }
+          if (due.length || endDue.length) await redis.set(PUSH_SENT_KEY, [...sent].slice(-400));
 
           // Rappels automatiques aux clients (courriel): la veille, entre 17 h et 19 h (Toronto), si l'interrupteur du rendez-vous est activé
           let clientReminders = 0; const clientErrors = [];
@@ -110,7 +131,7 @@ export default async function handler(req, res) {
               }
             } catch (err) { console.error('client reminders error:', err); clientErrors.push({ error: err.message }); }
           }
-          return res.status(200).json({ ok: true, date, min, checked: events.length, notified: results.length, devices: results.length ? results[0].devices : undefined, clientReminders, clientErrors });
+          return res.status(200).json({ ok: true, date, min, checked: events.length, notified: results.length, leaveNotified, devices: results.length ? results[0].devices : undefined, clientReminders, clientErrors });
 
     } catch (e) { console.error('pushcheck error:', e); return res.status(500).json({ error: e.message }); }
   }

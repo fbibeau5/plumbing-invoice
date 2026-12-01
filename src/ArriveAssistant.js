@@ -32,7 +32,7 @@ const hasLog = (ev) => (ev.timeLog || []).length > 0;
 const loggedOn = (ev, day) => (ev.timeLog || []).some((x) => new Date(x.s).toLocaleDateString("en-CA") === day); // pointé ce jour-là (chantiers de plusieurs jours)
 const coversDay = (ev, day) => ev.date <= day && (ev.endDate || ev.date) >= day;
 
-export default function ArriveAssistant({ C, events, today, onArrive, onOpenEvent }) {
+export default function ArriveAssistant({ C, events, today, onArrive, onLeave, onOpenEvent }) {
   const [card, setCard] = useState(null); // { ev, why: 'notif' | 'near' }
   const lastCheck = useRef(0);
   const evRef = useRef(events);
@@ -44,14 +44,15 @@ export default function ArriveAssistant({ C, events, today, onArrive, onOpenEven
   // (1) ouvert depuis une notification: /?arrive=<id>
   useEffect(() => {
     const qs = new URLSearchParams(window.location.search);
-    const arrive = qs.get("arrive"), open = qs.get("open"); // open = notification de changement d'horaire (sans carte « Arrivé »)
-    const id = arrive || open;
+    const arrive = qs.get("arrive"), open = qs.get("open"), leave = qs.get("leave"); // open = changement d'horaire (sans carte); leave = rappel de départ
+    const id = arrive || open || leave;
     if (!id) return;
     const ev = (events || []).find((e) => e.id === id);
     if (!ev) return; // la liste n'est pas encore chargée: l'effet se relance quand elle arrive
     window.history.replaceState({}, "", window.location.pathname);
     if (onOpenEvent) onOpenEvent(ev);
     if (arrive && !isRunning(ev)) setCard({ ev, why: "notif" });
+    if (leave && isRunning(ev)) setCard({ ev, why: "leave" });
   }, [events]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // (2) proximité: quand l'app est ouverte, on compare ta position aux adresses des rendez-vous du jour
@@ -87,11 +88,11 @@ export default function ArriveAssistant({ C, events, today, onArrive, onOpenEven
   const { ev, why } = card;
   return (
     <div style={{ position: "fixed", left: 8, right: 8, bottom: "calc(8px + env(safe-area-inset-bottom))", zIndex: 600, background: C.card, border: `2px solid ${C.accent}`, borderRadius: 12, padding: 12, boxShadow: "0 8px 28px rgba(0,0,0,0.35)", maxWidth: 520, margin: "0 auto", boxSizing: "border-box" }}>
-      <div style={{ fontSize: 13, color: C.textMuted, marginBottom: 2 }}>{why === "notif" ? "🔔 Rendez-vous" : "📍 Tu sembles être sur place"}</div>
+      <div style={{ fontSize: 13, color: C.textMuted, marginBottom: 2 }}>{why === "notif" ? "🔔 Rendez-vous" : why === "leave" ? "👋 Tu as quitté le chantier?" : "📍 Tu sembles être sur place"}</div>
       <div style={{ fontSize: 15, fontWeight: 700, color: C.text, overflowWrap: "anywhere" }}>{ev.time ? ev.time + " · " : ""}{ev.title}</div>
       {ev.address && <div style={{ fontSize: 12, color: C.textMuted, overflowWrap: "anywhere" }}>{ev.address}</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-        <button onClick={() => { onArrive(ev); setCard(null); }} style={{ flex: 2, padding: "11px 0", background: "#16a34a", border: "none", borderRadius: 8, color: "white", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: "inherit" }}>▶ Arrivé</button>
+        <button onClick={() => { if (why === "leave") { if (onLeave) onLeave(ev); } else onArrive(ev); setCard(null); }} style={{ flex: 2, padding: "11px 0", background: why === "leave" ? "#c0392b" : "#16a34a", border: "none", borderRadius: 8, color: "white", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: "inherit" }}>{why === "leave" ? "⏹ Parti" : "▶ Arrivé"}</button>
         <button onClick={() => { if (onOpenEvent) onOpenEvent(ev); setCard(null); }} style={{ flex: 1, padding: "11px 0", background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.text, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>Voir</button>
         <button onClick={() => dismiss(ev.id)} style={{ flex: 1, padding: "11px 0", background: "transparent", border: `1px solid ${C.border}`, borderRadius: 8, color: C.textMuted, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>Plus tard</button>
       </div>
