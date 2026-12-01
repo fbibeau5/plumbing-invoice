@@ -275,3 +275,10 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - `email-import` reste protégé par `CRON_SECRET` (cron Vercel + `?key=`).
 - Client (`src/App.js`): état `authed` (null = vérification), `fetch` enveloppé: toute réponse 401 de `/api/` renvoie à l'écran de connexion; après connexion, rechargement de la page. Hors-ligne: accès gardé si connexion récente (< 30 jours).
 - Tout nouvel endpoint `api/` doit appeler `requireAuth` (sauf s'il doit être public, comme la signature client).
+
+## Rappels automatiques aux clients (nov. 2026)
+
+- Interrupteur **par rendez-vous**, désactivé par défaut: `ev.autoReminder` (case « 🔔 Rappel automatique au client » dans le formulaire de rendez-vous, sous le courriel client). Courriel seulement (pas de SMS).
+- Envoi: le déclencheur QStash existant (`/api/schedule-data?pushcheck=1`, toutes les 10 min de 5 h à 18 h 50) envoie, entre 17 h et 19 h (Toronto), le courriel de rappel pour les rendez-vous dont la **date de début = demain** (chantier multi-jours: la veille du premier jour), non annulés/terminés, avec courriel client. Une fois par rendez-vous+date: Redis `plombinvoice_client_reminders_sent_v1` + champ `ev.autoReminderSentAt` (affiché dans le formulaire; le client ne le renvoie jamais, géré par le serveur).
+- Le courriel est construit par `sendReminderEmail` dans `api/_reminder.js` (partagé avec le bouton manuel `api/send-reminder.js`). L'envoi automatique retire `notes` (notes internes) et est toujours en français. Si Resend échoue (ex. domaine d'envoi non vérifié), rien n'est marqué envoyé et ça réessaie au prochain passage; `clientErrors` dans la réponse de pushcheck.
+- Limite connue: un rendez-vous créé pour le lendemain après 19 h ne reçoit pas de rappel.

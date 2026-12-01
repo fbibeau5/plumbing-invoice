@@ -1,5 +1,6 @@
 import { Redis } from '@upstash/redis';
 import { isAuthed } from './_auth.js';
+import { sendReminderEmail } from './_reminder.js';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -9,6 +10,7 @@ const redis = new Redis({
 const SCHEDULE_KEY = 'plombinvoice_schedule_v1';
 const VAPID_KEY = 'plombinvoice_vapid_v1';
 const PUSH_SUBS_KEY = 'plombinvoice_push_subs_v1';
+const CLIENT_REM_KEY = 'plombinvoice_client_reminders_sent_v1'; // « id:date » des rappels clients déjà envoyés
 const PUSH_SENT_KEY = 'plombinvoice_push_sent_v1'; // ids de rendez-vous déjà notifiés
 const LEAD_MIN = 15; // on prévient jusqu'à 15 min avant le début
 
@@ -64,7 +66,30 @@ export default async function handler(req, res) {
             sent.add(e.id + ':' + date); results.push({ id: e.id, ...r });
           }
           if (due.length) await redis.set(PUSH_SENT_KEY, [...sent].slice(-400));
-          return res.status(200).json({ ok: true, date, min, checked: events.length, notified: results.length, devices: results.length ? results[0].devices : undefined });
+
+          // Rappels automatiques aux clients (courriel): la veille, entre 17 h et 19 h (Toronto), si l'interrupteur du rendez-vous est activé
+          let clientReminders = 0; const clientErrors = [];
+          if (min >= 17 * 60 && min < 19 * 60) {
+            try {
+              const [y, mo, d] = date.split('-').map(Number);
+              const tomorrow = new Date(Date.UTC(y, mo - 1, d + 1)).toISOString().slice(0, 10);
+              const cSent = new Set((await redis.get(CLIENT_REM_KEY)) || []);
+              const todo = events.filter(e => e.autoReminder && e.clientEmail && e.date === tomorrow && e.status !== 'cancelled' && e.status !== 'completed' && !cSent.has(e.id + ':' + e.date));
+              const doneIds = [];
+              for (const e of todo) {
+                const r = await sendReminderEmail({ ...e, notes: '' }, 'reminder', 'fr'); // sans les notes internes
+                if (r.success) { cSent.add(e.id + ':' + e.date); doneIds.push(e.id); clientReminders++; }
+                else clientErrors.push({ id: e.id, error: r.error });
+              }
+              if (doneIds.length) {
+                await redis.set(CLIENT_REM_KEY, [...cSent].slice(-400));
+                const fresh = (await redis.get(SCHEDULE_KEY)) || [];
+                const at = new Date().toISOString();
+                await redis.set(SCHEDULE_KEY, fresh.map(e => doneIds.includes(e.id) ? { ...e, autoReminderSentAt: at } : e));
+              }
+            } catch (err) { console.error('client reminders error:', err); clientErrors.push({ error: err.message }); }
+          }
+          return res.status(200).json({ ok: true, date, min, checked: events.length, notified: results.length, devices: results.length ? results[0].devices : undefined, clientReminders, clientErrors });
 
     } catch (e) { console.error('pushcheck error:', e); return res.status(500).json({ error: e.message }); }
   }

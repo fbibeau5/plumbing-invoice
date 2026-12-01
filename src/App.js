@@ -57,7 +57,7 @@ const CAL_DAYS   = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 const CAL_MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 const EV_COLORS  = { scheduled:'#1a6bb5', completed:'#16a34a', cancelled:'#c0392b', pending:'#d97706' };
 const EV_LABELS  = { scheduled:'Planifié', completed:'Complété', cancelled:'Annulé', pending:'En attente' };
-const EMPTY_EV_FORM = { title:'', clientName:'', clientPhone:'', clientEmail:'', address:'', date:'', endDate:'', allDay:false, time:'09:00', duration:'2', notes:'', status:'scheduled', needsSignature:false };
+const EMPTY_EV_FORM = { title:'', clientName:'', clientPhone:'', clientEmail:'', address:'', date:'', endDate:'', allDay:false, autoReminder:false, time:'09:00', duration:'2', notes:'', status:'scheduled', needsSignature:false };
 const EMPTY_SIG_STATE = { eventId: null, sigData: null };
 const dateStr = (y,m,d) => `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
 const daysInMonth = (y,m) => new Date(y,m+1,0).getDate();
@@ -977,13 +977,14 @@ export default function App() {
 
   const openEditEvent = (ev) => {
     setEditingEvId(ev.id);
-    setEvForm({ title:ev.title||'', clientName:ev.clientName||'', clientPhone:ev.clientPhone||'', clientEmail:ev.clientEmail||'', address:ev.address||'', lat:ev.lat||null, lon:ev.lon||null, date:ev.date||'', endDate:ev.endDate||'', allDay:!!ev.allDay || !ev.time, time:ev.time||'09:00', duration:ev.duration||'2', notes:ev.notes||'', status:ev.status||'scheduled', needsSignature:ev.needsSignature||false });
+    setEvForm({ title:ev.title||'', clientName:ev.clientName||'', clientPhone:ev.clientPhone||'', clientEmail:ev.clientEmail||'', address:ev.address||'', lat:ev.lat||null, lon:ev.lon||null, date:ev.date||'', endDate:ev.endDate||'', allDay:!!ev.allDay || !ev.time, autoReminder:!!ev.autoReminder, autoReminderSentAt:ev.autoReminderSentAt||'', time:ev.time||'09:00', duration:ev.duration||'2', notes:ev.notes||'', status:ev.status||'scheduled', needsSignature:ev.needsSignature||false });
     setShowEvForm(true);
   };
 
   const saveEventForm = () => {
     if (!evForm.title.trim() || !evForm.date || (!evForm.allDay && !evForm.time)) return;
-    const data = { ...evForm, endDate: evForm.endDate && evForm.endDate > evForm.date ? evForm.endDate : '', time: evForm.allDay ? '' : evForm.time, allDay: !!evForm.allDay };
+    const { autoReminderSentAt: _sentAt, ...formFields } = evForm; // l'état « rappel envoyé » est géré par le serveur
+    const data = { ...formFields, endDate: evForm.endDate && evForm.endDate > evForm.date ? evForm.endDate : '', time: evForm.allDay ? '' : evForm.time, allDay: !!evForm.allDay, autoReminder: !!evForm.autoReminder };
     if (editingEvId) { updateScheduleEvent(editingEvId, data); }
     else { addScheduleEvent(data); }
     setShowEvForm(false);
@@ -2759,6 +2760,14 @@ function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, onCl
           {inp('Téléphone', 'clientPhone', 'tel')}
         </div>
         {inp('Courriel client', 'clientEmail', 'email')}
+        <div style={{ marginBottom:12, padding:'10px 12px', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8 }}>
+          <label style={{ display:'flex', alignItems:'center', gap:10, cursor:'pointer' }}>
+            <input type="checkbox" checked={!!evForm.autoReminder} onChange={e=>f('autoReminder',e.target.checked)} style={{ width:18, height:18, accentColor:C.accent }} />
+            <span style={{ fontSize:14, color:C.text }}>🔔 Rappel automatique au client (courriel, la veille vers 17 h)</span>
+          </label>
+          {evForm.autoReminder && !evForm.clientEmail && <div style={{ fontSize:12, color:'#c0392b', marginTop:6 }}>Ajoute un courriel client pour que le rappel parte.</div>}
+          {evForm.autoReminder && evForm.autoReminderSentAt && <div style={{ fontSize:12, color:'#16a34a', marginTop:6 }}>✅ Rappel envoyé le {new Date(evForm.autoReminderSentAt).toLocaleDateString('fr-CA', { day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' })}</div>}
+        </div>
         <AddressInput C={C} value={evForm.address} onChange={(address, geo) => setEvForm(p => ({ ...p, address, lat: geo ? geo.lat : null, lon: geo ? geo.lon : null }))} />
         <div style={{ marginBottom:12 }}>
           <label style={{ fontSize:12, fontWeight:700, color:C.textMuted, display:'block', marginBottom:4 }}>Durée estimée</label>
