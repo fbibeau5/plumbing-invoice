@@ -286,3 +286,9 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Historique de factures (nov. 2026)
 
 - L'onglet Historique sert à retrouver le **montant des matériaux à charger**; la vraie facturation et le suivi des paiements se font dans Sage, à l'externe. Le suivi des paiements (« impayé », ajout de paiement, « à recevoir ») a été **retiré** (ne pas le remettre). Les anciens champs `payments` restent dans les données, sans effet.
+
+## Stock / inventaire (nov. 2026)
+
+- Onglet **🗃️ Stock** (`src/Stock.js`): un seul stock global, Redis `plombinvoice_stock_v1` = `[{id, code?, sup?, text, qty, at}]` (code = produit du catalogue Révolution; `sup` = item fournisseur sans produit Révolution `{sl,k,name}`; sinon ligne libre). API: `api/_stock.js` via `api/catalog-data.js?stock=1` (GET liste; POST `import` (mode `replace`|`add`), `set` (qty/text), `link`, `delete`). Les lignes de même identité sont fusionnées (quantités additionnées).
+- Import: l'utilisateur colle sa note d'inventaire; `parseInventory` repère les **titres de section** (bloc sans ligne commençant par un chiffre: BNQ, ABS, Fonte, Truck / Uponor 1/2…) et les ajoute en préfixe `[section]` à chaque ligne; liaison au catalogue interne par paquets de 40 lignes via `/api/parse` (3 en parallèle, 1 reprise); confiance ≥ 0,85 = auto, sinon choix parmi 3 suggestions, sans match = ligne libre « À RELIER ». « Relier à un produit » cherche dans le catalogue interne ET les items fournisseurs (un item fournisseur avec `sc` devient le produit Révolution correspondant).
+- À venir (proposé, pas fait): seuil minimum + alerte « à recommander » + sortie de stock par chantier; entrées automatiques depuis les factures fournisseurs importées.
