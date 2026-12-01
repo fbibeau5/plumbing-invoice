@@ -26,7 +26,7 @@ const SENDERS = (process.env.SUPPLIER_SENDERS || 'mainmateriaux@gmail.com,nobleq
   .filter(Boolean);
 const TIME_BUDGET_MS = 20000;
 let PDF_TIMEOUT_MS = 30000;
-let PDF_MODEL = 'claude-sonnet-4-5';
+let PDF_MODEL = 'claude-sonnet-5-5';
 const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
 const toNum = (v) => {
@@ -174,7 +174,7 @@ export default async function handler(req, res) {
   if (!ok) return res.status(401).json({ error: 'Non autorisé (CRON_SECRET requis)' });
 
   const started = Date.now();
-  PDF_MODEL = req.query && req.query.slow ? 'claude-haiku-4-5' : 'claude-sonnet-4-5'; // mode lent: modèle plus rapide pour les très longues factures
+  PDF_MODEL = req.query && req.query.slow ? 'claude-haiku-4-5-20251001' : 'claude-sonnet-5-5'; // mode lent: modèle plus rapide pour les très longues factures
   PDF_TIMEOUT_MS = req.query && req.query.slow ? 52000 : 30000; // ?slow=1: un seul gros PDF à la fois
   const summary = { scanned: 0, added: 0, skipped: 0, errors: [], leftover: 0 };
 
