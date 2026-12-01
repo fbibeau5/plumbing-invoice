@@ -1,6 +1,7 @@
 import { Redis } from '@upstash/redis';
 import { isAuthed } from './_auth.js';
 import { sendReminderEmail } from './_reminder.js';
+import { findOverlaps, diffEvent, buildMessage } from './_schedule-changes.js';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -12,6 +13,7 @@ const VAPID_KEY = 'plombinvoice_vapid_v1';
 const PUSH_SUBS_KEY = 'plombinvoice_push_subs_v1';
 const CLIENT_REM_KEY = 'plombinvoice_client_reminders_sent_v1'; // « id:date » des rappels clients déjà envoyés
 const PUSH_SENT_KEY = 'plombinvoice_push_sent_v1'; // ids de rendez-vous déjà notifiés
+const LOG_KEY = 'plombinvoice_schedule_log_v1'; // journal des modifications de l'horaire (300 max, le plus récent d'abord)
 const LEAD_MIN = 15; // on prévient jusqu'à 15 min avant le début
 
 // Clés VAPID générées une seule fois et gardées dans Redis (aucune variable d'environnement à saisir)
@@ -29,19 +31,38 @@ const torontoNow = () => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute };
 };
-async function sendAll(payload) {
+async function sendAll(payload, exceptWho) {
   await vapid();
   const webpush = await getWp();
   const subs = (await redis.get(PUSH_SUBS_KEY)) || [];
   const alive = [];
   let sent = 0;
+  const skip = String(exceptWho || '').trim().toLowerCase();
   for (const s of subs) {
+    // L'auteur de la modification ne reçoit pas sa propre notification (appareils sans nom: on envoie quand même)
+    if (skip && String(s.who || '').trim().toLowerCase() === skip) { alive.push(s); continue; }
     try { await webpush.sendNotification(s.sub, JSON.stringify(payload)); alive.push(s); sent++; }
     catch (e) { if (!(e && (e.statusCode === 404 || e.statusCode === 410))) alive.push(s); }
   }
   if (alive.length !== subs.length) await redis.set(PUSH_SUBS_KEY, alive);
   return { sent, devices: subs.length };
 }
+// Journal + notification à l'autre personne. Ne fait jamais échouer l'enregistrement du rendez-vous.
+async function recordChange({ type, by, ev, changes = [], overlaps = [] }) {
+  try {
+    const { title, body } = buildMessage({ type, by, ev, changes, overlaps });
+    const log = (await redis.get(LOG_KEY)) || [];
+    log.unshift({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      at: new Date().toISOString(), by: by || '', type, evId: ev.id, title: ev.title || '', summary: title, detail: body,
+      changes: changes.map(({ label, from, to }) => ({ label, from, to })), overlaps: overlaps.map((o) => o.title),
+    });
+    await redis.set(LOG_KEY, log.slice(0, 300));
+    await sendAll({ title, body, tag: 'chg-' + ev.id, url: type === 'delete' ? '/' : '/?open=' + encodeURIComponent(ev.id) }, by);
+  } catch (e) { console.error('schedule change notify error:', e); }
+}
+const cleanBy = (v) => String(v || '').trim().slice(0, 40);
+
 const authorized = (req) => {
   const secret = process.env.CRON_SECRET;
   if (!secret) return false;
@@ -98,6 +119,7 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
+      if (req.query && req.query.log) return res.status(200).json((await redis.get(LOG_KEY)) || []);
       if (req.query && req.query.vapid) { const k = await vapid(); return res.status(200).json({ publicKey: k.publicKey }); }
       const data = (await redis.get(SCHEDULE_KEY)) || [];
       return res.status(200).json(data);
@@ -117,16 +139,19 @@ export default async function handler(req, res) {
 
       if (action === 'add') {
         if (!event || !event.id) return res.status(400).json({ error: 'Événement invalide' });
+        const isNew = !existing.some(e => e.id === event.id);
         const filtered = existing.filter(e => e.id !== event.id);
         const updated = sortByDate([event, ...filtered]);
         await redis.set(SCHEDULE_KEY, updated);
+        // Nouveau rendez-vous créé par une personne (pas la resynchronisation d'un appareil: silent)
+        if (isNew && !body.silent) await recordChange({ type: 'add', by: cleanBy(body.by), ev: event, overlaps: findOverlaps(event, existing) });
         return res.status(200).json({ ok: true, count: updated.length });
       }
 
       if (action === 'pushSubscribe') {
         if (!body.sub || !body.sub.endpoint) return res.status(400).json({ error: 'Abonnement invalide' });
         const subs = ((await redis.get(PUSH_SUBS_KEY)) || []).filter(s => s.sub.endpoint !== body.sub.endpoint);
-        subs.push({ sub: body.sub, device: String(body.device || '').slice(0, 60), at: new Date().toISOString() });
+        subs.push({ sub: body.sub, device: String(body.device || '').slice(0, 60), who: cleanBy(body.who), at: new Date().toISOString() });
         await redis.set(PUSH_SUBS_KEY, subs);
         return res.status(200).json({ ok: true, devices: subs.length });
       }
@@ -148,15 +173,25 @@ export default async function handler(req, res) {
 
       if (action === 'update') {
         if (!id || !fields) return res.status(400).json({ error: 'Données manquantes' });
-        const updated = sortByDate(existing.map(e => e.id === id ? { ...e, ...fields } : e));
+        const before = existing.find(e => e.id === id);
+        const merged = before ? { ...before, ...fields } : null;
+        const updated = sortByDate(existing.map(e => e.id === id ? merged : e));
         await redis.set(SCHEDULE_KEY, updated);
+        // Seulement date/heure, adresse, statut (pas les notes ni les heures pointées)
+        const changes = before ? diffEvent(before, merged) : [];
+        if (changes.length) {
+          const moved = changes.some(c => c.k === 'when' || c.k === 'status');
+          await recordChange({ type: 'update', by: cleanBy(body.by), ev: merged, changes, overlaps: moved ? findOverlaps(merged, existing) : [] });
+        }
         return res.status(200).json({ ok: true });
       }
 
       if (action === 'delete') {
         if (!id) return res.status(400).json({ error: 'ID manquant' });
+        const gone = existing.find(e => e.id === id);
         const updated = existing.filter(e => e.id !== id);
         await redis.set(SCHEDULE_KEY, updated);
+        if (gone) await recordChange({ type: 'delete', by: cleanBy(body.by), ev: gone });
         return res.status(200).json({ ok: true });
       }
 

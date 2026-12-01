@@ -6,6 +6,9 @@ import { eventDays, dayLabel, isMultiDay, multiDaySlots, multiDayBars } from "./
 import TimeClock from "./TimeClock";
 import JobCosts, { EventSelect, refreshJobCosts } from './JobCosts';
 import ArriveAssistant, { PushToggle, registerSW } from "./ArriveAssistant";
+import ScheduleLog from "./ScheduleLog";
+import { WhoPrompt, getWho } from "./Identity";
+import { findOverlaps, fmtTime } from "./overlap";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./SupplierRefs";
 import Achats from "./Achats";
 import Stock from "./Stock";
@@ -273,7 +276,7 @@ export default function App() {
   const [calYear,  setCalYear]  = useState(new Date().getFullYear());
   const [calMonth, setCalMonth] = useState(new Date().getMonth());
   const [selectedDay, setSelectedDay] = useState(null); // 'YYYY-MM-DD'
-  const [calView, setCalView] = useState('grille'); // grille | liste
+  const [calView, setCalView] = useState('grille'); // grille | liste | journal
   const [showEvForm, setShowEvForm] = useState(false);
   const [editingEvId, setEditingEvId] = useState(null);
   const [evForm, setEvForm] = useState(EMPTY_EV_FORM);
@@ -905,7 +908,7 @@ export default function App() {
         setListSchedule(prev => {
           const serverIds = new Set(serverData.map(e => e.id));
           prev.filter(e => e && e.id && !serverIds.has(e.id)).forEach(ev => {
-            fetch('/api/schedule-data', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'add', event:ev }) }).catch(()=>{});
+            fetch('/api/schedule-data', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'add', event:ev, silent:true }) }).catch(()=>{});
           });
           const map = new Map();
           [...prev, ...serverData].forEach(e => { if (e && e.id) map.set(e.id, e); });
@@ -935,7 +938,7 @@ export default function App() {
     const updated = sortEvs([...listSchedule, ev]);
     setListSchedule(updated);
     localStorage.setItem('listSchedule', JSON.stringify(updated));
-    fetch('/api/schedule-data', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'add', event:ev }) }).catch(()=>{});
+    fetch('/api/schedule-data', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'add', event:ev, by:getWho() }) }).catch(()=>{});
     return ev;
   };
 
@@ -943,7 +946,7 @@ export default function App() {
     const updated = sortEvs(listSchedule.map(e => e.id === id ? { ...e, ...fields } : e));
     setListSchedule(updated);
     localStorage.setItem('listSchedule', JSON.stringify(updated));
-    fetch('/api/schedule-data', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'update', id, fields }) }).catch(()=>{});
+    fetch('/api/schedule-data', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'update', id, fields, by:getWho() }) }).catch(()=>{});
   };
 
   const arriveAt = (ev) => updateScheduleEvent(ev.id, { timeLog: [...(ev.timeLog || []), { s: new Date().toISOString(), e: null }] });
@@ -970,7 +973,7 @@ export default function App() {
     const updated = listSchedule.filter(e => e.id !== id);
     setListSchedule(updated);
     localStorage.setItem('listSchedule', JSON.stringify(updated));
-    fetch('/api/schedule-data', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'delete', id }) }).catch(()=>{});
+    fetch('/api/schedule-data', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ action:'delete', id, by:getWho() }) }).catch(()=>{});
   };
 
   const openNewEvent = (dayStr) => {
@@ -1470,10 +1473,10 @@ export default function App() {
                 </div>
 {/* Vue */}
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
-                  {[['grille','📅 Grille'],['liste','📋 Liste par jour']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ flex:1, padding:'8px 4px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
+                  {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ flex:1, padding:'8px 4px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
                 </div>
                 {/* Grille calendrier */}
-                <div style={{ display: calView==='liste' ? 'none' : 'grid', gridTemplateColumns:'repeat(7,minmax(0,1fr))', gap:2, marginBottom:14 }}>
+                <div style={{ display: calView!=='grille' ? 'none' : 'grid', gridTemplateColumns:'repeat(7,minmax(0,1fr))', gap:2, marginBottom:14 }}>
                   {CAL_DAYS.map(d => <div key={d} style={{ textAlign:'center', fontSize:11, fontWeight:700, color:C.textMuted, padding:'4px 0' }}>{d}</div>)}
                   {Array(offset).fill(null).map((_,i) => <div key={'e'+i}/>)}
                   {Array(totalDays).fill(null).map((_,i) => {
@@ -1503,7 +1506,7 @@ export default function App() {
                   <button onClick={syncSchedule} style={{ padding:'4px 8px', background:C.card, border:`1px solid ${C.border}`, borderRadius:6, color:C.textMuted, cursor:'pointer', fontSize:11, fontFamily:'inherit' }}>🔄</button>
                 </div>
                 {/* Événements du jour sélectionné ou prochains */}
-                {calView==='liste' ? <AgendaList C={C} events={listSchedule} year={calYear} month={calMonth} today={today} onOpen={openEditEvent} /> : selectedDay ? (
+                {calView==='journal' ? <ScheduleLog C={C} events={listSchedule} onOpenEvent={openEventDay} /> : calView==='liste' ? <AgendaList C={C} events={listSchedule} year={calYear} month={calMonth} today={today} onOpen={openEditEvent} /> : selectedDay ? (
                   dayEvs.length === 0 ? (
                     <div style={{ textAlign:'center', color:C.textMuted, fontSize:14, padding:'20px 0' }}>Aucun rendez-vous ce jour</div>
                   ) : dayEvs.map(ev => (
@@ -1689,7 +1692,8 @@ export default function App() {
         </div>
 
         {/* MODALS HORAIRE - mobile */}
-        {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
+        {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
+        <WhoPrompt C={C} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
 
@@ -2123,11 +2127,12 @@ export default function App() {
                   <button onClick={() => { let m=calMonth+1,y=calYear; if(m>11){m=0;y++;} setCalMonth(m);setCalYear(y);setSelectedDay(null); }} style={{ padding:'8px 16px', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, color:C.text, fontSize:20, cursor:'pointer' }}>›</button>
                 </div>
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
-                  {[['grille','📅 Grille'],['liste','📋 Liste par jour']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ padding:'8px 16px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
+                  {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ padding:'8px 16px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
                 </div>
+                {calView==='journal' && <ScheduleLog C={C} events={listSchedule} onOpenEvent={openEventDay} />}
                 {calView==='liste' && <AgendaList C={C} events={listSchedule} year={calYear} month={calMonth} today={today} onOpen={openEditEvent} />}
                 {/* Grille */}
-                <div style={{ display: calView==='liste' ? 'none' : 'grid', gridTemplateColumns:'repeat(7,minmax(0,1fr))', gap:4 }}>
+                <div style={{ display: calView!=='grille' ? 'none' : 'grid', gridTemplateColumns:'repeat(7,minmax(0,1fr))', gap:4 }}>
                   {CAL_DAYS.map(d => <div key={d} style={{ textAlign:'center', fontSize:12, fontWeight:700, color:C.textMuted, padding:'6px 0' }}>{d}</div>)}
                   {Array(offset).fill(null).map((_,i) => <div key={'e'+i}/>)}
                   {Array(totalDays).fill(null).map((_,i) => {
@@ -2163,7 +2168,7 @@ export default function App() {
                 <button onClick={() => openNewEvent(selectedDay||today)} style={{ width:'100%', padding:'10px 0', background:C.accent, border:'none', borderRadius:8, color:'white', fontWeight:700, fontSize:13, cursor:'pointer', marginBottom:14, fontFamily:'inherit' }}>
                   + Nouveau rendez-vous{selectedDay ? ` — ${selectedDay}` : ''}
                 </button>
-                {selectedDay ? (
+                {calView==='journal' ? null : selectedDay ? (
                   dayEvs.length===0 ? (
                     <div style={{ textAlign:'center', color:C.textMuted, fontSize:13, padding:'24px 0' }}>Aucun rendez-vous ce jour</div>
                   ) : dayEvs.map(ev => (
@@ -2715,16 +2720,19 @@ export default function App() {
       {editingCategoryFor !== null && <div onClick={() => setEditingCategoryFor(null)} style={{ position: 'fixed', inset: 0, zIndex: 299 }} />}
 {/* fin content maxWidth:1200 */}
       {/* MODALS HORAIRE - desktop */}
-      {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
-      <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onOpenEvent={openEventDay} />
+      {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
+      <WhoPrompt C={C} />
+        <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
     </div>
   );
 }
 
 // ── MODAL FORMULAIRE ÉVÉNEMENT ─────────────────────────────────────────────
-function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, onClose }) {
+function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, events, onClose }) {
   const f = (k,v) => setEvForm(p => ({ ...p, [k]: v }));
+  // Avertissement de double réservation (n'empêche jamais d'enregistrer)
+  const overlaps = findOverlaps({ ...evForm, id: editingEvId || '__new__', endDate: evForm.endDate && evForm.endDate > evForm.date ? evForm.endDate : '', time: evForm.allDay ? '' : evForm.time, allDay: !!evForm.allDay }, events || []);
   const inp = (label, key, type='text', extra={}) => (
     <div style={{ marginBottom:12 }}>
       <label style={{ fontSize:12, fontWeight:700, color:C.textMuted, display:'block', marginBottom:4 }}>{label}</label>
@@ -2792,6 +2800,13 @@ function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, onCl
           <label style={{ fontSize:12, fontWeight:700, color:C.textMuted, display:'block', marginBottom:4 }}>Notes / Description</label>
           <textarea value={evForm.notes} onChange={e=>f('notes',e.target.value)} rows={3} style={{ width:'100%', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, padding:'10px 12px', color:C.text, fontFamily:'inherit', fontSize:14, outline:'none', boxSizing:'border-box', resize:'vertical' }} />
         </div>
+        {overlaps.length > 0 && (
+          <div style={{ marginBottom:14, padding:'10px 12px', background:'rgba(217,119,6,0.14)', border:'1px solid #d97706', borderRadius:8, fontSize:13, color:C.text }}>
+            <b>⚠️ Ça chevauche :</b>
+            {overlaps.slice(0,4).map(o => <div key={o.id} style={{ overflowWrap:'anywhere' }}>• {o.title} — {o.date.slice(5)}{o.time ? ' à ' + fmtTime(o.time) : ''}{o.clientName ? ' (' + o.clientName + ')' : ''}</div>)}
+            <div style={{ fontSize:11, color:C.textMuted, marginTop:4 }}>Tu peux enregistrer quand même (ex. deux chantiers en même temps).</div>
+          </div>
+        )}
         <label style={{ display:'flex', alignItems:'center', gap:10, marginBottom:20, cursor:'pointer' }}>
           <input type="checkbox" checked={evForm.needsSignature} onChange={e=>f('needsSignature',e.target.checked)} style={{ width:18, height:18 }} />
           <span style={{ fontSize:14, color:C.text }}>✍️ Entente de service — signature requise</span>
@@ -2799,7 +2814,7 @@ function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, onCl
         <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10 }}>
           <button onClick={onClose} style={{ padding:12, background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, color:C.textMuted, cursor:'pointer', fontFamily:'inherit', fontSize:14 }}>Annuler</button>
           <button onClick={saveEventForm} disabled={!evForm.title.trim()||!evForm.date||(!evForm.allDay&&!evForm.time)} style={{ padding:12, background:(!evForm.title.trim()||!evForm.date||(!evForm.allDay&&!evForm.time))?C.inputBg:C.accent, border:'none', borderRadius:8, color:(!evForm.title.trim()||!evForm.date||!evForm.time)?C.textLight:'white', cursor:(!evForm.title.trim()||!evForm.date||!evForm.time)?'not-allowed':'pointer', fontFamily:'inherit', fontSize:14, fontWeight:700 }}>
-            {editingEvId ? '✓ Enregistrer' : '+ Créer'}
+            {overlaps.length > 0 ? '⚠️ Enregistrer quand même' : editingEvId ? '✓ Enregistrer' : '+ Créer'}
           </button>
         </div>
       </div>

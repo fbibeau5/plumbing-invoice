@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
+import { getWho, WhoBadge } from "./Identity";
 
 // ── Aide à l'arrivée: (1) ouverture depuis une notification (?arrive=id), (2) bannière de proximité ─────
 const GEO_KEY = "geoCacheV1";
@@ -42,13 +43,15 @@ export default function ArriveAssistant({ C, events, today, onArrive, onOpenEven
 
   // (1) ouvert depuis une notification: /?arrive=<id>
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("arrive");
+    const qs = new URLSearchParams(window.location.search);
+    const arrive = qs.get("arrive"), open = qs.get("open"); // open = notification de changement d'horaire (sans carte « Arrivé »)
+    const id = arrive || open;
     if (!id) return;
     const ev = (events || []).find((e) => e.id === id);
     if (!ev) return; // la liste n'est pas encore chargée: l'effet se relance quand elle arrive
     window.history.replaceState({}, "", window.location.pathname);
     if (onOpenEvent) onOpenEvent(ev);
-    if (!isRunning(ev)) setCard({ ev, why: "notif" });
+    if (arrive && !isRunning(ev)) setCard({ ev, why: "notif" });
   }, [events]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // (2) proximité: quand l'app est ouverte, on compare ta position aux adresses des rendez-vous du jour
@@ -125,7 +128,7 @@ export function PushToggle({ C }) {
       const reg = await navigator.serviceWorker.ready;
       const { publicKey } = await fetch("/api/schedule-data?vapid=1").then((r) => r.json());
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(publicKey) });
-      const r = await fetch("/api/schedule-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "pushSubscribe", sub: sub.toJSON(), device: navigator.userAgent.slice(0, 50) }) });
+      const r = await fetch("/api/schedule-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "pushSubscribe", sub: sub.toJSON(), device: navigator.userAgent.slice(0, 50), who: getWho() }) });
       if (!r.ok) throw new Error("serveur");
       setState("on"); setMsg("Rappels activés sur cet appareil.");
     } catch (e) { setMsg("Impossible d'activer les rappels (" + (e.message || "erreur") + ")."); }
@@ -141,9 +144,10 @@ export function PushToggle({ C }) {
   if (state === "loading" || state === "unsupported") return state === "unsupported" ? <div style={box}>🔕 Les rappels ne sont pas disponibles sur ce navigateur (ouvre l'app depuis l'écran d'accueil de l'iPhone).</div> : null;
   return (
     <div style={box}>
-      {state === "off" && <button onClick={enable} style={btn(C.accent, "white")}>🔔 Activer les rappels de rendez-vous</button>}
+      {state === "off" && <button onClick={enable} style={btn(C.accent, "white")}>🔔 Activer les rappels et alertes de l'horaire</button>}
       {state === "on" && <><span style={{ color: "#16a34a", fontWeight: 700 }}>🔔 Rappels activés</span><button onClick={test} style={btn(C.inputBg, C.text)}>Envoyer un test</button></>}
       {state === "denied" && <span>🔕 Notifications bloquées: autorise-les dans Réglages › Notifications › Révolution.</span>}
+      <WhoBadge C={C} />
       {msg && <span>{msg}</span>}
     </div>
   );
