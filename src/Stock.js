@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useSupplierIndex } from "./SupplierRefs";
 
 // Inventaire (un seul stock global). Données: /api/catalog-data?stock=1
 // Chaque ligne: produit du catalogue Révolution (code), item fournisseur (sup) ou ligne libre (text).
@@ -451,6 +452,7 @@ export default function Stock({ C, catalog }) {
   const [snaps, setSnaps] = useState([]);
   const [viewSnap, setViewSnap] = useState(null);
   const [showSupMatch, setShowSupMatch] = useState(false);
+  const supIndex = useSupplierIndex(true, catalog); // code → items fournisseurs (pour suggérer où commander)
 
   const load = () =>
     fetch("/api/catalog-data?stock=1")
@@ -475,6 +477,11 @@ export default function Stock({ C, catalog }) {
     if (!Number.isFinite(qty) || qty < 0) return;
     setItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, qty } : x)));
     api({ action: "set", id: it.id, fields: { qty } }).catch(() => {});
+  };
+  const setMin = (it, v) => {
+    const min = v === "" ? undefined : Math.max(0, Number(v) || 0);
+    setItems((prev) => prev.map((x) => (x.id === it.id ? { ...x, min } : x)));
+    api({ action: "set", id: it.id, fields: { min: min === undefined ? "" : min } }).catch(() => {});
   };
   const remove = (it) => {
     if (!window.confirm(`Retirer « ${labelOf(it).name} » du stock?`)) return;
@@ -506,6 +513,14 @@ export default function Stock({ C, catalog }) {
   const lineValue = (it) => (Number(it.qty) || 0) * unitCost(it);
   const totalValue = (items || []).reduce((s, it) => s + lineValue(it), 0);
   const noCost = (items || []).filter((it) => (Number(it.qty) || 0) > 0 && unitCost(it) === 0);
+  const isLow = (it) => Number(it.min) > 0 && (Number(it.qty) || 0) < Number(it.min);
+  const reorder = (items || []).filter(isLow).sort((a, b) => labelOf(a).name.localeCompare(labelOf(b).name, "fr"));
+  const supplierHint = (it) => {
+    const refs = it.code && supIndex && supIndex[String(it.code)];
+    if (refs && refs.length) { const c = [...refs].sort((a, b) => a.it.p - b.it.p)[0]; return `${money(c.it.p)} chez ${c.name}`; }
+    if (it.sup && Number(it.sup.p) > 0) return `${money(it.sup.p)} (item fournisseur)`;
+    return "";
+  };
   const freeCount = (items || []).filter((it) => !labelOf(it).linked).length; // eslint-disable-line
   const totalUnits = (items || []).reduce((s, it) => s + (Number(it.qty) || 0), 0);
 
@@ -546,6 +561,20 @@ export default function Stock({ C, catalog }) {
               <button onClick={() => setOnlyFree((v) => !v)} style={{ ...inputS, padding: "0 12px", fontSize: 12, cursor: "pointer", background: onlyFree ? C.accent : C.card, color: onlyFree ? "#fff" : C.text }}>⚠️ À relier ({freeCount})</button>
             )}
           </div>
+          {reorder.length > 0 && (
+            <div style={{ background: C.card, border: "1px solid #c0392b", borderRadius: 10, padding: "10px 12px", marginBottom: 12 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: "#c0392b", marginBottom: 6 }}>🛒 À recommander ({reorder.length})</div>
+              {reorder.map((it) => (
+                <div key={it.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: C.text, padding: "4px 0", borderTop: `1px solid ${C.border}` }}>
+                  <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+                    <div style={{ fontWeight: 600 }}>{labelOf(it).name}</div>
+                    {supplierHint(it) && <div style={{ color: C.textMuted }}>{supplierHint(it)}</div>}
+                  </div>
+                  <div style={{ whiteSpace: "nowrap", textAlign: "right" }}><b>{Number(it.qty) || 0}</b> / min {it.min}</div>
+                </div>
+              ))}
+            </div>
+          )}
           {freeCount > 0 && (
             <button onClick={() => setShowSupMatch(true)} style={{ width: "100%", padding: 10, marginBottom: 10, background: C.card, border: `1px solid ${C.accent}`, borderRadius: 8, color: C.accent, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>🔎 Chercher les {freeCount} lignes « À relier » chez les fournisseurs</button>
           )}
@@ -554,9 +583,13 @@ export default function Stock({ C, catalog }) {
             <div key={cat} style={{ marginBottom: 14 }}>
               <div style={{ fontSize: 12, fontWeight: 700, color: cat === "À RELIER" ? "#d97706" : C.textMuted, margin: "6px 2px" }}>{cat} ({list.length}){cat !== "À RELIER" && <span style={{ fontWeight: 400 }}> · {money(list.reduce((s, r) => s + lineValue(r.it), 0))}</span>}</div>
               {list.map(({ it, name, linked }) => (
-                <div key={it.id} style={{ background: C.card, border: `1px solid ${linked ? C.border : "#d97706"}`, borderRadius: 10, padding: "8px 10px", marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>
+                <div key={it.id} style={{ background: C.card, border: `1px solid ${isLow(it) ? "#c0392b" : linked ? C.border : "#d97706"}`, borderRadius: 10, padding: "8px 10px", marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>
                   <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
                     <div style={{ fontSize: 13, color: C.text, fontWeight: 600 }}>{name}</div>
+                    <label style={{ fontSize: 11, color: isLow(it) ? "#c0392b" : C.textMuted, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      {isLow(it) ? "⚠️ sous le min" : "min"}
+                      <input key={it.id + ":min:" + (it.min ?? "")} type="number" inputMode="decimal" defaultValue={it.min ?? ""} placeholder="—" onBlur={(e) => { if (e.target.value !== String(it.min ?? "")) setMin(it, e.target.value); }} style={{ ...inputS, width: 44, height: 22, textAlign: "center", fontSize: 12 }} />
+                    </label>{" "}
                     {!linked && <button onClick={() => setLinkFor(it)} style={{ background: "none", border: "none", padding: 0, color: C.accent, fontSize: 12, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>Relier à un produit</button>}
                   </div>
                   <button onClick={() => setQty(it, Math.max(0, (Number(it.qty) || 0) - 1))} style={small}>−</button>

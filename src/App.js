@@ -9,6 +9,7 @@ import ArriveAssistant, { PushToggle, registerSW } from "./ArriveAssistant";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./SupplierRefs";
 import Achats from "./Achats";
 import Stock from "./Stock";
+import StockDeduct from "./StockDeduct";
 import EventExtras from "./EventExtras";
 
 // Si le serveur répond « non connecté » (session expirée), on revient à l'écran de connexion
@@ -278,6 +279,9 @@ export default function App() {
   const [evForm, setEvForm] = useState(EMPTY_EV_FORM);
   const [sigState, setSigState] = useState(EMPTY_SIG_STATE); // pad de signature
   const [sigCanvasRef] = useState({ current: null });
+  const [stockMoves, setStockMoves] = useState([]); // sorties de stock déjà faites (par liste de l'historique)
+  const loadStockMoves = () => fetch('/api/catalog-data?stock=1&moves=1').then(r => r.json()).then(m => Array.isArray(m) && setStockMoves(m)).catch(() => {});
+  useEffect(() => { if (tab === 'history') loadStockMoves(); }, [tab]); // eslint-disable-line
   const [reminderSending, setReminderSending] = useState({}); // { [eventId]: 'sending'|'ok'|'err' }
   const [agreementMap, setAgreementMap] = React.useState(() => { try { return JSON.parse(localStorage.getItem('agreementMap') || '{}'); } catch(_) { return {}; } });
 
@@ -1636,6 +1640,7 @@ export default function App() {
                               <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 3 }}>🔗 Chantier du calendrier</div>
                               <EventSelect C={C} events={listSchedule} value={entry.eventId} onChange={(v) => { updateHistoryEntry(entry.id, { eventId: v }); refreshJobCosts(); }} style={{ width: '100%', boxSizing: 'border-box', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: '8px 10px', color: C.text, fontFamily: 'inherit', fontSize: 13 }} />
                             </div>
+                            <StockDeduct C={C} entry={entry} moves={stockMoves} onChanged={loadStockMoves} />
                             <div style={{ display: 'flex', gap: 8 }}>
                               <button onClick={() => loadFromHistory(entry)} style={{ flex: 1, padding: '10px', background: C.accent, border: 'none', borderRadius: 8, color: 'white', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 700, touchAction: 'manipulation' }}>
                                 ↩ Charger
@@ -2295,6 +2300,7 @@ export default function App() {
                             <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 3 }}>🔗 Chantier du calendrier</div>
                             <EventSelect C={C} events={listSchedule} value={entry.eventId} onChange={(v) => { updateHistoryEntry(entry.id, { eventId: v }); refreshJobCosts(); }} style={{ width: '100%', boxSizing: 'border-box', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: '8px 10px', color: C.text, fontFamily: 'inherit', fontSize: 13 }} />
                           </div>
+                          <StockDeduct C={C} entry={entry} moves={stockMoves} onChanged={loadStockMoves} />
                           <div style={{ display: 'flex', gap: 8 }}>
                             <button onClick={() => loadFromHistory(entry)} style={{ flex: 1, padding: "8px 14px", background: C.accent, border: "none", borderRadius: 6, color: "white", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700 }}>
                               ↩ Charger cette liste
