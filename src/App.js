@@ -9,7 +9,6 @@ import ArriveAssistant, { PushToggle, registerSW } from "./ArriveAssistant";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./SupplierRefs";
 import Achats from "./Achats";
 import EventExtras from "./EventExtras";
-import PaymentRow, { outstanding, fmtMoney } from "./PaymentRow";
 
 // Si le serveur répond « non connecté » (session expirée), on revient à l'écran de connexion
 if (typeof window !== 'undefined' && !window.__plombFetch) {
@@ -1568,7 +1567,7 @@ export default function App() {
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>
-                  🕐 Listes sauvegardées ({listHistory.length}){outstanding(listHistory) > 0.005 && <span style={{ fontWeight: 400, color: C.textMuted }}> · à recevoir {fmtMoney(outstanding(listHistory))}</span>}
+                  🕐 Listes sauvegardées ({listHistory.length})
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {historySync === 'sync' && <div style={{ fontSize: 11, color: C.textMuted }}>⟳ Sync…</div>}
@@ -1634,7 +1633,6 @@ export default function App() {
                               <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 3 }}>🔗 Chantier du calendrier</div>
                               <EventSelect C={C} events={listSchedule} value={entry.eventId} onChange={(v) => { updateHistoryEntry(entry.id, { eventId: v }); refreshJobCosts(); }} style={{ width: '100%', boxSizing: 'border-box', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: '8px 10px', color: C.text, fontFamily: 'inherit', fontSize: 13 }} />
                             </div>
-                            <PaymentRow entry={entry} C={C} onChange={(payments) => updateHistoryEntry(entry.id, { payments })} />
                             <div style={{ display: 'flex', gap: 8 }}>
                               <button onClick={() => loadFromHistory(entry)} style={{ flex: 1, padding: '10px', background: C.accent, border: 'none', borderRadius: 8, color: 'white', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 700, touchAction: 'manipulation' }}>
                                 ↩ Charger
@@ -2225,7 +2223,7 @@ export default function App() {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
               <div style={{ fontSize: 16, fontWeight: 700, color: C.text }}>
-                🕐 Listes sauvegardées ({listHistory.length}){outstanding(listHistory) > 0.005 && <span style={{ fontWeight: 400, color: C.textMuted }}> · à recevoir {fmtMoney(outstanding(listHistory))}</span>}
+                🕐 Listes sauvegardées ({listHistory.length})
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 {historySync === 'sync' && <div style={{ fontSize: 12, color: C.textMuted }}>⟳ Synchronisation…</div>}
@@ -2293,7 +2291,6 @@ export default function App() {
                             <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 3 }}>🔗 Chantier du calendrier</div>
                             <EventSelect C={C} events={listSchedule} value={entry.eventId} onChange={(v) => { updateHistoryEntry(entry.id, { eventId: v }); refreshJobCosts(); }} style={{ width: '100%', boxSizing: 'border-box', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: '8px 10px', color: C.text, fontFamily: 'inherit', fontSize: 13 }} />
                           </div>
-                          <PaymentRow entry={entry} C={C} onChange={(payments) => updateHistoryEntry(entry.id, { payments })} />
                           <div style={{ display: 'flex', gap: 8 }}>
                             <button onClick={() => loadFromHistory(entry)} style={{ flex: 1, padding: "8px 14px", background: C.accent, border: "none", borderRadius: 6, color: "white", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700 }}>
                               ↩ Charger cette liste

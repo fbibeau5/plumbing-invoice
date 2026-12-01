@@ -282,3 +282,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - Envoi: le déclencheur QStash existant (`/api/schedule-data?pushcheck=1`, toutes les 10 min de 5 h à 18 h 50) envoie, entre 17 h et 19 h (Toronto), le courriel de rappel pour les rendez-vous dont la **date de début = demain** (chantier multi-jours: la veille du premier jour), non annulés/terminés, avec courriel client. Une fois par rendez-vous+date: Redis `plombinvoice_client_reminders_sent_v1` + champ `ev.autoReminderSentAt` (affiché dans le formulaire; le client ne le renvoie jamais, géré par le serveur).
 - Le courriel est construit par `sendReminderEmail` dans `api/_reminder.js` (partagé avec le bouton manuel `api/send-reminder.js`). L'envoi automatique retire `notes` (notes internes) et est toujours en français. Si Resend échoue (ex. domaine d'envoi non vérifié), rien n'est marqué envoyé et ça réessaie au prochain passage; `clientErrors` dans la réponse de pushcheck.
 - Limite connue: un rendez-vous créé pour le lendemain après 19 h ne reçoit pas de rappel.
+
+## Historique de factures (nov. 2026)
+
+- L'onglet Historique sert à retrouver le **montant des matériaux à charger**; la vraie facturation et le suivi des paiements se font dans Sage, à l'externe. Le suivi des paiements (« impayé », ajout de paiement, « à recevoir ») a été **retiré** (ne pas le remettre). Les anciens champs `payments` restent dans les données, sans effet.
