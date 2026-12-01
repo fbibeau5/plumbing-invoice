@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { requireAuth } from './_auth.js';
 
 // Photos des rendez-vous (max 4 par rendez-vous, déjà réduites côté navigateur)
 const redis = new Redis({
@@ -10,7 +11,7 @@ const keyFor = (id) => `plombinvoice_event_photos_${id}`;
 const MAX_PHOTOS = 4;
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  if (!requireAuth(req, res)) return;
   try {
     if (req.method === 'GET') {
       const id = req.query && req.query.id;

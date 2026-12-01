@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { requireAuth, handleAuth } from './_auth.js';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -9,7 +10,8 @@ const CATALOG_KEY = 'revfact_custom_catalog_v1';
 const TTL = 60 * 60 * 24 * 365 * 5; // 5 ans
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  if (req.query && req.query.auth) return handleAuth(req, res);
+  if (!requireAuth(req, res)) return;
 
   try {
     if (req.method === 'GET') {

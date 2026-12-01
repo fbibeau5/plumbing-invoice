@@ -1,3 +1,4 @@
+import { requireAuth } from './_auth.js';
 import { Redis } from '@upstash/redis';
 
 // Connexion unique à Gmail (lecture seule). À faire une seule fois depuis un ordinateur:
@@ -17,6 +18,7 @@ const page = (msg) =>
   `<body style="font-family:system-ui;padding:32px;max-width:560px;margin:auto"><h2>${msg}</h2></body>`;
 
 export default async function handler(req, res) {
+  if (!requireAuth(req, res)) return;
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
   if (!clientId || !clientSecret) {

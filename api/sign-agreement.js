@@ -1,3 +1,4 @@
+import { requireAuth } from './_auth.js';
 const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL;
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 const nodemailer = require('nodemailer');
@@ -134,6 +135,7 @@ function alreadySignedPage(agreement) {
 export default async function handler(req, res) {
   // Cross-device sync: lookup by eventId (no token required)
   if (req.method === 'GET' && req.query.eventId && !req.query.token) {
+    if (!requireAuth(req, res)) return;
     try {
       const ag = await redisGet('agreementByEvent:' + req.query.eventId);
       res.setHeader('Cache-Control', 'no-store');

@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { requireAuth } from './_auth.js';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -6,6 +7,7 @@ const redis = new Redis({
 });
 
 export default async function handler(req, res) {
+  if (!requireAuth(req, res)) return;
   const { key } = req.query;
   if (!key || !key.startsWith('report_')) {
     return res.status(400).json({ error: 'Cl\u00e9 invalide' });

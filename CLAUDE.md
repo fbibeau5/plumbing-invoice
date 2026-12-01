@@ -229,7 +229,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - **Normalisation** (`api/_normalize.js`, cron quotidien `30 20 * * *`): noms standards d'après `api/_products.js` (copie des noms du catalogue; à régénérer si le catalogue de base change).
 - **PDF**: relus à la demande depuis Gmail (`/api/receipts-data?pdf=<id>&n=<i>`), affichés page par page avec pdf.js (`src/PdfPages.js`).
 - Limite Vercel Hobby: 12 fonctions max dans `api/` (fichiers préfixés `_` ne comptent pas) — ajouter des modes aux handlers existants plutôt que de nouveaux fichiers.
-- Sécurité (non fait, décidé de repousser): les endpoints `api/` n'ont pas d'authentification et le mot de passe de l'app est dans le code client.
+- Sécurité: voir la section « Connexion et sécurité » ci-dessous.
 
 ---
 
@@ -259,9 +259,19 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - `src/Achats.js`: vue Photos (galerie triée par date, `/api/receipts-data?photo=<id>&raw=1`), « ✅ Tout approuver », plage de dates personnalisée + presets (année fiscale 1er oct → 30 sept).
 - Nouveau fournisseur: **Outils Pierre-Berger** (expéditeur Lcaisse2@outilspierreberger.com; les courriels arrivent à info@plomberierevolution.ca). Relecture depuis le début de l'année fiscale: `/api/email-import?since=2025/10/01&auto=1&key=<CRON_SECRET>`.
 - Interface: l'affichage desktop/laptop du catalogue a été réaménagé (grille `minmax(0,1fr)`); l'iPhone était déjà correct — ne tester les changements de mise en page que sur laptop sauf demande contraire.
-- Rappel sécurité: le CRON_SECRET a été partagé en clair dans une conversation → à changer dans Vercel.
+- Rappel sécurité: le CRON_SECRET a été partagé en clair dans une conversation → à changer dans Vercel (les anciens liens `?key=` ne marchent plus après le changement).
 
 ## Suivi par chantier (nov. 2026)
 
 - Chantier = un rendez-vous du calendrier. Liens **manuels seulement**: `receipt.eventId` (menu « Chantier du calendrier » dans la fiche d'un reçu/brouillon, `src/Achats.js`) et `historyEntry.eventId` (menu « 🔗 Chantier du calendrier » sur chaque facture de l'onglet Historique, mobile + desktop).
 - `src/JobCosts.js`: `EventSelect` (menu des rendez-vous), `refreshJobCosts()` (vide le cache), et le composant `JobCosts` affiché sous `TimeClock` : heures pointées, matériel (reçus approuvés reliés, avant taxes = subtotal ou total−tps−tvq), facturé avant taxes (`entry.subtotal`) et « facturé − matériel ». Pas de coût de main-d'œuvre ni de % de profit (non demandé). Aucune nouvelle fonction API (champs ajoutés aux `update` existants).
+
+## Connexion et sécurité (nov. 2026)
+
+- Le mot de passe n'est plus dans le code: `APP_PASSWORD` (variable Vercel) est vérifié côté serveur. Ne jamais écrire le mot de passe dans le code, CLAUDE.md ou une conversation.
+- `api/_auth.js` (ne compte pas dans la limite de 12 fonctions): cookie de session `plomb_session` signé HMAC, HttpOnly + Secure + SameSite=Lax, valide 30 jours, partagé entre les appareils (chaque appareil se connecte une fois). La clé de signature = `AUTH_SECRET` (optionnel) ou `CRON_SECRET`, combinée à `APP_PASSWORD` → changer l'un ou l'autre déconnecte tous les appareils. Si `APP_PASSWORD` ou `CRON_SECRET` manque, tout reste **fermé** (fail-closed).
+- Connexion/déconnexion/état: modes `?auth=login|logout|me` de `api/catalog-data.js` (pas de nouvelle fonction). Pause de 1 s sur mauvais mot de passe; pas de limite d'essais (non demandée).
+- `requireAuth(req, res)` protège: catalog-data, event-photos, history-data, receipts-data, report-data, schedule-data (sauf `?pushcheck=1`, public pour QStash), send-agreement, send-reminder, parse, google-auth, et `sign-agreement?eventId=` (le lien de signature du client par `token` reste public).
+- `email-import` reste protégé par `CRON_SECRET` (cron Vercel + `?key=`).
+- Client (`src/App.js`): état `authed` (null = vérification), `fetch` enveloppé: toute réponse 401 de `/api/` renvoie à l'écran de connexion; après connexion, rechargement de la page. Hors-ligne: accès gardé si connexion récente (< 30 jours).
+- Tout nouvel endpoint `api/` doit appeler `requireAuth` (sauf s'il doit être public, comme la signature client).

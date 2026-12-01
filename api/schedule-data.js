@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { isAuthed } from './_auth.js';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -47,8 +48,6 @@ const authorized = (req) => {
 };
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-
   // Déclencheur (GET ou POST, ex: QStash): rappel des rendez-vous qui commencent dans les 15 prochaines minutes
   if (req.query && req.query.pushcheck) {
     try {
@@ -69,6 +68,8 @@ export default async function handler(req, res) {
 
     } catch (e) { console.error('pushcheck error:', e); return res.status(500).json({ error: e.message }); }
   }
+
+  if (!isAuthed(req) && !authorized(req)) return res.status(401).json({ error: 'Non connecté' });
 
   try {
     if (req.method === 'GET') {

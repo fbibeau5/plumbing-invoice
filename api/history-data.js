@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { requireAuth } from './_auth.js';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -9,7 +10,7 @@ const HISTORY_KEY = 'plombinvoice_history_v1';
 // Pas de limite d'entrées, pas d'expiration — historique permanent
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  if (!requireAuth(req, res)) return;
 
   try {
     if (req.method === 'GET') {

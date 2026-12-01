@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { requireAuth } from './_auth.js';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -44,7 +45,7 @@ async function gmailPdf(receipt, listOnly, n) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  if (!requireAuth(req, res)) return;
 
   try {
     if (req.method === 'GET') {
