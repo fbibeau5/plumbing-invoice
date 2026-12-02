@@ -26,6 +26,9 @@ export default function ToInvoice({ C, events, today, onUpdate, onOpen }) {
               <div onClick={() => onOpen && onOpen(ev)} style={{ flex: 1, minWidth: 0, cursor: "pointer" }}>
                 <div style={{ fontSize: 13, fontWeight: 600, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.title}</div>
                 <div style={{ fontSize: 11, color: C.textMuted }}>{ev.date}{ev.clientName ? ` · ${ev.clientName}` : ""}{workedMs(ev) > 0 ? ` · ⏱ ${fmtDur(workedMs(ev))}` : ""}</div>
+                {ev.address && <div style={{ fontSize: 11, color: C.textMuted, overflowWrap: "anywhere" }}>📍 {ev.address}</div>}
+                {ev.clientPhone && <div style={{ fontSize: 11, color: C.textMuted }}>📞 {ev.clientPhone}</div>}
+                {ev.notes && <div style={{ fontSize: 11, color: C.textMuted, overflowWrap: "anywhere", fontStyle: "italic" }}>📝 {ev.notes.length > 120 ? ev.notes.slice(0, 120) + "…" : ev.notes}</div>}
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <button onClick={() => onUpdate(ev.id, { invoiced: true, invoicedAt: today })} style={{ padding: "8px 10px", fontSize: 12, fontFamily: "inherit", fontWeight: 700, background: "#16a34a", color: "white", border: "none", borderRadius: 8, cursor: "pointer", whiteSpace: "nowrap" }}>✓ Facturé</button>
