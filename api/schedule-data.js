@@ -1,6 +1,7 @@
 import { Redis } from '@upstash/redis';
 import { isAuthed } from './_auth.js';
 import { sendReminderEmail } from './_reminder.js';
+import { financeReminder } from './_finance.js';
 import { findOverlaps, diffEvent, buildMessage } from './_schedule-changes.js';
 
 const redis = new Redis({
@@ -131,7 +132,10 @@ export default async function handler(req, res) {
               }
             } catch (err) { console.error('client reminders error:', err); clientErrors.push({ error: err.message }); }
           }
-          return res.status(200).json({ ok: true, date, min, checked: events.length, notified: results.length, leaveNotified, devices: results.length ? results[0].devices : undefined, clientReminders, clientErrors });
+          // Rappel mensuel des relevés (Finances)
+          let finReminder = false;
+          try { finReminder = await financeReminder(redis, sendAll, date, min); } catch (err) { console.error('finance reminder error:', err); }
+          return res.status(200).json({ ok: true, date, min, finReminder, checked: events.length, notified: results.length, leaveNotified, devices: results.length ? results[0].devices : undefined, clientReminders, clientErrors });
 
     } catch (e) { console.error('pushcheck error:', e); return res.status(500).json({ error: e.message }); }
   }

@@ -315,3 +315,12 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - Serveur (`pushcheck` de `api/schedule-data.js`, même déclencheur QStash): si un rendez-vous du jour est pointé « Arrivé » sans « Parti », que l'heure de fin prévue (heure + durée, 1 h si absente) est passée ET que l'arrivée date de ≥ 30 min, envoie « Tu as quitté [titre]? » (une fois par rendez-vous+jour, clé `end:<id>:<date>` dans `plombinvoice_push_sent_v1`). Ignore les pointages d'un autre jour. Envoyé seulement à l'appareil de la personne qui a pointé (`timeLog[].w` = `getWho()`; sans `w`: tous les appareils).
 - Clic → `/?leave=<id>` → carte « Parti » dans `ArriveAssistant` (`onLeave` = `leaveAt` dans `App.js`: ferme le pointage puis ouvre les notes comme le bouton Parti). L'heure « Parti » enregistrée = le moment du clic.
 - Limite: le déclencheur ne tourne que de 5 h à 18 h 50 (pas de rappel de départ après).
+
+## Finances (déc. 2026)
+
+- **Dépôt public**: ne JAMAIS y mettre de données financières (relevés, clients, montants). Les données vivent seulement dans Redis.
+- Onglet **💰 Finances** (`src/Finances.js`, calculs purs dans `src/financeCalc.js`): mois en bref (vs mois précédent / an passé), alertes (seuils dans `TH` de financeCalc.js), graphique 12 mois, trésorerie, TPS/TVQ estimées (remises trimestrielles), sorties habituelles.
+- Serveur: `api/_finance.js` via `api/catalog-data.js?fin=1` (requireAuth, maxDuration 60). Redis: `plombinvoice_fin_sales_v1`, `_fin_bank_v1`, `_fin_visa_v1`, `_fin_meta_v1` (formats compacts, voir l'en-tête du fichier). Catégories recalculées à la lecture (`catBank`, `catVisa`): changer une règle corrige tout l'historique.
+- Actions POST: `statement` (PDF base64 chèques ou Visa, lu par Claude, fusion sans doublons), `salesSync` (courriels Sage `from:sbc.sage.com subject:Facture` de la boîte service.plomberierevolution@gmail.com, jeton `google_gmail_refresh_token_ventes`, autoriser via `/api/google-auth?account=ventes`), `seed` (chargement d'historique), `clear` (confirm: 'EFFACER').
+- Rappel push le 2 du mois (puis le 7 si relevés manquants) dans `pushcheck` (`financeReminder`); clic → `/?tab=finances`.
+- Règles: dépenses = chèques + lignes Visa avant taxes; paiements Visa, avances de marge, prêt et remises de taxes ne sont PAS des dépenses; paie = virements EOP + Interac Francis Godin (à confirmer avec les comptables).

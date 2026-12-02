@@ -12,6 +12,9 @@
   "functions": {
     "api/parse.js": {
       "maxDuration": 60
+    },
+    "api/catalog-data.js": {
+      "maxDuration": 60
     }
   }
 }

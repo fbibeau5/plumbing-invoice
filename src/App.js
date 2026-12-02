@@ -12,6 +12,7 @@ import { findOverlaps, fmtTime } from "./overlap";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./SupplierRefs";
 import Achats from "./Achats";
 import Stock from "./Stock";
+import Finances from "./Finances";
 import StockDeduct from "./StockDeduct";
 import EventExtras from "./EventExtras";
 
@@ -217,7 +218,7 @@ function SigningPage({ token }) {
   );
 }
 export default function App() {
-  const [tab, setTab] = useState("parse");
+  const [tab, setTab] = useState(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "finances" ? "finances" : "parse"));
   const [categoryOverrides, setCategoryOverrides] = useState(() => { try { return JSON.parse(localStorage.getItem('catOverrides') || '{}'); } catch(e) { return {}; } });
   const [customCategories, setCustomCategories] = useState(() => { try { return JSON.parse(localStorage.getItem('customCats') || '[]'); } catch(e) { return []; } });
   const [editingCategoryFor, setEditingCategoryFor] = useState(null);
@@ -1111,6 +1112,7 @@ export default function App() {
       { id: 'history',  icon: '🕐', label: 'Historique' },
       { id: 'achats',   icon: '🧾', label: 'Achats' },
       { id: 'stock',    icon: '🗃️', label: 'Stock' },
+      { id: 'finances', icon: '💰', label: 'Finances' },
       { id: 'margins',  icon: '📊', label: 'Marges' },
       { id: 'rapport',  icon: '📋', label: 'Rapport' },
     ];
@@ -1580,6 +1582,7 @@ export default function App() {
           {showShopping && <ShoppingList C={C} items={invoiceItems} title={[clientName, jobDesc].filter(Boolean).join(' — ')} onClose={() => setShowShopping(false)} />}
           {tab === 'achats' && <Achats C={C} isMobile={true} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} events={listSchedule} />}
           {tab === 'stock' && <Stock C={C} catalog={{ ...PRODUCTS, ...customProducts }} />}
+          {tab === 'finances' && <Finances C={C} isMobile={true} />}
           {tab === 'history' && (
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
@@ -1831,7 +1834,7 @@ export default function App() {
         <div style={{ maxWidth: 1200, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", height: 64 }}>
           <img src={process.env.PUBLIC_URL + '/logo.svg'} alt="Révolution Plomberie" style={{ height: 132, filter: 'brightness(0) invert(1)', display: 'block' }} />
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            {[["parse", "📋 Notes"], ["invoice", `📦 Liste matériel (${invoiceItems.length})`], ["schedule", `📅 Horaire (${listSchedule.length})`], ["catalog", "🗂️ Catalogue"], ["history", `🕐 Historique (${listHistory.length})`], ["achats", "🧾 Achats"], ["stock", "🗃️ Stock"], ["margins", "📊 Marges"], ["rapport", "📋 Rapport"]].map(([id, label]) => (
+            {[["parse", "📋 Notes"], ["invoice", `📦 Liste matériel (${invoiceItems.length})`], ["schedule", `📅 Horaire (${listSchedule.length})`], ["catalog", "🗂️ Catalogue"], ["history", `🕐 Historique (${listHistory.length})`], ["achats", "🧾 Achats"], ["stock", "🗃️ Stock"], ["finances", "💰 Finances"], ["margins", "📊 Marges"], ["rapport", "📋 Rapport"]].map(([id, label]) => (
               <button key={id} onClick={() => { setTab(id); if (id === 'history') syncHistory(); if (id === 'catalog') syncCatalog(); if (id === 'schedule') syncSchedule(); }} style={{
                 padding: "8px 18px", background: tab === id ? C.accent : "rgba(255,255,255,0.1)",
                 border: `1px solid ${tab === id ? C.accent : "rgba(255,255,255,0.2)"}`,
@@ -2240,6 +2243,7 @@ export default function App() {
         {showShopping && <ShoppingList C={C} items={invoiceItems} title={[clientName, jobDesc].filter(Boolean).join(' — ')} onClose={() => setShowShopping(false)} />}
           {tab === "achats" && <Achats C={C} isMobile={false} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} events={listSchedule} />}
           {tab === "stock" && <Stock C={C} catalog={{ ...PRODUCTS, ...customProducts }} />}
+          {tab === "finances" && <Finances C={C} isMobile={false} />}
         {tab === "history" && (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>

@@ -1,6 +1,9 @@
 import { Redis } from '@upstash/redis';
 import { requireAuth, handleAuth } from './_auth.js';
 import { handleStock } from './_stock.js';
+import { handleFinance } from './_finance.js';
+
+export const config = { maxDuration: 60 };
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -16,6 +19,7 @@ export default async function handler(req, res) {
 
   try {
     if (req.query && req.query.stock) return await handleStock(req, res, redis);
+    if (req.query && req.query.fin) return await handleFinance(req, res, redis);
 
     if (req.method === 'GET') {
       const data = (await redis.get(CATALOG_KEY)) || {};
