@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { buildMonths, monthKeys, buildAlerts, margeMateriel, taxesEstimees, sortiesRecurrentes, resume, addMonths, monthName, shortMonth, money, money2 } from "./financeCalc";
+import { detailMO, detailMat, buildMonths, monthKeys, buildAlerts, margeMateriel, taxesEstimees, sortiesRecurrentes, resume, addMonths, monthName, shortMonth, money, money2 } from "./financeCalc";
 
 // Page Finances: tableau de bord du mois, alertes, trésorerie et taxes. Données: /api/catalog-data?fin=1
 const BLUE = "#257de0"; // main-d'œuvre
@@ -23,6 +23,7 @@ export default function Finances({ C, isMobile }) {
   const [notConnected, setNotConnected] = useState(false);
   const fileRef = useRef(null);
   const histRef = useRef(null);
+  const [detail, setDetail] = useState(""); // "" | "mo" | "mat"
 
   const load = useCallback(async () => {
     try {
@@ -131,14 +132,110 @@ export default function Finances({ C, isMobile }) {
     </svg>
   );
 
-  const tile = (label, value, sub, color) => (
-    <div style={{ ...card, marginBottom: 0, flex: "1 1 140px", minWidth: 0 }}>
-      <div style={{ fontSize: 12, color: C.textMuted }}>{label}</div>
+  const tile = (label, value, sub, color, onClick) => (
+    <div onClick={onClick} role={onClick ? "button" : undefined} style={{ ...card, marginBottom: 0, flex: "1 1 140px", minWidth: 0, cursor: onClick ? "pointer" : "default", touchAction: "manipulation" }}>
+      <div style={{ fontSize: 12, color: C.textMuted }}>{label}{onClick ? " ›" : ""}</div>
       <div style={{ fontSize: 22, fontWeight: 800, color: color || C.text, margin: "2px 0" }}>{value}</div>
       <div style={{ fontSize: 12, color: C.textMuted }}>{sub}</div>
     </div>
   );
   const vsTxt = (cur, p, label) => { const d = delta(cur, p); return d === null ? "" : `${d >= 0 ? "▲" : "▼"} ${Math.abs(d)} % ${label}`; };
+
+  // ── Détail main-d'œuvre / matériel ──
+  const row = (a, b, bold, color) => <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, color: color || C.text, padding: "3px 0", fontWeight: bold ? 700 : 400 }}><span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{a}</span><span style={{ whiteSpace: "nowrap" }}>{b}</span></div>;
+  const barRow = (a, v, max, color, right) => (
+    <div key={a} style={{ padding: "3px 0" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, color: C.text }}><span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a}</span><b style={{ whiteSpace: "nowrap" }}>{right}</b></div>
+      <div style={{ height: 6, background: C.border, borderRadius: 3, marginTop: 2 }}><div style={{ height: 6, width: `${Math.max(2, Math.min(100, (v / (max || 1)) * 100))}%`, background: color, borderRadius: 3 }} /></div>
+    </div>
+  );
+  const backBtn = <button onClick={() => setDetail("")} style={{ ...btn(false), padding: "8px 14px", marginBottom: 8 }}>‹ Retour au tableau de bord</button>;
+  let detailView = null;
+  if (detail === "mo" && data) {
+    const d = detailMO({ sales: data.sales, M, key });
+    const maxMo = Math.max(1, ...d.months.map((x) => x.mo));
+    detailView = (
+      <>
+        {backBtn}
+        <div style={h2}>Main-d'œuvre — {monthName(key)}</div>
+        <div style={card}>
+          {row("Main-d'œuvre vendue", <b>{money(m ? m.mo : 0)}</b>)}
+          {row("Heures facturées", m && m.hrs ? `${Math.round(m.hrs)} h` : "—")}
+          {row("Taux moyen", m && m.hrs ? `${money(m.mo / m.hrs)}/h` : "—")}
+          {row("Factures avec main-d'œuvre", d.inv.length)}
+          {d.noH.n > 0 && row("Sans heures (forfaits)", `${d.noH.n} · ${money(d.noH.mo)}`)}
+          {d.hasBank && <div style={{ borderTop: `1px solid ${C.border}`, marginTop: 6, paddingTop: 6 }}>
+            {row("Coût de la paie (paie + retenues + CCQ)", money(d.cout))}
+            {row("Main-d'œuvre vendue − paie", (d.marge < 0 ? "−" : "") + money(Math.abs(d.marge)), true, d.marge < 0 ? "#dc2626" : "#16a34a")}
+            <div style={{ fontSize: 11, color: C.textMuted, marginTop: 4 }}>La paie inclut les virements hebdomadaires (à confirmer avec les comptables). Ne tient pas compte du matériel ni des autres dépenses.</div>
+          </div>}
+        </div>
+        {d.buckets.length > 0 && <>
+          <div style={h2}>Selon le taux horaire</div>
+          <div style={card}>{d.buckets.map((b) => <div key={b.label}>{row(b.label, `${money(b.mo)} · ${Math.round(b.h)} h`)}<div style={{ fontSize: 11, color: C.textMuted, marginTop: -2 }}>{b.n} facture{b.n > 1 ? "s" : ""}</div></div>)}</div>
+        </>}
+        {d.clients.length > 0 && <>
+          <div style={h2}>Clients du mois</div>
+          <div style={card}>{d.clients.map((c) => barRow(c.name, c.v, d.clients[0].v, BLUE, money(c.v)))}</div>
+        </>}
+        <div style={h2}>Factures du mois</div>
+        <div style={card}>
+          {d.inv.length === 0 && <div style={{ fontSize: 13, color: C.textMuted }}>Aucune facture avec main-d'œuvre ce mois-ci.</div>}
+          {d.inv.map((x) => <div key={x.f} style={{ padding: "4px 0", borderBottom: `1px solid ${C.border}` }}>
+            {row(`${x.cl || "—"}`, <b>{money(x.mo)}</b>)}
+            <div style={{ fontSize: 11, color: C.textMuted }}>{x.f} · {x.d}{x.h > 0 ? ` · ${Math.round(x.h * 10) / 10} h · ${money(x.rate)}/h` : " · forfait"}</div>
+          </div>)}
+        </div>
+        <div style={h2}>12 derniers mois</div>
+        <div style={card}>
+          {d.months.map((x) => barRow(`${shortMonth(x.key)} ${x.key.slice(2, 4)}`, x.mo, maxMo, BLUE, `${money(x.mo)}${x.h ? ` · ${Math.round(x.h)} h · ${money(x.rate)}/h` : ""}`))}
+        </div>
+      </>
+    );
+  } else if (detail === "mat" && data) {
+    const d = detailMat({ sales: data.sales, bank: data.bank, visa: data.visa, M, key });
+    const maxV = Math.max(1, ...d.months.map((x) => Math.max(x.vendu, x.achete)));
+    const maxA = d.achats.length ? d.achats[0].v : 1;
+    detailView = (
+      <>
+        {backBtn}
+        <div style={h2}>Matériel — {monthName(key)}</div>
+        <div style={card}>
+          {row("Matériel vendu", <b>{money(m ? m.mat : 0)}</b>)}
+          {row("Matériel acheté (avant taxes)", money(m ? m.achatsMat : 0))}
+          {d.mm && row("Marge sur 6 mois", `${Math.round(d.mm.marge * 100)} % (acheté ${money(d.mm.achats)} / vendu ${money(d.mm.vendu)})`, true, d.mm.ratio > 0.85 ? "#dc2626" : "#16a34a")}
+          <div style={{ fontSize: 11, color: C.textMuted, marginTop: 4 }}>Un mois seul est trompeur: les fournisseurs sont payés en bloc, souvent le mois suivant. Fiez-vous à la marge sur 6 mois.</div>
+        </div>
+        <div style={h2}>Achats du mois par fournisseur</div>
+        <div style={card}>
+          {d.achats.length === 0 && <div style={{ fontSize: 13, color: C.textMuted }}>Aucun achat de matériel trouvé (relevé manquant?).</div>}
+          {d.achats.map((a) => barRow(a.name, a.v, maxA, ORANGE, money(a.v)))}
+        </div>
+        <div style={h2}>Factures du mois</div>
+        <div style={card}>
+          {d.inv.length === 0 && <div style={{ fontSize: 13, color: C.textMuted }}>Aucune facture avec matériel ce mois-ci.</div>}
+          {d.inv.map((x) => <div key={x.f} style={{ padding: "4px 0", borderBottom: `1px solid ${C.border}` }}>
+            {row(`${x.cl || "—"}`, <b>{money(x.ma)}</b>)}
+            <div style={{ fontSize: 11, color: C.textMuted }}>{x.f} · {x.d}{x.part !== null ? ` · ${Math.round(x.part * 100)} % de la facture (${money(x.s)})` : ""}</div>
+          </div>)}
+        </div>
+        <div style={h2}>12 derniers mois</div>
+        <div style={card}>
+          <div style={{ display: "flex", gap: 14, fontSize: 12, color: C.textMuted, marginBottom: 4 }}>
+            <span><span style={{ display: "inline-block", width: 10, height: 10, background: ORANGE, borderRadius: 2, marginRight: 4 }} />Vendu</span>
+            <span><span style={{ display: "inline-block", width: 10, height: 10, background: C.textMuted, borderRadius: 2, marginRight: 4 }} />Acheté</span>
+          </div>
+          {d.months.map((x) => (
+            <div key={x.key} style={{ padding: "3px 0" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: C.text }}><span>{shortMonth(x.key)} {x.key.slice(2, 4)}</span><span>{money(x.vendu)} / {money(x.achete)}{x.marge6 !== null ? ` · marge 6 m. ${Math.round(x.marge6 * 100)} %` : ""}</span></div>
+              <div style={{ height: 5, width: `${Math.max(1, (x.vendu / maxV) * 100)}%`, background: ORANGE, borderRadius: 3, marginTop: 2 }} />
+              <div style={{ height: 5, width: `${Math.max(1, (x.achete / maxV) * 100)}%`, background: C.textMuted, borderRadius: 3, marginTop: 2 }} />
+            </div>
+          ))}
+        </div>
+      </>
+    );
+  }
 
   return (
     <div style={{ paddingBottom: 24 }}>
@@ -168,6 +265,7 @@ export default function Finances({ C, isMobile }) {
           </div>
           <div style={{ fontSize: 14, color: C.text, margin: "0 2px 10px" }}>{resume(M, key)}</div>
 
+          {detail ? detailView : (<>
           {/* Alertes */}
           {alerts.length === 0 ? (
             <div style={{ ...card, borderColor: "#16a34a", color: C.text, fontSize: 14 }}>✅ Rien à signaler.</div>
@@ -183,8 +281,8 @@ export default function Finances({ C, isMobile }) {
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {tile("Ventes (avant taxes)", money(m ? m.ventes : 0), [vsTxt(m ? m.ventes : 0, prev ? prev.ventes : 0, "vs mois préc."), lastYear && lastYear.ventes && m ? vsTxt(m.ventes, lastYear.ventes, "vs l'an passé") : ""].filter(Boolean).join(" · ") || `${m ? m.nFact : 0} factures`)}
             {tile("Résultat estimé", (m && m.resultat < 0 ? "−" : "") + money(Math.abs(m ? m.resultat : 0)), "ventes − dépenses du mois", m && m.resultat < 0 ? "#dc2626" : "#16a34a")}
-            {tile("Main-d'œuvre", money(m ? m.mo : 0), m && m.hrs ? `${Math.round(m.hrs)} h · ${money(m.mo / m.hrs)}/h` : "—")}
-            {tile("Matériel vendu", money(m ? m.mat : 0), mm ? `Marge 6 mois: ${Math.round(mm.marge * 100)} %` : "—")}
+            {tile("Main-d'œuvre", money(m ? m.mo : 0), m && m.hrs ? `${Math.round(m.hrs)} h · ${money(m.mo / m.hrs)}/h` : "—", undefined, () => setDetail("mo"))}
+            {tile("Matériel vendu", money(m ? m.mat : 0), mm ? `Marge 6 mois: ${Math.round(mm.marge * 100)} %` : "—", undefined, () => setDetail("mat"))}
             {tile("Encaissé", money(m ? m.encaisse : 0), m && m.hasBank ? "dépôts de clients" : "relevé manquant")}
           </div>
           <div style={{ ...card, marginTop: 10 }}>
@@ -235,6 +333,7 @@ export default function Finances({ C, isMobile }) {
             <button disabled={!!busy} onClick={() => histRef.current && histRef.current.click()} style={{ background: "none", border: "none", color: C.accent, padding: 0, fontFamily: "inherit", fontSize: 11, cursor: "pointer", textDecoration: "underline" }}>📥 Charger un fichier d'historique</button><br />
             Estimations: dépenses = relevés chèques + Visa; achats ramenés avant taxes; paiements Visa, avances de marge, prêt et remises de taxes ne sont pas des dépenses. La paie inclut les virements hebdomadaires (à confirmer avec les comptables). Relevés chargés — chèques: {(meta.cheque || []).length} mois, Visa: {(meta.visa || []).length} mois.
           </div>
+          </>)}
         </>
       )}
     </div>

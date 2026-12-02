@@ -158,3 +158,40 @@ export function resume(M, key) {
   if (m.hasBank || m.hasVisa) t += `; résultat estimé ${m.resultat >= 0 ? '+' : '−'}${money(Math.abs(m.resultat))}`;
   return t + '.';
 }
+
+// ── Détail main-d'œuvre / matériel (clic sur les tuiles) ────────────────────────────────────────────
+const BRANDS = [[/rona/, 'Rona'], [/canac/, 'Canac'], [/bmr/, 'BMR'], [/home depot/, 'Home Depot'], [/canadian tire/, 'Canadian Tire'], [/emco|noble/, 'Emco / Noble'], [/main mat/, 'Main Matériaux'], [/desch/, 'Deschênes'], [/wolseley/, 'Wolseley'], [/pierre berger/, 'Outils Pierre-Berger'], [/agua/, 'Agua'], [/quincaillerie|ferr a/, 'Quincailleries'], [/plomberie/, 'Plomberie (comptoirs)'], [/materiaux/, 'Matériaux (autres)']];
+export function payee(desc) {
+  const d = String(desc || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  for (const [re, name] of BRANDS) if (re.test(d)) return name;
+  const part = d.split(' / ').pop().split('/')[0].replace(/[\d#()+]+/g, '').trim().split(/\s+/).slice(0, 2).join(' ');
+  return part ? part.charAt(0).toUpperCase() + part.slice(1) : 'Autres';
+}
+
+const inMonth = (list, key) => list.filter((x) => x.d.slice(0, 7) === key);
+const groupSum = (rows, keyFn, valFn) => { const o = {}; rows.forEach((r) => { const k = keyFn(r); o[k] = (o[k] || 0) + valFn(r); }); return Object.entries(o).map(([name, v]) => ({ name, v })).sort((a, b) => b.v - a.v); };
+const last12 = (key) => Array.from({ length: 12 }, (_, i) => addMonths(key, i - 11));
+
+export function detailMO({ sales, M, key }) {
+  const inv = inMonth(sales, key).map((s) => ({ f: s.f, d: s.d, cl: s.cl, mo: s.mo, h: s.h, s: s.s, rate: s.h > 0 ? s.mo / s.h : null })).filter((s) => s.mo > 0 || s.h > 0).sort((a, b) => b.mo - a.mo);
+  const withH = inv.filter((s) => s.h > 0);
+  const bucket = (lo, hi) => { const r = withH.filter((s) => s.rate >= lo && s.rate < hi); return { mo: r.reduce((t, s) => t + s.mo, 0), h: r.reduce((t, s) => t + s.h, 0), n: r.length }; };
+  const buckets = [{ label: 'Moins de 120 $/h', ...bucket(0, 120) }, { label: '120 à 199 $/h', ...bucket(120, 200) }, { label: '200 $/h et plus', ...bucket(200, 1e9) }].filter((b) => b.n);
+  const noH = inv.filter((s) => !(s.h > 0));
+  const clients = groupSum(inv, (s) => s.cl || '—', (s) => s.mo).slice(0, 8);
+  const months = last12(key).map((k) => { const m = M[k]; const cout = m ? m.paie + m.retenues + m.ccq : 0; return { key: k, mo: m ? m.mo : 0, h: m ? m.hrs : 0, rate: m && m.hrs > 0 ? m.mo / m.hrs : null, cout, marge: m ? m.mo - cout : 0, hasBank: !!(m && m.hasBank) }; });
+  const m = M[key] || {};
+  const cout = (m.paie || 0) + (m.retenues || 0) + (m.ccq || 0);
+  return { inv, buckets, noH: { n: noH.length, mo: noH.reduce((t, s) => t + s.mo, 0) }, clients, months, cout, marge: (m.mo || 0) - cout, hasBank: !!m.hasBank };
+}
+
+export function detailMat({ sales, bank, visa, M, key }) {
+  const inv = inMonth(sales, key).map((s) => ({ f: s.f, d: s.d, cl: s.cl, ma: s.ma, s: s.s, part: s.s > 0 ? s.ma / s.s : null })).filter((s) => s.ma !== 0).sort((a, b) => b.ma - a.ma);
+  const buys = [
+    ...inMonth(bank, key).filter((t) => t.c === 'fournisseur' || t.c === 'comptoir').map((t) => ({ name: payee(t.t), v: -t.a / TAX })),
+    ...inMonth(visa, key).filter((t) => t.c === 'materiel').map((t) => ({ name: payee(t.t), v: t.a / TAX })),
+  ];
+  const achats = groupSum(buys, (b) => b.name, (b) => b.v).slice(0, 10);
+  const months = last12(key).map((k) => { const m = M[k]; const mmk = margeMateriel(M, k); return { key: k, vendu: m ? m.mat : 0, achete: m ? m.achatsMat : 0, marge6: mmk ? mmk.marge : null }; });
+  return { inv, achats, months, mm: margeMateriel(M, key) };
+}
