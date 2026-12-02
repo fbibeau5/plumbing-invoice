@@ -71,8 +71,9 @@ export default function Finances({ C, isMobile }) {
     setBusy("ventes"); setLog([]); setNotConnected(false);
     let added = 0, updated = 0;
     try {
-      for (let i = 0; i < 15; i++) {
-        const r = await api({ action: "salesSync", days: 45 });
+      const first = !(data && data.sales && data.sales.length); // 1re fois: relit tout depuis octobre 2025
+      for (let i = 0; i < (first ? 80 : 15); i++) {
+        const r = await api({ action: "salesSync", days: first ? 400 : 45 });
         if (r.notConnected) { setNotConnected(true); addLog("❌ La boîte des ventes n'est pas encore connectée."); break; }
         added += r.added || 0; updated += r.updated || 0;
         if (r.errors && r.errors.length) addLog("⚠️ " + r.errors[0]);
