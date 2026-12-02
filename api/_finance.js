@@ -1,6 +1,6 @@
 // Finances: ventes (courriels Sage), relevés bancaires et Visa (PDF téléversés), données du tableau de bord.
 // Appelé par api/catalog-data.js (?fin=1), donc protégé par requireAuth. Aucune donnée financière n'est dans le code.
-// Redis (compact): ventes { f, d, cl, s, tp, tq, tt, mo, ma, h }  ·  banque { d, t, a }  ·  visa { d, t, a, k }
+// Redis (compact): ventes { f, d, cl, s, tp, tq, tt, mo, ma, h (heures-plombier), hq (heures facturées) }  ·  banque { d, t, a }  ·  visa { d, t, a, k }
 const SALES_KEY = 'plombinvoice_fin_sales_v1';
 const BANK_KEY = 'plombinvoice_fin_bank_v1';
 const VISA_KEY = 'plombinvoice_fin_visa_v1';
@@ -143,15 +143,16 @@ async function importStatement(redis, body) {
 // ── Ventes: courriels Sage (boîte service.plomberierevolution@gmail.com) ───────────────────────────
 const LAB = /plombier|[ée]quipe|appel de service|d[ée]placement|inspection|d[ée]mo\b|takeoff|take-off|main[- ]d|heure/i;
 const MATWORD = /mat[ée]ri/i;
+// h = heures-plombier (une heure facturée à 200 $/h ou plus = 2 plombiers = 2 heures-plombier), hq = heures facturées
 function splitLines(lines, sub) {
-  let mo = 0, hrs = 0;
+  let mo = 0, hq = 0, hp = 0;
   for (const l of lines) {
     const q = num(l.quantity), p = num(l.unitPrice), a = num(l.amount);
     const labour = LAB.test(l.description || '') || (q !== 1 && p >= 40 && !MATWORD.test(l.description || ''));
-    if (labour) { mo += a; if (p >= 40) hrs += q; }
+    if (labour) { mo += a; if (p >= 40) { hq += q; hp += q * (p >= 200 ? 2 : 1); } }
   }
   mo = r2(mo);
-  return { mo, ma: r2(sub - mo), h: r2(hrs) };
+  return { mo, ma: r2(sub - mo), h: r2(hp), hq: r2(hq) };
 }
 
 const SALES_PROMPT = `Tu lis une facture de vente PDF (Sage) de Plomberie Révolution. Retourne UNIQUEMENT un objet JSON (sans backticks):
@@ -256,7 +257,7 @@ export async function handleFinance(req, res, redis) {
     if (Array.isArray(body.sales)) {
       const cur = (await redis.get(SALES_KEY)) || [];
       const m = new Map(cur.map((s) => [s.f, s]));
-      body.sales.forEach((s) => s && s.f && isDate(s.d) && m.set(String(s.f), { f: String(s.f), d: s.d, cl: String(s.cl || '').slice(0, 60), s: r2(num(s.s)), tp: r2(num(s.tp)), tq: r2(num(s.tq)), tt: r2(num(s.tt)), mo: r2(num(s.mo)), ma: r2(num(s.ma)), h: r2(num(s.h)) }));
+      body.sales.forEach((s) => s && s.f && isDate(s.d) && m.set(String(s.f), { f: String(s.f), d: s.d, cl: String(s.cl || '').slice(0, 60), s: r2(num(s.s)), tp: r2(num(s.tp)), tq: r2(num(s.tq)), tt: r2(num(s.tt)), mo: r2(num(s.mo)), ma: r2(num(s.ma)), h: r2(num(s.h)), hq: r2(num(s.hq)) }));
       await redis.set(SALES_KEY, [...m.values()].sort((a, b) => (a.d < b.d ? -1 : 1)));
       res2.sales = m.size;
     }

@@ -16,7 +16,7 @@ export const money = (n) => (Number(n) || 0).toLocaleString('fr-CA', { style: 'c
 export const money2 = (n) => (Number(n) || 0).toLocaleString('fr-CA', { style: 'currency', currency: 'CAD' });
 
 const blank = (key) => ({
-  key, ventes: 0, mo: 0, mat: 0, hrs: 0, nFact: 0, tpsC: 0,
+  key, ventes: 0, mo: 0, mat: 0, hrs: 0, hq: 0, nFact: 0, tpsC: 0,
   encaisse: 0, achatsMat: 0, // achatsMat = fournisseurs + comptoir + cartes (matériel), avant taxes
   paie: 0, retenues: 0, ccq: 0, assurance: 0, loyer: 0, vehicule: 0, autres: 0,
   depenses: 0, resultat: 0,
@@ -29,7 +29,7 @@ export function buildMonths({ sales = [], bank = [], visa = [] }) {
   const get = (key) => (M[key] = M[key] || blank(key));
   for (const s of sales) {
     const m = get(s.d.slice(0, 7));
-    m.ventes += s.s; m.mo += s.mo; m.mat += s.ma; m.hrs += s.h; m.nFact += 1; m.tpsC += s.tp + s.tq;
+    m.ventes += s.s; m.mo += s.mo; m.mat += s.ma; m.hrs += s.h; m.hq += s.hq || 0; m.nFact += 1; m.tpsC += s.tp + s.tq;
   }
   for (const t of bank) {
     const m = get(t.d.slice(0, 7));
@@ -173,16 +173,15 @@ const groupSum = (rows, keyFn, valFn) => { const o = {}; rows.forEach((r) => { c
 const last12 = (key) => Array.from({ length: 12 }, (_, i) => addMonths(key, i - 11));
 
 export function detailMO({ sales, M, key }) {
-  const inv = inMonth(sales, key).map((s) => ({ f: s.f, d: s.d, cl: s.cl, mo: s.mo, h: s.h, s: s.s, rate: s.h > 0 ? s.mo / s.h : null })).filter((s) => s.mo > 0 || s.h > 0).sort((a, b) => b.mo - a.mo);
-  const withH = inv.filter((s) => s.h > 0);
-  const bucket = (lo, hi) => { const r = withH.filter((s) => s.rate >= lo && s.rate < hi); return { mo: r.reduce((t, s) => t + s.mo, 0), h: r.reduce((t, s) => t + s.h, 0), n: r.length }; };
-  const buckets = [{ label: 'Moins de 120 $/h', ...bucket(0, 120) }, { label: '120 à 199 $/h', ...bucket(120, 200) }, { label: '200 $/h et plus', ...bucket(200, 1e9) }].filter((b) => b.n);
+  const inv = inMonth(sales, key).map((s) => ({ f: s.f, d: s.d, cl: s.cl, mo: s.mo, h: s.h, hq: s.hq || 0, s: s.s, rate: s.h > 0 ? s.mo / s.h : null })).filter((s) => s.mo > 0 || s.h > 0).sort((a, b) => b.mo - a.mo);
   const noH = inv.filter((s) => !(s.h > 0));
   const clients = groupSum(inv, (s) => s.cl || '—', (s) => s.mo).slice(0, 8);
-  const months = last12(key).map((k) => { const m = M[k]; const cout = m ? m.paie + m.retenues + m.ccq : 0; return { key: k, mo: m ? m.mo : 0, h: m ? m.hrs : 0, rate: m && m.hrs > 0 ? m.mo / m.hrs : null, cout, marge: m ? m.mo - cout : 0, hasBank: !!(m && m.hasBank) }; });
+  const months = last12(key).map((k) => { const m = M[k]; const cout = m ? m.paie + m.retenues + m.ccq : 0; return { key: k, mo: m ? m.mo : 0, hq: m ? m.hq : 0, h: m ? m.hrs : 0, rateHq: m && m.hq > 0 ? m.mo / m.hq : null, rate: m && m.hrs > 0 ? m.mo / m.hrs : null, cout, marge: m ? m.mo - cout : 0, hasBank: !!(m && m.hasBank) }; });
   const m = M[key] || {};
   const cout = (m.paie || 0) + (m.retenues || 0) + (m.ccq || 0);
-  return { inv, buckets, noH: { n: noH.length, mo: noH.reduce((t, s) => t + s.mo, 0) }, clients, months, cout, marge: (m.mo || 0) - cout, hasBank: !!m.hasBank };
+  // Heures en équipe de 2 (t) et seul (s): hq = t + s, hp = 2t + s
+  const team = Math.max(0, (m.hrs || 0) - (m.hq || 0)), solo = Math.max(0, 2 * (m.hq || 0) - (m.hrs || 0));
+  return { inv, team, solo, noH: { n: noH.length, mo: noH.reduce((t, s) => t + s.mo, 0) }, clients, months, cout, marge: (m.mo || 0) - cout, hasBank: !!m.hasBank };
 }
 
 export function detailMat({ sales, bank, visa, M, key }) {

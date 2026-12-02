@@ -160,20 +160,20 @@ export default function Finances({ C, isMobile }) {
         <div style={h2}>Main-d'œuvre — {monthName(key)}</div>
         <div style={card}>
           {row("Main-d'œuvre vendue", <b>{money(m ? m.mo : 0)}</b>)}
-          {row("Heures facturées", m && m.hrs ? `${Math.round(m.hrs)} h` : "—")}
-          {row("Taux moyen", m && m.hrs ? `${money(m.mo / m.hrs)}/h` : "—")}
+          {row("Heures facturées (durée sur place)", m && m.hq ? `${Math.round(m.hq)} h` : "—")}
+          {row("Heures-plombier (2 plombiers = 2 h)", m && m.hrs ? `${Math.round(m.hrs)} h` : "—")}
+          {row("$ par heure facturée", m && m.hq ? `${money(m.mo / m.hq)}/h` : "—")}
+          {row("$ par heure-plombier", m && m.hrs ? <b>{money(m.mo / m.hrs)}/h</b> : "—")}
+          {m && m.hq > 0 && row("Heures en équipe de 2 / seul", `${Math.round(d.team)} h / ${Math.round(d.solo)} h`)}
           {row("Factures avec main-d'œuvre", d.inv.length)}
           {d.noH.n > 0 && row("Sans heures (forfaits)", `${d.noH.n} · ${money(d.noH.mo)}`)}
+          <div style={{ fontSize: 11, color: C.textMuted, marginTop: 4 }}>Ce sont des heures <b>facturées</b>, pas les heures réellement travaillées (déplacements et temps non facturé non comptés).</div>
           {d.hasBank && <div style={{ borderTop: `1px solid ${C.border}`, marginTop: 6, paddingTop: 6 }}>
             {row("Coût de la paie (paie + retenues + CCQ)", money(d.cout))}
             {row("Main-d'œuvre vendue − paie", (d.marge < 0 ? "−" : "") + money(Math.abs(d.marge)), true, d.marge < 0 ? "#dc2626" : "#16a34a")}
             <div style={{ fontSize: 11, color: C.textMuted, marginTop: 4 }}>La paie inclut les virements hebdomadaires (à confirmer avec les comptables). Ne tient pas compte du matériel ni des autres dépenses.</div>
           </div>}
         </div>
-        {d.buckets.length > 0 && <>
-          <div style={h2}>Selon le taux horaire</div>
-          <div style={card}>{d.buckets.map((b) => <div key={b.label}>{row(b.label, `${money(b.mo)} · ${Math.round(b.h)} h`)}<div style={{ fontSize: 11, color: C.textMuted, marginTop: -2 }}>{b.n} facture{b.n > 1 ? "s" : ""}</div></div>)}</div>
-        </>}
         {d.clients.length > 0 && <>
           <div style={h2}>Clients du mois</div>
           <div style={card}>{d.clients.map((c) => barRow(c.name, c.v, d.clients[0].v, BLUE, money(c.v)))}</div>
@@ -183,12 +183,12 @@ export default function Finances({ C, isMobile }) {
           {d.inv.length === 0 && <div style={{ fontSize: 13, color: C.textMuted }}>Aucune facture avec main-d'œuvre ce mois-ci.</div>}
           {d.inv.map((x) => <div key={x.f} style={{ padding: "4px 0", borderBottom: `1px solid ${C.border}` }}>
             {row(`${x.cl || "—"}`, <b>{money(x.mo)}</b>)}
-            <div style={{ fontSize: 11, color: C.textMuted }}>{x.f} · {x.d}{x.h > 0 ? ` · ${Math.round(x.h * 10) / 10} h · ${money(x.rate)}/h` : " · forfait"}</div>
+            <div style={{ fontSize: 11, color: C.textMuted }}>{x.f} · {x.d}{x.h > 0 ? ` · ${Math.round(x.hq * 10) / 10} h facturées · ${money(x.rate)}/h par plombier` : " · forfait"}</div>
           </div>)}
         </div>
         <div style={h2}>12 derniers mois</div>
         <div style={card}>
-          {d.months.map((x) => barRow(`${shortMonth(x.key)} ${x.key.slice(2, 4)}`, x.mo, maxMo, BLUE, `${money(x.mo)}${x.h ? ` · ${Math.round(x.h)} h · ${money(x.rate)}/h` : ""}`))}
+          {d.months.map((x) => barRow(`${shortMonth(x.key)} ${x.key.slice(2, 4)}`, x.mo, maxMo, BLUE, `${money(x.mo)}${x.h ? ` · ${Math.round(x.hq)} h · ${money(x.rate)}/h-plombier` : ""}`))}
         </div>
       </>
     );
@@ -281,7 +281,7 @@ export default function Finances({ C, isMobile }) {
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {tile("Ventes (avant taxes)", money(m ? m.ventes : 0), [vsTxt(m ? m.ventes : 0, prev ? prev.ventes : 0, "vs mois préc."), lastYear && lastYear.ventes && m ? vsTxt(m.ventes, lastYear.ventes, "vs l'an passé") : ""].filter(Boolean).join(" · ") || `${m ? m.nFact : 0} factures`)}
             {tile("Résultat estimé", (m && m.resultat < 0 ? "−" : "") + money(Math.abs(m ? m.resultat : 0)), "ventes − dépenses du mois", m && m.resultat < 0 ? "#dc2626" : "#16a34a")}
-            {tile("Main-d'œuvre", money(m ? m.mo : 0), m && m.hrs ? `${Math.round(m.hrs)} h · ${money(m.mo / m.hrs)}/h` : "—", undefined, () => setDetail("mo"))}
+            {tile("Main-d'œuvre", money(m ? m.mo : 0), m && m.hrs ? `${Math.round(m.hq)} h facturées · ${money(m.mo / m.hrs)}/h par plombier` : "—", undefined, () => setDetail("mo"))}
             {tile("Matériel vendu", money(m ? m.mat : 0), mm ? `Marge 6 mois: ${Math.round(mm.marge * 100)} %` : "—", undefined, () => setDetail("mat"))}
             {tile("Encaissé", money(m ? m.encaisse : 0), m && m.hasBank ? "dépôts de clients" : "relevé manquant")}
           </div>
