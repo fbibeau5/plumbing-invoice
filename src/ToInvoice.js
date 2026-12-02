@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import { workedMs, fmtDur } from "./TimeClock";
 
-// Liste « À facturer »: rendez-vous terminés (ou avec des heures) dont la case « Facture envoyée (Sage) » n'est pas cochée, des 90 derniers jours
+// Liste « À facturer »: rendez-vous terminés (ou avec des heures) dont la case « Facture envoyée (Sage) » n'est pas cochée et non marqués « non facturable », des 90 derniers jours
 const DAYS_BACK = 90;
 export const toInvoice = (events, today) => {
   const from = new Date(new Date(today + "T12:00:00").getTime() - DAYS_BACK * 86400000).toLocaleDateString("en-CA");
   return (events || [])
-    .filter((e) => e.status !== "cancelled" && !e.invoiced && e.date >= from && e.date <= today && (e.status === "completed" || (e.timeLog || []).length > 0 || parseFloat(e.hoursManual) > 0))
+    .filter((e) => e.status !== "cancelled" && !e.invoiced && !e.noInvoice && e.date >= from && e.date <= today && (e.status === "completed" || (e.timeLog || []).length > 0 || parseFloat(e.hoursManual) > 0))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
 };
 
@@ -27,7 +27,10 @@ export default function ToInvoice({ C, events, today, onUpdate, onOpen }) {
                 <div style={{ fontSize: 13, fontWeight: 600, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.title}</div>
                 <div style={{ fontSize: 11, color: C.textMuted }}>{ev.date}{ev.clientName ? ` · ${ev.clientName}` : ""}{workedMs(ev) > 0 ? ` · ⏱ ${fmtDur(workedMs(ev))}` : ""}</div>
               </div>
-              <button onClick={() => onUpdate(ev.id, { invoiced: true, invoicedAt: today })} style={{ padding: "8px 10px", fontSize: 12, fontFamily: "inherit", fontWeight: 700, background: "#16a34a", color: "white", border: "none", borderRadius: 8, cursor: "pointer", whiteSpace: "nowrap" }}>✓ Facturé</button>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <button onClick={() => onUpdate(ev.id, { invoiced: true, invoicedAt: today })} style={{ padding: "8px 10px", fontSize: 12, fontFamily: "inherit", fontWeight: 700, background: "#16a34a", color: "white", border: "none", borderRadius: 8, cursor: "pointer", whiteSpace: "nowrap" }}>✓ Facturé</button>
+                <button onClick={() => onUpdate(ev.id, { noInvoice: true })} style={{ padding: "6px 10px", fontSize: 11, fontFamily: "inherit", background: C.inputBg, color: C.textMuted, border: `1px solid ${C.border}`, borderRadius: 8, cursor: "pointer", whiteSpace: "nowrap" }}>🚫 Non facturable</button>
+              </div>
             </div>
           ))}
         </div>

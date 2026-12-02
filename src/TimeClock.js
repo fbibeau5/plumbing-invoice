@@ -44,6 +44,7 @@ export default function TimeClock({ ev, C, onUpdate, onLeave }) {
     if (!Number.isFinite(n) || n < 0) { setHv(ev.hoursManual ? String(ev.hoursManual).replace(".", ",") : ""); return; }
     if (n !== (parseFloat(ev.hoursManual) || 0)) onUpdate({ hoursManual: n > 0 ? Math.round(n * 100) / 100 : null });
   };
+  const toggleNoInvoice = () => onUpdate({ noInvoice: !ev.noInvoice });
   const toggleInvoiced = () => onUpdate(ev.invoiced ? { invoiced: false, invoicedAt: null } : { invoiced: true, invoicedAt: new Date().toLocaleDateString("en-CA") });
   const planned = parseFloat(ev.duration) > 0 ? parseFloat(ev.duration) * 3600000 * Math.max(1, eventDays(ev).length) : 0; // durée prévue × nombre de jours
 
@@ -72,6 +73,10 @@ export default function TimeClock({ ev, C, onUpdate, onLeave }) {
         <label style={{ fontSize: 12, color: ev.invoiced ? "#16a34a" : C.text, fontWeight: ev.invoiced ? 700 : 400, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
           <input type="checkbox" checked={!!ev.invoiced} onChange={toggleInvoiced} style={{ width: 20, height: 20 }} />
           🧾 Facture envoyée (Sage){ev.invoiced && ev.invoicedAt ? ` · ${ev.invoicedAt}` : ""}
+        </label>
+        <label style={{ fontSize: 12, color: C.textMuted, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+          <input type="checkbox" checked={!!ev.noInvoice} onChange={toggleNoInvoice} style={{ width: 20, height: 20 }} />
+          🚫 Non facturable
         </label>
       </div>
       {log.length > 1 || (log.length === 1 && log[0].e) ? (
