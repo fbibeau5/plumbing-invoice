@@ -11,6 +11,9 @@ const redis = new Redis({
 });
 
 const TOKEN_KEY = 'google_gmail_refresh_token';
+// Deuxième boîte (factures de ventes): /api/google-auth?account=ventes — jeton gardé à part, la boîte info@ n'est pas touchée
+const VENTES_KEY = 'google_gmail_refresh_token_ventes';
+const VENTES_EMAIL = 'service.plomberierevolution@gmail.com';
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 
 const page = (msg) =>
@@ -27,7 +30,8 @@ export default async function handler(req, res) {
   const redirectUri = process.env.GOOGLE_REDIRECT_URI || `https://${req.headers.host}/api/google-auth`;
 
   try {
-    const { code, error } = req.query || {};
+    const { code, error, state } = req.query || {};
+    const account = (req.query && (req.query.account === 'ventes' || state === 'ventes')) ? 'ventes' : '';
 
     if (error) return res.status(400).send(page('Connexion refusée: ' + String(error)));
 
@@ -42,6 +46,7 @@ export default async function handler(req, res) {
           scope: SCOPE,
           access_type: 'offline',
           prompt: 'consent',
+          ...(account ? { state: account, login_hint: VENTES_EMAIL } : {}),
         }).toString();
       res.writeHead(302, { Location: url });
       return res.end();
@@ -62,6 +67,16 @@ export default async function handler(req, res) {
     const data = await r.json();
     if (!data.refresh_token) {
       return res.status(400).send(page('Google n’a pas donné de jeton: ' + (data.error_description || data.error || 'réessaie')));
+    }
+    if (account === 'ventes') {
+      // Vérifie que c'est bien la bonne boîte avant de garder le jeton
+      const pr = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', { headers: { Authorization: 'Bearer ' + data.access_token } });
+      const prof = await pr.json();
+      if (!prof.emailAddress || prof.emailAddress.toLowerCase() !== VENTES_EMAIL) {
+        return res.status(400).send(page('Mauvaise boîte: ' + (prof.emailAddress || 'inconnue') + '. Reconnecte-toi avec ' + VENTES_EMAIL + '.'));
+      }
+      await redis.set(VENTES_KEY, data.refresh_token);
+      return res.status(200).send(page('Boîte des ventes connectée ✅ (' + prof.emailAddress + ') Tu peux fermer cette page.'));
     }
     await redis.set(TOKEN_KEY, data.refresh_token);
     return res.status(200).send(page('Gmail connecté ✅ Tu peux fermer cette page.'));
