@@ -22,6 +22,7 @@ export default function Finances({ C, isMobile }) {
   const [log, setLog] = useState([]);
   const [notConnected, setNotConnected] = useState(false);
   const fileRef = useRef(null);
+  const histRef = useRef(null);
 
   const load = useCallback(async () => {
     try {
@@ -63,6 +64,20 @@ export default function Finances({ C, isMobile }) {
         addLog(`✅ ${f.name}: relevé ${r.type === "visa" ? "Visa" : "chèques"} de ${monthName(r.month)} — ${r.added} nouvelles lignes (${r.read} lues)`);
       } catch (x) { addLog(`❌ ${f.name}: ${x.message}`); }
     }
+    await load(); setBusy("");
+  };
+
+  // ── Fichier d'historique (.json) déjà préparé: chargé sans doublons ──
+  const onHistory = async (e) => {
+    const f = (e.target.files || [])[0];
+    e.target.value = "";
+    if (!f) return;
+    setBusy("hist"); setLog([]);
+    try {
+      const j = JSON.parse(await f.text());
+      const r = await api({ action: "seed", sales: j.sales, bank: j.bank, visa: j.visa, meta: j.meta });
+      addLog(`✅ Historique chargé: ${r.sales || 0} factures, ${r.bank || 0} lignes chèques, ${r.visa || 0} lignes Visa.`);
+    } catch (x) { addLog("❌ " + x.message); }
     await load(); setBusy("");
   };
 
@@ -133,6 +148,7 @@ export default function Finances({ C, isMobile }) {
         <button disabled={!!busy} onClick={() => fileRef.current && fileRef.current.click()} style={{ ...btn(true), flex: "1 1 160px", opacity: busy ? 0.6 : 1 }}>{busy === "rel" ? "Lecture…" : "📄 Ajouter les relevés"}</button>
         <button disabled={!!busy} onClick={syncSales} style={{ ...btn(false), flex: "1 1 160px", opacity: busy ? 0.6 : 1 }}>{busy === "ventes" ? "Lecture…" : "🔄 Actualiser les ventes"}</button>
       </div>
+      <input ref={histRef} type="file" accept=".json,application/json" onChange={onHistory} style={{ display: "none" }} />
       {log.length > 0 && (
         <div style={{ ...card, fontSize: 13, color: C.text, lineHeight: 1.5 }}>
           {log.map((l, i) => <div key={i}>{l}</div>)}
@@ -140,7 +156,7 @@ export default function Finances({ C, isMobile }) {
         </div>
       )}
 
-      {empty && <div style={{ ...card, color: C.textMuted }}>Aucune donnée pour l'instant. Ajoutez vos relevés et actualisez les ventes pour commencer.</div>}
+      {empty && <div style={{ ...card, color: C.textMuted }}>Aucune donnée pour l'instant. Ajoutez vos relevés et actualisez les ventes pour commencer.<div style={{ marginTop: 8 }}><button disabled={!!busy} onClick={() => histRef.current && histRef.current.click()} style={btn(false)}>📥 Charger un fichier d'historique</button></div></div>}
 
       {!empty && (
         <>
@@ -216,6 +232,7 @@ export default function Finances({ C, isMobile }) {
           )}
 
           <div style={{ fontSize: 11, color: C.textMuted, marginTop: 8, lineHeight: 1.5 }}>
+            <button disabled={!!busy} onClick={() => histRef.current && histRef.current.click()} style={{ background: "none", border: "none", color: C.accent, padding: 0, fontFamily: "inherit", fontSize: 11, cursor: "pointer", textDecoration: "underline" }}>📥 Charger un fichier d'historique</button><br />
             Estimations: dépenses = relevés chèques + Visa; achats ramenés avant taxes; paiements Visa, avances de marge, prêt et remises de taxes ne sont pas des dépenses. La paie inclut les virements hebdomadaires (à confirmer avec les comptables). Relevés chargés — chèques: {(meta.cheque || []).length} mois, Visa: {(meta.visa || []).length} mois.
           </div>
         </>
