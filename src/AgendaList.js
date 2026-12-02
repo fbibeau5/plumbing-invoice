@@ -36,7 +36,7 @@ export default function AgendaList({ C, events, year, month, today, onOpen }) {
                 {ev.address && <div style={{ fontSize: 12, color: C.textMuted, ...wrap }}>📍 {ev.address}</div>}
                 {dayLabel(ev, ds) && <div style={{ fontSize: 12, color: C.accent, fontWeight: 700 }}>📆 {dayLabel(ev, ds)} · {ev.date} → {ev.endDate}</div>}
                 {ev.notes && <div style={{ fontSize: 12, color: C.textMuted, fontStyle: "italic", marginTop: 2, ...wrap }}>{ev.notes.length > 160 ? ev.notes.slice(0, 160) + "…" : ev.notes}</div>}
-                <div style={{ fontSize: 10, color: EV_COLORS[ev.status] || C.accent, marginTop: 2 }}>{EV_LABELS[ev.status] || ev.status}{ev.timeLog && ev.timeLog.length ? `  ·  ⏱ ${fmtDur(workedMs(ev))}` : ""}</div>
+                <div style={{ fontSize: 10, color: EV_COLORS[ev.status] || C.accent, marginTop: 2 }}>{EV_LABELS[ev.status] || ev.status}{(ev.timeLog && ev.timeLog.length) || ev.hoursManual ? `  ·  ⏱ ${fmtDur(workedMs(ev))}` : ""}{ev.invoiced ? "  ·  🧾 Facturé" : ""}</div>
               </div>
             ))}
           </div>

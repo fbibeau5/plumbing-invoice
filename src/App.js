@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import ShoppingList from "./ShoppingList";
 import AgendaList from "./AgendaList";
+import ToInvoice from "./ToInvoice";
 import AddressInput from "./AddressInput";
 import { eventDays, dayLabel, isMultiDay, multiDaySlots, multiDayBars } from "./multiDay";
 import TimeClock from "./TimeClock";
@@ -1481,6 +1482,7 @@ export default function App() {
                   <button onClick={() => { let m=calMonth+1,y=calYear; if(m>11){m=0;y++;} setCalMonth(m);setCalYear(y);setSelectedDay(null); }} style={{ padding:'6px 12px', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, color:C.text, fontSize:18, cursor:'pointer' }}>›</button>
                 </div>
 {/* Vue */}
+                <ToInvoice C={C} events={listSchedule} today={today} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
                   {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ flex:1, padding:'8px 4px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
                 </div>
@@ -2136,6 +2138,7 @@ export default function App() {
                   <div style={{ fontSize:20, fontWeight:700, color:C.text }}>{CAL_MONTHS[calMonth]} {calYear}</div>
                   <button onClick={() => { let m=calMonth+1,y=calYear; if(m>11){m=0;y++;} setCalMonth(m);setCalYear(y);setSelectedDay(null); }} style={{ padding:'8px 16px', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, color:C.text, fontSize:20, cursor:'pointer' }}>›</button>
                 </div>
+                <ToInvoice C={C} events={listSchedule} today={today} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
                   {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ padding:'8px 16px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
                 </div>

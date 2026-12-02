@@ -324,3 +324,8 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - Actions POST: `statement` (PDF base64 chèques ou Visa, lu par Claude, fusion sans doublons), `salesSync` (courriels Sage `from:sbc.sage.com subject:Facture` de la boîte service.plomberierevolution@gmail.com, jeton `google_gmail_refresh_token_ventes`, autoriser via `/api/google-auth?account=ventes`), `seed` (chargement d'historique), `clear` (confirm: 'EFFACER').
 - Rappel push le 2 du mois (puis le 7 si relevés manquants) dans `pushcheck` (`financeReminder`); clic → `/?tab=finances`.
 - Règles: dépenses = chèques + lignes Visa avant taxes; paiements Visa, avances de marge, prêt et remises de taxes ne sont PAS des dépenses; paie = virements EOP + Interac Francis Godin (à confirmer avec les comptables).
+
+## Heures manuelles et suivi « À facturer » (déc. 2026)
+
+- Champs sur chaque rendez-vous (via `update`, aucune nouvelle fonction API; jamais de notification): `hoursManual` (heures travaillées saisies à la main, **remplacent** le pointage Arrivé/Parti dans `workedMs`; `loggedMs` = pointage seul) et `invoiced` / `invoicedAt` (case « 🧾 Facture envoyée (Sage) »). UI dans `src/TimeClock.js` (donc fiche de chaque rendez-vous, mobile + bureau).
+- `src/ToInvoice.js`: carte « 🧾 À facturer (N) » en haut de l'onglet Agenda = rendez-vous non annulés, non facturés, des 90 derniers jours, terminés (`status: completed`) ou avec des heures; bouton « ✓ Facturé » rapide. `AgendaList` affiche les heures (manuelles incluses) et « 🧾 Facturé ». `JobCosts` utilise `workedMs`, donc les heures manuelles y comptent.
