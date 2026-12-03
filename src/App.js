@@ -1556,12 +1556,36 @@ export default function App() {
                     const day=i+1; const ds=dateStr(calYear,calMonth,day);
                     const evs=evsByDay[ds]||[]; const isToday=ds===today; const isSel=ds===selectedDay;
                     return (
-                      <div key={ds} onClick={() => setSelectedDay(isSel?null:ds)} style={{ position:'relative', minHeight:38, background: isSel ? C.accent : isToday ? C.inputBg : 'transparent', border:`1px solid ${isSel ? C.accent : C.rowBorder}`, borderRadius:6, cursor:'pointer', display:'flex', flexDirection:'column', alignItems:'center', padding:'4px 2px', transition:'background .15s' }}>
-                        <span style={{ fontSize:12, fontWeight: isToday?700:400, color: isSel?'white': isToday?C.accent:C.text }}>{day}</span>
-                        {multiDayBars(evs, ds, (offset+i)%7, slotOf).map(b => b.ev ? <div key={b.ev.id} style={{ alignSelf:'stretch', height:4, marginTop:2, marginLeft:b.prev?-5:2, marginRight:b.next?-5:2, borderRadius:`${b.prev?0:3}px ${b.next?0:3}px ${b.next?0:3}px ${b.prev?0:3}px`, background: isSel?'white':EV_COLORS[b.ev.status]||C.accent }}/> : <div key={'s'+b.slot} style={{ height:4, marginTop:2 }}/>)}
-                        <div style={{ display:'flex', gap:2, flexWrap:'wrap', justifyContent:'center', marginTop:2 }}>
-                          {evs.filter(e => !isMultiDay(e)).slice(0,3).map(e => <div key={e.id} style={{ width:5, height:5, borderRadius:'50%', background: isSel?'white':EV_COLORS[e.status]||C.accent }}/>)}
-                        </div>
+                      <div key={ds} onClick={() => setSelectedDay(isSel?null:ds)} style={{ position:'relative', minHeight:84, minWidth:0, background: isSel ? C.accent : isToday ? C.inputBg : 'transparent', border:`1px solid ${isSel ? C.accent : C.rowBorder}`, borderRadius:6, cursor:'pointer', display:'flex', flexDirection:'column', alignItems:'stretch', padding:'3px 1px', transition:'background .15s' }}>
+                        <span style={{ alignSelf:'center', fontSize:12, fontWeight: isToday?700:400, color: isSel?'white': isToday?C.accent:C.text }}>{day}</span>
+                        {(() => { // Titres dans la grille (comme TimeTree): rendez-vous de plusieurs jours en barre pleine, les autres en pastille; 4 lignes max puis « +N »
+                          const MAXR = 4;
+                          const bars = multiDayBars(evs, ds, (offset+i)%7, slotOf).slice(0, MAXR);
+                          const singles = evs.filter(e => !isMultiDay(e));
+                          const shownS = singles.slice(0, Math.max(0, MAXR - bars.length));
+                          const shown = bars.filter(x => x.ev).length + shownS.length;
+                          const hidden = evs.length - shown;
+                          const col = (offset+i)%7;
+                          return (<>
+                            {bars.map(x => {
+                              if (!x.ev) return <div key={'s'+x.slot} style={{ height:15, marginTop:2 }}/>;
+                              const color = EV_COLORS[x.ev.status]||C.accent;
+                              const days = eventDays(x.ev); const di = days.indexOf(ds);
+                              const remaining = Math.max(1, Math.min(days.length - di, 7 - col));
+                              const first = !x.prev; // début de l'événement ou début de semaine: on écrit le titre ici, il déborde sur les jours suivants de la barre
+                              return (
+                                <div key={x.ev.id} style={{ position:'relative', height:15, marginTop:2, marginLeft:x.prev?-3:1, marginRight:x.next?-3:1, borderRadius:`${x.prev?0:4}px ${x.next?0:4}px ${x.next?0:4}px ${x.prev?0:4}px`, background: isSel?'rgba(255,255,255,.35)':color }}>
+                                  {first && <span style={{ position:'absolute', left:3, top:0, zIndex:2, width:`calc(${remaining*100}% + ${(remaining-1)*5}px)`, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', fontSize:10, fontWeight:600, lineHeight:'15px', color:'white' }}>{x.ev.title || 'Sans titre'}</span>}
+                                </div>
+                              );
+                            })}
+                            {shownS.map(e => {
+                              const color = EV_COLORS[e.status]||C.accent;
+                              return <div key={e.id} style={{ height:15, marginTop:2, marginLeft:1, marginRight:1, padding:'0 2px', boxSizing:'border-box', borderRadius:3, background: isSel?'rgba(255,255,255,.25)':color+'33', borderLeft:`2px solid ${isSel?'white':color}`, overflow:'hidden', textOverflow:'clip', whiteSpace:'nowrap', fontSize:10, fontWeight:600, lineHeight:'15px', color: isSel?'white':C.text, textDecoration: e.status==='cancelled'?'line-through':'none' }}>{e.title || 'Sans titre'}</div>;
+                            })}
+                            {hidden > 0 && <div style={{ textAlign:'center', fontSize:9, marginTop:1, color: isSel?'rgba(255,255,255,.8)':C.textMuted }}>+{hidden}</div>}
+                          </>);
+                        })()}
                       </div>
                     );
                   })}
