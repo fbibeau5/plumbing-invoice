@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import ShoppingList from "./ShoppingList";
 import AgendaList from "./AgendaList";
+import { SupplierSuggest, useAllSupplierItems } from './SupplierToCatalog';
 import ToInvoice from "./ToInvoice";
 import AddressInput from "./AddressInput";
 import { eventDays, dayLabel, isMultiDay, multiDaySlots, multiDayBars } from "./multiDay";
@@ -256,6 +257,7 @@ export default function App() {
   const [editingCode, setEditingCode] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [pendingReview, setPendingReview] = useState([]); // items needing user selection
+  const supplierRows = useAllSupplierItems(pendingReview.length > 0); // catalogue fournisseurs (propositions pour les items à confirmer)
   const [categoryMargins, setCategoryMargins] = useState(() => {
     try { return JSON.parse(localStorage.getItem('categoryMargins') || 'null') || { ...DEFAULT_MARGINS }; } catch(e) { return { ...DEFAULT_MARGINS }; }
   });
@@ -391,8 +393,12 @@ export default function App() {
       const uncertain = [];
 
       parsed.forEach(i => {
-        if (!i.matches || i.matches.length === 0) return;
         const qty = i.qty || 1;
+        if (!i.matches || i.matches.length === 0) {
+          // rien trouvé dans le catalogue interne: on l'affiche quand même (propositions des fournisseurs)
+          uncertain.push({ id: Math.random().toString(36).slice(2), note: i.note, qty, confidence: 0, matches: [] });
+          return;
+        }
         const confidence = i.confidence || 0;
         const best = i.matches[0];
 
@@ -443,8 +449,9 @@ export default function App() {
     setParsing(false);
   };
 
-  const confirmReviewItem = (reviewId, selectedCode) => {
+  const confirmReviewItem = (reviewId, selectedCode, newProduct) => {
     const allProducts = { ...PRODUCTS, ...customProducts };
+    if (newProduct) allProducts[String(selectedCode)] = newProduct; // produit tout juste créé (l'état n'est pas encore à jour)
     const item = pendingReview.find(r => r.id === reviewId);
     if (!item || !allProducts[String(selectedCode)]) return;
     setInvoiceItems(prev => [...prev, {
@@ -581,6 +588,11 @@ export default function App() {
     fetch('/api/catalog-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'save', product }) }).catch(() => {});
     return product;
   };
+
+  // Propositions du catalogue fournisseur sous un item « à confirmer » (créer le produit au coût payé, ou choisir celui déjà au catalogue)
+  const renderSuggest = (r) => (
+    <SupplierSuggest C={C} note={r.note} rows={supplierRows} products={{ ...PRODUCTS, ...customProducts }} categories={Object.keys(CAT_COLORS)} onCreateProduct={createProductFromSupplier} onPick={(code, prod) => confirmReviewItem(r.id, code, prod)} />
+  );
 
   const deleteCustomProduct = (code) => {
     const updated = { ...customProducts };
@@ -1174,7 +1186,7 @@ export default function App() {
                   {pendingReview.map(r => (
                     <div key={r.id} style={{ background: C.card, border: '2px solid #e67e22', borderRadius: 12, padding: 14, marginBottom: 12 }}>
                       <div style={{ fontSize: 13, fontStyle: 'italic', color: C.text, marginBottom: 4 }}>"{r.note}"</div>
-                      <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 12 }}>Qté: <strong>{r.qty}</strong> · Confiance: <strong style={{ color: '#e67e22' }}>{Math.round(r.confidence * 100)}%</strong></div>
+                      <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 12 }}>Qté: <strong>{r.qty}</strong>{r.matches.length > 0 && <> · Confiance: <strong style={{ color: '#e67e22' }}>{Math.round(r.confidence * 100)}%</strong></>}</div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                         {r.matches.slice(0, 3).map((m, idx) => (
                           <button key={m.code} onClick={() => confirmReviewItem(r.id, m.code)} style={{ padding: '12px 14px', background: idx === 0 ? C.accent + '18' : C.inputBg, border: `2px solid ${idx === 0 ? C.accent : C.border}`, borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}>
@@ -1183,6 +1195,8 @@ export default function App() {
                             <div style={{ fontSize: 12, color: C.textMuted }}>#{m.code} · {m.product.dim} · <strong style={{ color: C.accent }}>{fmt(m.product.sell)}</strong></div>
                           </button>
                         ))}
+                        {r.matches.length === 0 && <div style={{ fontSize: 12, color: '#c0392b' }}>Rien de trouvé dans ton catalogue.</div>}
+                        {renderSuggest(r)}
                         <button onClick={() => skipReviewItem(r.id)} style={{ padding: '10px', background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 8, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13 }}>Ignorer</button>
                       </div>
                     </div>
@@ -1582,7 +1596,7 @@ export default function App() {
 
           {/* HISTORY TAB - mobile */}
           {showShopping && <ShoppingList C={C} items={invoiceItems} title={[clientName, jobDesc].filter(Boolean).join(' — ')} onClose={() => setShowShopping(false)} />}
-          {tab === 'achats' && <Achats C={C} isMobile={true} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} events={listSchedule} />}
+          {tab === 'achats' && <Achats C={C} isMobile={true} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onCreateProduct={createProductFromSupplier} categories={Object.keys(CAT_COLORS)} events={listSchedule} />}
           {tab === 'stock' && <Stock C={C} catalog={{ ...PRODUCTS, ...customProducts }} />}
           {tab === 'finances' && <Finances C={C} isMobile={true} />}
           {tab === 'history' && (
@@ -1944,13 +1958,13 @@ export default function App() {
                         <div>
                           <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 4 }}>Texte original:</div>
                           <div style={{ fontSize: 14, fontWeight: 600, color: C.text, fontStyle: "italic" }}>"{r.note}"</div>
-                          <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Quantité: <strong>{r.qty}</strong> · Confiance IA: <strong style={{ color: r.confidence >= 0.6 ? "#e67e22" : "#c0392b" }}>{Math.round(r.confidence * 100)}%</strong></div>
+                          <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Quantité: <strong>{r.qty}</strong>{r.matches.length > 0 && <> · Confiance IA: <strong style={{ color: r.confidence >= 0.6 ? "#e67e22" : "#c0392b" }}>{Math.round(r.confidence * 100)}%</strong></>}</div>
                         </div>
                         <button onClick={() => skipReviewItem(r.id)} style={{ padding: "4px 10px", background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 5, color: C.textMuted, cursor: "pointer", fontSize: 12, fontFamily: "inherit" }}>
                           Ignorer
                         </button>
                       </div>
-                      <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(r.matches.length, 3)}, 1fr)`, gap: 8 }}>
+                      <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(1, Math.min(r.matches.length, 3))}, 1fr)`, gap: 8 }}>
                         {r.matches.slice(0, 3).map((m, idx) => (
                           <button key={m.code} onClick={() => confirmReviewItem(r.id, m.code)} style={{
                             padding: "10px 12px", background: idx === 0 ? C.accent + "15" : C.inputBg,
@@ -1967,6 +1981,8 @@ export default function App() {
                           </button>
                         ))}
                       </div>
+                      {r.matches.length === 0 && <div style={{ fontSize: 12, color: "#c0392b" }}>Rien de trouvé dans ton catalogue.</div>}
+                      {renderSuggest(r)}
                     </div>
                   ))}
                 </div>
@@ -2244,7 +2260,7 @@ export default function App() {
 
         {/* HISTORY TAB */}
         {showShopping && <ShoppingList C={C} items={invoiceItems} title={[clientName, jobDesc].filter(Boolean).join(' — ')} onClose={() => setShowShopping(false)} />}
-          {tab === "achats" && <Achats C={C} isMobile={false} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} events={listSchedule} />}
+          {tab === "achats" && <Achats C={C} isMobile={false} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onCreateProduct={createProductFromSupplier} categories={Object.keys(CAT_COLORS)} events={listSchedule} />}
           {tab === "stock" && <Stock C={C} catalog={{ ...PRODUCTS, ...customProducts }} />}
           {tab === "finances" && <Finances C={C} isMobile={false} />}
         {tab === "history" && (

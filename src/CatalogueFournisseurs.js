@@ -1,6 +1,7 @@
 import { sizeOk, leadSizes } from "./sizeGuard";
 import { useEffect, useMemo, useState } from "react";
 import { EmailPdfs } from "./PdfPages";
+import { AddToCatalogModal } from "./SupplierToCatalog";
 
 // Retire les faux liens au catalogue (diamètre différent) en attendant le nettoyage automatique
 const cleanItems = (arr, catalog) => arr.map((it) => (it.sc && catalog[String(it.sc)] && !sizeOk(it.d, catalog[String(it.sc)]) ? { ...it, sc: null, s: null, sd: "" } : it));
@@ -14,7 +15,7 @@ const slugOf = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
 
 // Catalogue des items facturés par les fournisseurs (lu depuis les factures PDF importées)
-export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost }) {
+export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, onCreateProduct, categories = [] }) {
   const [suppliers, setSuppliers] = useState(null);
   const [slug, setSlug] = useState("");
   const [items, setItems] = useState(null);
@@ -24,6 +25,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
   const [viewId, setViewId] = useState("");
   const [mode, setMode] = useState("fournisseur");
   const [allItems, setAllItems] = useState(null);
+  const [addFor, setAddFor] = useState(null); // { it, sl } item fournisseur à ajouter au catalogue interne
   const [applied, setApplied] = useState({});
   const [cat, setCat] = useState("");
   const [dia, setDia] = useState("");
@@ -209,6 +211,18 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
         </div>
   );
 
+  // Bouton « Ajouter à mon catalogue » (seulement pour un item pas encore relié à un produit)
+  const addBtn = (it, sl) => (!it.sc && onCreateProduct ? (
+    <button onClick={(e) => { e.stopPropagation(); setAddFor({ it, sl }); }} style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.accent}`, background: "transparent", color: C.accent, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>➕ Ajouter à mon catalogue</button>
+  ) : null);
+  const onAdded = (prod) => {
+    const { it, sl } = addFor;
+    const mark = (x) => (x.k === it.k ? { ...x, sc: prod.code, s: prod.name, sd: "", man: true } : x);
+    setItems((arr) => (arr && sl === slug ? arr.map(mark) : arr));
+    setAllItems((arr) => (arr ? arr.map((x) => (x._sl === sl ? mark(x) : x)) : arr));
+    setAddFor(null);
+  };
+
   if (suppliers === null) return <div style={{ color: C.textMuted, fontSize: 13, padding: 12 }}>Chargement…</div>;
   const slugs = Object.keys(suppliers);
   if (!slugs.length) {
@@ -275,6 +289,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
               <div style={{ fontSize: 12, color: C.textMuted }}>
                 {it.c ? "Code " + it.c + " · " : ""}acheté {it.n}× · dernier achat {it.dt}
               </div>
+              {addBtn(it, slug)}
             </div>
             <div style={{ fontSize: 15, fontWeight: 700, color: C.text, whiteSpace: "nowrap" }}>
               {money(it.p)}{it.u ? <span style={{ fontSize: 11, color: C.textMuted }}> /{it.u}</span> : null}
@@ -319,6 +334,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
                 <div style={{ fontSize: 12, color: C.textMuted }}>
                   Nom chez {((suppliers[it._sl] || {}).name || it._sl).toUpperCase()} : {it.d}{it.c ? " (code " + it.c + ")" : ""} · dernier achat {it.dt}
                 </div>
+                {addBtn(it, it._sl)}
               </div>
             ))}
           </div>
@@ -336,6 +352,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
                 <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{title(it)}</div>
                 {it.d && <div style={{ fontSize: 12, color: C.textMuted }}>Nom chez Home Depot : {it.d}{it.c ? " (code " + it.c + ")" : ""}</div>}
                 <div style={{ fontSize: 12, color: C.textMuted }}>acheté {it.n}× · dernier achat {it.dt}</div>
+                {addBtn(it, it._sl)}
                 {cat && <div style={{ fontSize: 12, color: C.text }}>Ton catalogue : {cat.name}{cat.dim ? " " + cat.dim : ""} — coût {money(cat.cost)}{pct !== null ? <b style={{ color: pct > 0 ? "#16a34a" : "#dc2626" }}> · Home Depot {pct > 0 ? "+" : ""}{(pct * 100).toFixed(0)} %</b> : null}</div>}
               </div>
               <div style={{ fontSize: 15, fontWeight: 700, color: C.text, whiteSpace: "nowrap" }}>{money(it.p)}{it.u ? " /" + it.u : ""}</div>
@@ -394,6 +411,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost })
           </div>
         </div>
       )}
+      {addFor && <AddToCatalogModal C={C} item={addFor.it} slug={addFor.sl} categories={categories} onCreateProduct={onCreateProduct} onClose={() => setAddFor(null)} onCreated={onAdded} />}
     </div>
   );
 }

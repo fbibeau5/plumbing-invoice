@@ -220,7 +220,7 @@ function Bars({ C, entries }) {
 }
 
 // ── Composant principal ──────────────────────────────────────────────────────
-export default function Achats({ C, isMobile, catalog, onUpdateCost, events }) {
+export default function Achats({ C, isMobile, catalog, onUpdateCost, onCreateProduct, categories, events }) {
   const [allReceipts, setAllReceipts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
@@ -502,7 +502,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost, events }) {
           <button key={id} onClick={() => setSection(id)} style={{ flex: 1, padding: "10px 8px", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer", border: `1px solid ${section === id ? C.accent : C.border}`, background: section === id ? C.accent : "transparent", color: section === id ? "#fff" : C.text }}>{label}</button>
         ))}
       </div>
-      {section === "catalogue" && <CatalogueFournisseurs C={C} catalog={catalog} onUpdateCost={onUpdateCost} />}
+      {section === "catalogue" && <CatalogueFournisseurs C={C} catalog={catalog} onUpdateCost={onUpdateCost} onCreateProduct={onCreateProduct} categories={categories} />}
       {section === "taxes" && <Taxes C={C} receipts={receipts} history={history} />}
       {section === "payer" && <APayer C={C} receipts={receipts} onOpen={(r) => setDetail(r)} onSetPaid={setPaid} />}
       <div style={{ display: section === "recus" ? "block" : "none" }}>

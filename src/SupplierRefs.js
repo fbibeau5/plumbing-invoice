@@ -107,7 +107,7 @@ export function GapBanner({ C, lowCount, highCount, gapOnly, onToggle }) {
 
 // Page dédiée: produits dont le coût diffère de 5 % ou plus, classés « coût trop bas » / « coût trop haut »
 // « 1-1/2 ABS COUDE » → « 1.5 »; « 2X1-1/2 » → « 2x1.5 » (même format que les dimensions du catalogue)
-function dimFromDesc(desc) {
+export function dimFromDesc(desc) {
   const m = String(desc || "").toUpperCase().match(/^\s*(\d+(?:[-\s]\d+\/\d+|\/\d+|\.\d+)?(?:\s*X\s*\d+(?:[-\s]\d+\/\d+|\/\d+|\.\d+)?)*)/);
   if (!m) return "";
   return m[1].split(/\s*X\s*/).map((t) => {
