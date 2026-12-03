@@ -4,6 +4,7 @@ import AgendaList from "./AgendaList";
 import { SupplierSuggest, useAllSupplierItems } from './SupplierToCatalog';
 import LinkToEvent from './LinkToEvent';
 import ToInvoice from "./ToInvoice";
+import TodayCard from "./TodayCard";
 import AddressInput from "./AddressInput";
 import { eventDays, dayLabel, isMultiDay, multiDaySlots, multiDayBars } from "./multiDay";
 import TimeClock from "./TimeClock";
@@ -15,6 +16,10 @@ import { findOverlaps, fmtTime } from "./overlap";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./SupplierRefs";
 import StockDeduct from "./StockDeduct";
 import EventExtras from "./EventExtras";
+// Brouillon de la liste en cours (sauvegarde automatique sur l'appareil): restauré au démarrage, effacé par « Nouvelle facture »
+const DRAFT_KEY = 'invoiceDraft_v1';
+const draft0 = (() => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && Array.isArray(d.items) && d.items.length ? d : null; } catch (e) { return null; } })();
+
 const Achats = React.lazy(() => import("./Achats")); // chargé à l'ouverture de l'onglet (démarrage plus rapide)
 const Stock = React.lazy(() => import("./Stock")); // chargé à l'ouverture de l'onglet (démarrage plus rapide)
 const Finances = React.lazy(() => import("./Finances")); // chargé à l'ouverture de l'onglet (démarrage plus rapide)
@@ -234,12 +239,12 @@ export default function App() {
   const [bulkCat, setBulkCat] = useState('');
   const [notesText, setNotesText] = useState(() => localStorage.getItem('notesText') ?? SAMPLE_NOTES);
   useEffect(() => { localStorage.setItem('notesText', notesText); }, [notesText]);
-  const [invoiceItems, setInvoiceItems] = useState([]);
+  const [invoiceItems, setInvoiceItems] = useState(() => (draft0 ? draft0.items : []));
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState(null);
-  const [clientName, setClientName] = useState("");
-  const [jobDesc, setJobDesc] = useState("");
-  const [invoiceNum, setInvoiceNum] = useState("001");
+  const [clientName, setClientName] = useState(() => (draft0 && draft0.clientName) || "");
+  const [jobDesc, setJobDesc] = useState(() => (draft0 && draft0.jobDesc) || "");
+  const [invoiceNum, setInvoiceNum] = useState(() => (draft0 && draft0.invoiceNum) || "001");
   const [showShopping, setShowShopping] = useState(false);
   const [gapOnly, setGapOnly] = useState(false);
   const [leaveBanner, setLeaveBanner] = useState(null);
@@ -258,9 +263,9 @@ export default function App() {
   const [editingCode, setEditingCode] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [pendingReview, setPendingReview] = useState([]); // items needing user selection
-  const [invoiceEventId, setInvoiceEventId] = useState(''); // rendez-vous auquel la liste de matériel est ajoutée
-  const [invoiceEditId, setInvoiceEditId] = useState(null); // liste rouverte depuis un rendez-vous: « Sauvegarder » la met à jour au lieu d'en créer une autre
-  const [invoiceEntryId, setInvoiceEntryId] = useState(null); // dernière sauvegarde (historique) de la liste en cours
+  const [invoiceEventId, setInvoiceEventId] = useState(() => (draft0 && draft0.invoiceEventId) || ''); // rendez-vous auquel la liste de matériel est ajoutée
+  const [invoiceEditId, setInvoiceEditId] = useState(() => (draft0 && draft0.invoiceEditId) || null); // liste rouverte depuis un rendez-vous: « Sauvegarder » la met à jour au lieu d'en créer une autre
+  const [invoiceEntryId, setInvoiceEntryId] = useState(() => (draft0 && draft0.invoiceEntryId) || null); // dernière sauvegarde (historique) de la liste en cours
   const supplierRows = useAllSupplierItems(pendingReview.length > 0); // catalogue fournisseurs (propositions pour les items à confirmer)
   const [categoryMargins, setCategoryMargins] = useState(() => {
     try { return JSON.parse(localStorage.getItem('categoryMargins') || 'null') || { ...DEFAULT_MARGINS }; } catch(e) { return { ...DEFAULT_MARGINS }; }
@@ -274,8 +279,14 @@ export default function App() {
   const [catalogSync, setCatalogSync] = useState(null);
   const [editingHistoryId, setEditingHistoryId] = useState(null);
   const [editHistoryForm, setEditHistoryForm] = useState({ clientName: '', jobDesc: '', invoiceNum: '' });
-  const [jobAddress, setJobAddress] = useState('');
-  const [margeBonus, setMargeBonus] = useState(0); // 0 | 0.05 | 0.10 | 0.15 | 0.20
+  const [jobAddress, setJobAddress] = useState(() => (draft0 && draft0.jobAddress) || '');
+  const [margeBonus, setMargeBonus] = useState(() => (draft0 && draft0.margeBonus) || 0); // 0 | 0.05 | 0.10 | 0.15 | 0.20
+  React.useEffect(() => { // sauvegarde automatique de la liste en cours
+    try {
+      if (invoiceItems.length) localStorage.setItem(DRAFT_KEY, JSON.stringify({ items: invoiceItems, clientName, jobAddress, jobDesc, invoiceNum, margeBonus, invoiceEventId, invoiceEntryId, invoiceEditId, at: Date.now() }));
+      else localStorage.removeItem(DRAFT_KEY);
+    } catch (e) { /* stockage plein ou refusé: tant pis */ }
+  }, [invoiceItems, clientName, jobAddress, jobDesc, invoiceNum, margeBonus, invoiceEventId, invoiceEntryId, invoiceEditId]);
   const [invoiceSaved, setInvoiceSaved] = useState(false); // feedback bouton sauvegarder
 
   // ── HORAIRE STATE ──────────────────────────────────────────────────────────
@@ -354,7 +365,11 @@ export default function App() {
       const sub = invoiceItems.reduce((sum, i) => sum + i.qty * i.product.sell, 0) * (1 + margeBonus);
       updateHistoryEntry(invoiceEditId, { items: invoiceItems, clientName, jobDesc, invoiceNum, subtotal: sub, total: sub * (1 + TPS + TVQ), margeBonus, eventId: invoiceEventId || '', updatedAt: new Date().toISOString() });
       refreshJobCosts();
-    } else saveToHistory(invoiceItems, clientName, jobDesc, invoiceNum, margeBonus, invoiceEventId);
+    } else {
+      const auto = invoiceEventId ? '' : autoMatchEvent();
+      if (auto) setInvoiceEventId(auto);
+      saveToHistory(invoiceItems, clientName, jobDesc, invoiceNum, margeBonus, invoiceEventId || auto);
+    }
     setInvoiceSaved(true);
     setTimeout(() => setInvoiceSaved(false), 3000);
   };
@@ -403,12 +418,41 @@ export default function App() {
     setEditingHistoryId(null);
   };
 
+  // Charger depuis l'historique: on rouvre la liste pour la MODIFIER (même entrée, pas de doublon).
+  // « Enregistrer comme nouvelle copie » (écran de la liste) sert à repartir d'une ancienne liste comme modèle.
   const loadFromHistory = (entry) => {
-    setInvoiceItems(entry.items);
+    setInvoiceItems(entry.items || []);
     if (entry.clientName) setClientName(entry.clientName);
     if (entry.jobDesc) setJobDesc(entry.jobDesc);
     if (entry.invoiceNum) setInvoiceNum(entry.invoiceNum);
+    setMargeBonus(entry.margeBonus || 0);
+    setInvoiceSaved(false);
+    setPendingReview([]);
+    setInvoiceEventId(entry.eventId || '');
+    setInvoiceEntryId(entry.id);
+    setInvoiceEditId(entry.id);
     setTab('invoice');
+  };
+  const saveAsNewCopy = () => { setInvoiceEditId(null); setInvoiceEntryId(null); setInvoiceEventId(''); setInvoiceSaved(false); };
+
+  // Bouton « ➕ Nouvelle liste de matériel » dans un rendez-vous: la prochaine liste (Notes → Analyser) y sera reliée d'office
+  const pendingLinkRef = useRef(null);
+  const newListForEvent = (ev) => {
+    if (invoiceItems.length > 0 && !window.confirm('Une liste est en cours. La remplacer par une nouvelle liste pour ce rendez-vous?')) return;
+    setInvoiceItems([]); setPendingReview([]); setInvoiceSaved(false); setMargeBonus(0); setJobDesc(''); setInvoiceNum('001');
+    setClientName(ev.clientName || ''); setJobAddress(ev.address || '');
+    pendingLinkRef.current = { id: ev.id, at: Date.now() };
+    setInvoiceEventId(ev.id); setInvoiceEntryId(null); setInvoiceEditId(null);
+    setTab('parse');
+  };
+  // Liste sauvegardée sans rendez-vous: si UN seul rendez-vous proche (-7 / +14 jours) porte le même client, on la relie d'office
+  const autoMatchEvent = () => {
+    const nz = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    const c = nz(clientName); if (c.length < 3) return '';
+    const day = (d) => Math.floor(new Date(d + 'T12:00:00').getTime() / 86400000);
+    const t = day(new Date().toLocaleDateString('en-CA'));
+    const hits = listSchedule.filter((e) => e.status !== 'cancelled' && e.date && nz(e.clientName).length >= 3 && (nz(e.clientName) === c || nz(e.clientName).includes(c) || c.includes(nz(e.clientName))) && day(e.date) - t >= -7 && day(e.date) - t <= 14);
+    return hits.length === 1 ? hits[0].id : '';
   };
 
   // Rouvre une liste de matériel reliée à un rendez-vous (depuis la fiche du rendez-vous) pour voir le détail et la modifier
@@ -432,7 +476,8 @@ export default function App() {
     setParsing(true);
     setParseError(null);
     setPendingReview([]);
-    setInvoiceEventId(''); setInvoiceEntryId(null); setInvoiceEditId(null); // nouvelle liste: pas encore reliée à un rendez-vous
+    const pl = pendingLinkRef.current; pendingLinkRef.current = null;
+    setInvoiceEventId(pl && Date.now() - pl.at < 2 * 3600 * 1000 ? pl.id : ''); setInvoiceEntryId(null); setInvoiceEditId(null); // nouvelle liste: reliée seulement si lancée depuis un rendez-vous
     try {
       const parsed = await parseNotesWithAI(notesText, customProducts);
       const allProducts = { ...PRODUCTS, ...customProducts };
@@ -1376,6 +1421,7 @@ export default function App() {
                 <button onClick={handleSaveInvoice} disabled={invoiceItems.length === 0} style={{ padding: 15, background: invoiceItems.length === 0 ? C.inputBg : (invoiceSaved ? '#16a34a' : '#0f4c8a'), border: 'none', borderRadius: 10, color: invoiceItems.length === 0 ? C.textLight : 'white', cursor: invoiceItems.length === 0 ? 'not-allowed' : 'pointer', fontFamily: 'inherit', fontSize: 15, fontWeight: 700, transition: 'background 0.3s' }}>
                   {invoiceSaved ? (invoiceEditId ? '✅ Liste mise à jour !' : '✅ Sauvegardé !') : (invoiceEditId ? '💾 Mettre à jour la liste' : '💾 Sauvegarder la facture')}
                 </button>
+                {invoiceEditId && <button onClick={saveAsNewCopy} style={{ padding: 10, background: 'transparent', border: `1px dashed ${C.border}`, borderRadius: 8, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12 }}>📄 Enregistrer comme nouvelle copie (ne pas modifier l'originale)</button>}
                 <button onClick={printInvoice} style={{ padding: 15, background: C.accent, border: 'none', borderRadius: 10, color: 'white', cursor: 'pointer', fontFamily: 'inherit', fontSize: 15, fontWeight: 700 }}>
                   🖨️ Imprimer / PDF
                 </button>
@@ -1571,6 +1617,7 @@ export default function App() {
                   <button onClick={() => { let m=calMonth+1,y=calYear; if(m>11){m=0;y++;} setCalMonth(m);setCalYear(y);setSelectedDay(null); }} style={{ padding:'6px 12px', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, color:C.text, fontSize:18, cursor:'pointer' }}>›</button>
                 </div>
 {/* Vue */}
+                <TodayCard C={C} events={listSchedule} today={today} onOpen={openEventDay} onGoStock={() => setTab('stock')} />
                 <ToInvoice C={C} events={listSchedule} today={today} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
                   {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ flex:1, padding:'8px 4px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
@@ -1646,7 +1693,7 @@ export default function App() {
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
-<JobCosts ev={ev} C={C} onOpenList={(entry) => openListFromEvent(entry, ev)} />
+<JobCosts ev={ev} C={C} onOpenList={(entry) => openListFromEvent(entry, ev)} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
                         </div>
                         <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:6 }}>
                           <span style={{ fontSize:11, fontWeight:700, color:'white', background:EV_COLORS[ev.status]||C.accent, borderRadius:4, padding:'2px 7px' }}>{EV_LABELS[ev.status]||ev.status}</span>
@@ -2219,6 +2266,7 @@ export default function App() {
               <button onClick={handleSaveInvoice} disabled={invoiceItems.length === 0} style={{ padding: "10px 20px", background: invoiceItems.length === 0 ? C.inputBg : (invoiceSaved ? '#16a34a' : '#0f4c8a'), border: "none", borderRadius: 6, color: invoiceItems.length === 0 ? C.textLight : "white", cursor: invoiceItems.length === 0 ? "not-allowed" : "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, transition: 'background 0.3s' }}>
                 {invoiceSaved ? (invoiceEditId ? '✅ Liste mise à jour !' : '✅ Sauvegardé !') : (invoiceEditId ? '💾 Mettre à jour la liste' : '💾 Sauvegarder la facture')}
               </button>
+              {invoiceEditId && <button onClick={saveAsNewCopy} style={{ padding: 10, background: 'transparent', border: `1px dashed ${C.border}`, borderRadius: 8, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12 }}>📄 Enregistrer comme nouvelle copie (ne pas modifier l'originale)</button>}
               <button onClick={printInvoice} style={{ padding: "10px 24px", background: C.accent, border: "none", borderRadius: 6, color: "white", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, boxShadow: "0 2px 6px rgba(26,107,181,0.3)" }}>
                 🖨️ Imprimer / PDF
               </button>
@@ -2254,6 +2302,7 @@ export default function App() {
                   <div style={{ fontSize:20, fontWeight:700, color:C.text }}>{CAL_MONTHS[calMonth]} {calYear}</div>
                   <button onClick={() => { let m=calMonth+1,y=calYear; if(m>11){m=0;y++;} setCalMonth(m);setCalYear(y);setSelectedDay(null); }} style={{ padding:'8px 16px', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, color:C.text, fontSize:20, cursor:'pointer' }}>›</button>
                 </div>
+                <TodayCard C={C} events={listSchedule} today={today} onOpen={openEventDay} onGoStock={() => setTab('stock')} />
                 <ToInvoice C={C} events={listSchedule} today={today} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
                   {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ padding:'8px 16px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
@@ -2315,7 +2364,7 @@ export default function App() {
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
-<JobCosts ev={ev} C={C} onOpenList={(entry) => openListFromEvent(entry, ev)} />
+<JobCosts ev={ev} C={C} onOpenList={(entry) => openListFromEvent(entry, ev)} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
                       {ev.signature && <div style={{ fontSize:11, color:'#16a34a', marginTop:4 }}>✅ Entente signée le {ev.signedAt ? new Date(ev.signedAt).toLocaleDateString('fr-CA') : ''}</div>}
                       <div style={{ display:'flex', gap:6, marginTop:10, flexWrap:'wrap' }}>
                         <button onClick={() => openEditEvent(ev)} style={{ flex:1, padding:'7px 0', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:6, color:C.text, fontSize:12, cursor:'pointer', fontFamily:'inherit' }}>✏️ Modifier</button>
@@ -2938,7 +2987,7 @@ function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, even
               <input type="time" value={evForm.memoTime||''} onChange={e => f('memoTime', e.target.value)} style={{ flex:1, minWidth:0, padding:'10px 12px', fontSize:15, fontFamily:'inherit', background:C.bg, color:C.text, border:`1px solid ${C.border}`, borderRadius:8 }} />
             </div>
           )}
-          {evForm.memoText && evForm.memoTime && (evForm.memoTime < '05:00' || evForm.memoTime > '18:30') && <div style={{ fontSize:12, color:'#c0392b', marginTop:6 }}>Les rappels partent seulement entre 5 h et 18 h 30. Choisis une heure dans cette plage.</div>}
+          {evForm.memoText && evForm.memoTime && (evForm.memoTime < '05:00' || evForm.memoTime > '22:30') && <div style={{ fontSize:12, color:'#c0392b', marginTop:6 }}>Les rappels partent seulement entre 5 h et 22 h 30. Choisis une heure dans cette plage.</div>}
         </div>
         <AddressInput C={C} value={evForm.address} onChange={(address, geo) => setEvForm(p => ({ ...p, address, lat: geo ? geo.lat : null, lon: geo ? geo.lon : null }))} />
         <div style={{ marginBottom:12 }}>

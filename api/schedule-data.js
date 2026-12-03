@@ -92,7 +92,7 @@ export default async function handler(req, res) {
           }
 
           // Rappels personnalisés par rendez-vous (veille 17 h, matin 7 h, 1 h / 2 h avant) + message libre à une heure précise.
-          // Envoyés aux deux appareils, une seule fois chacun, dans l'heure qui suit l'échéance (le déclencheur passe toutes les 10 min, de 5 h à 18 h 50).
+          // Envoyés aux deux appareils, une seule fois chacun, dans l'heure qui suit l'échéance (le déclencheur passe toutes les 10 min, de 5 h à 22 h 50).
           const dayIdx = (d) => { const [yy, mm, dd] = d.split('-').map(Number); return Math.floor(Date.UTC(yy, mm - 1, dd) / 86400000); };
           const nowAbs = dayIdx(date) * 1440 + min;
           const toMin = (t) => { const [hh, mi] = String(t || '').split(':').map(Number); return (hh || 0) * 60 + (mi || 0); };

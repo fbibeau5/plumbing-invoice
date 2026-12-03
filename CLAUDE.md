@@ -243,7 +243,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
   - `public/sw.js` (service worker), `public/manifest.json`, `src/ArriveAssistant.js` (bandeau de proximité + `PushToggle` + `registerSW`).
   - Clés VAPID générées une fois côté serveur, stockées dans Redis `plombinvoice_vapid_v1`; abonnements `plombinvoice_push_subs_v1`; envoyés `plombinvoice_push_sent_v1`.
   - `web-push` est ESM-only → toujours `await import('web-push')` (lazy, dans `getWp()`), sinon FUNCTION_INVOCATION_FAILED.
-  - Déclencheur: **Upstash QStash** (gratuit) POST sur `/api/schedule-data?pushcheck=1`, cron `*/10 5-18 * * *` (fuseau America/New_York). Accepte GET et POST, sans secret (idempotent, retourne seulement des compteurs). Notifie les événements du jour dont l'heure est entre −30 et +15 min, une fois par événement/jour, sauf annulé / terminé / journée entière / heure déjà saisie.
+  - Déclencheur: **Upstash QStash** (gratuit) POST sur `/api/schedule-data?pushcheck=1`, cron `*/10 5-22 * * *` (fuseau America/New_York; étendu à 22 h 50 le 3 déc. 2026, région US de QStash). Accepte GET et POST, sans secret (idempotent, retourne seulement des compteurs). Notifie les événements du jour dont l'heure est entre −30 et +15 min, une fois par événement/jour, sauf annulé / terminé / journée entière / heure déjà saisie.
 - **Google Timeline**: évalué sur l'export de Bibe (nov. 2026): ~63 % des rendez-vous détectés à ≤300 m, seulement ~27 % avec arrivée à ±30 min, durées peu fiables → **abandonné**, ne pas relancer.
 
 ## Catalogue fournisseur — garde-fou de diamètre (nov. 2026)
@@ -314,7 +314,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - Suivi GPS automatique **écarté** (iPhone: une page web ne lit pas la position écran verrouillé; Timeline déjà abandonné; la seule vraie solution = app native, jugée trop lourde). À la place: bouton « Arrivé » + notification de départ.
 - Serveur (`pushcheck` de `api/schedule-data.js`, même déclencheur QStash): si un rendez-vous du jour est pointé « Arrivé » sans « Parti », que l'heure de fin prévue (heure + durée, 1 h si absente) est passée ET que l'arrivée date de ≥ 30 min, envoie « Tu as quitté [titre]? » (une fois par rendez-vous+jour, clé `end:<id>:<date>` dans `plombinvoice_push_sent_v1`). Ignore les pointages d'un autre jour. Envoyé seulement à l'appareil de la personne qui a pointé (`timeLog[].w` = `getWho()`; sans `w`: tous les appareils).
 - Clic → `/?leave=<id>` → carte « Parti » dans `ArriveAssistant` (`onLeave` = `leaveAt` dans `App.js`: ferme le pointage puis ouvre les notes comme le bouton Parti). L'heure « Parti » enregistrée = le moment du clic.
-- Limite: le déclencheur ne tourne que de 5 h à 18 h 50 (pas de rappel de départ après).
+- Le déclencheur tourne de 5 h à 22 h 50 (rappel de départ possible le soir).
 
 ## Finances (déc. 2026)
 
@@ -333,7 +333,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Rappels personnalisés par rendez-vous (déc. 2026)
 
 - Champs sur chaque rendez-vous (via add/update, jamais de notification de changement): `myRem` (tableau parmi `eve` = veille 17 h, `morning` = jour même 7 h, `h2` / `h1` = 2 h / 1 h avant; absent = `DEFAULT_REM` = `['eve']`) et un message libre `memoText` + `memoDate` + `memoTime`. UI: bloc « 🔔 Mes rappels » dans le formulaire de rendez-vous (`App.js`, sous le rappel client).
-- Serveur: dans `pushcheck` de `api/schedule-data.js` (même déclencheur QStash, 5 h à 18 h 50): envoie aux **deux appareils** quand l'échéance est passée depuis ≤ 60 min, une seule fois (clé `rem:<id>:<date>:<type>` dans `plombinvoice_push_sent_v1`, 800 max). Ignore annulés/terminés; `h1`/`h2` exigent une heure. Un rappel dont l'heure tombe hors de 5 h–18 h 30 ne part jamais. Clic → `/?open=<id>`. Le rappel « 30 min avant / Arrivé » existant reste inchangé.
+- Serveur: dans `pushcheck` de `api/schedule-data.js` (même déclencheur QStash, 5 h à 18 h 50): envoie aux **deux appareils** quand l'échéance est passée depuis ≤ 60 min, une seule fois (clé `rem:<id>:<date>:<type>` dans `plombinvoice_push_sent_v1`, 800 max). Ignore annulés/terminés; `h1`/`h2` exigent une heure. Un rappel dont l'heure tombe hors de 5 h–22 h 30 ne part jamais. Clic → `/?open=<id>`. Le rappel « 30 min avant / Arrivé » existant reste inchangé.
 
 ## Catalogue fournisseur → catalogue interne (déc. 2026)
 
@@ -353,3 +353,13 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Google Cloud / OAuth Gmail (déc. 2026)
 
 - Projet Google Cloud `plomberie-facturation` (compte info@plomberierevolution.ca): écran de consentement **Externe, En production** (nécessaire pour connecter la boîte gmail.com des ventes et pour que les jetons n'expirent pas après 7 jours). Branding: nom « Plomberie Révolution Facturation », accueil `https://plumbing-invoice.vercel.app`, confidentialité `/confidentialite.html` (`public/confidentialite.html`). Avertissement « application non validée » = normal (Avancé → Accéder à…).
+
+## Améliorations de fluidité (déc. 2026)
+
+- **Démarrage**: `Achats`, `Stock` et `Finances` sont chargés à la demande (`React.lazy` + `Suspense` dans `App.js`).
+- **Sécurité connexion**: `handleAuth(req, res, redis)` bloque 15 min après 5 mauvais mots de passe par IP (30 au total), Redis `plomb_login_fail_ip_*` / `plomb_login_fail_all`; `robots.txt` Disallow + `noindex` (meta + en-tête `X-Robots-Tag` dans `vercel.json`). Dépôt GitHub à passer en privé (réglage à faire par Bibe).
+- **Impression iPhone**: sur iOS, `printInvoice` ouvre la facture dans un onglet (blob) avec un bouton « Imprimer / PDF » (l'impression par iframe est ignorée sur iPhone).
+- **Liste ↔ rendez-vous**: bouton « ➕ Nouvelle liste de matériel » dans la fiche du rendez-vous (`newListForEvent`, `pendingLinkRef`: la prochaine analyse de notes y est reliée d'office, valide 2 h); sauvegarde d'une liste sans rendez-vous → relie d'office s'il n'y a qu'**un** rendez-vous (-7/+14 jours) au même client (`autoMatchEvent`).
+- **Historique « ↩ Charger »** met maintenant à jour la même entrée (`invoiceEditId`); « 📄 Enregistrer comme nouvelle copie » (`saveAsNewCopy`) pour repartir d'un modèle.
+- **Carte « ☀️ Aujourd'hui »** (`src/TodayCard.js`, haut de l'Agenda): rendez-vous du jour + bouton « articles à recommander » (stock sous le minimum, vers l'onglet Stock).
+- **Brouillon automatique**: la liste en cours (articles, client, adresse, description, marge, liens) est gardée dans `localStorage.invoiceDraft_v1` et restaurée au démarrage; effacée quand la liste devient vide (« Nouvelle facture »).
