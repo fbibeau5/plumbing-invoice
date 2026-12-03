@@ -823,18 +823,30 @@ export default function App() {
       </div>
     </body></html>`;
 
-    // Iframe invisible — seule méthode fiable sur iOS Safari
-    const iframe = document.createElement('iframe');
-    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:none;visibility:hidden;';
-    document.body.appendChild(iframe);
-    iframe.contentDocument.open();
-    iframe.contentDocument.write(html);
-    iframe.contentDocument.close();
-    iframe.contentWindow.focus();
-    setTimeout(() => {
-      iframe.contentWindow.print();
-      setTimeout(() => document.body.removeChild(iframe), 2000);
-    }, 300);
+    // Iframe hors écran (pas « visibility:hidden » ni 0×0: iOS récent n'imprime alors rien).
+    // Si l'impression échoue, on ouvre la facture dans un onglet (Partager → Imprimer / PDF).
+    const openFallback = () => {
+      try {
+        const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+        window.open(url, '_blank');
+      } catch (e) { /* rien de plus à faire */ }
+    };
+    try {
+      const iframe = document.createElement('iframe');
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:1000px;border:none;opacity:0;pointer-events:none;';
+      document.body.appendChild(iframe);
+      iframe.contentDocument.open();
+      iframe.contentDocument.write(html);
+      iframe.contentDocument.close();
+      setTimeout(() => {
+        try {
+          iframe.contentWindow.focus();
+          iframe.contentWindow.print();
+        } catch (e) { openFallback(); }
+        setTimeout(() => { try { document.body.removeChild(iframe); } catch (e) {} }, 60000);
+      }, 500);
+    } catch (e) { openFallback(); }
   };
 
   const C = THEMES[themeName] || THEMES.blue;
