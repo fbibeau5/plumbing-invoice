@@ -14,7 +14,7 @@ const CATALOG_KEY = 'revfact_custom_catalog_v1';
 const TTL = 60 * 60 * 24 * 365 * 5; // 5 ans
 
 export default async function handler(req, res) {
-  if (req.query && req.query.auth) return handleAuth(req, res);
+  if (req.query && req.query.auth) return handleAuth(req, res, redis);
   if (!requireAuth(req, res)) return;
 
   try {

@@ -885,6 +885,7 @@ export default function App() {
   };
   const [pwInput, setPwInput] = useState('');
   const [pwError, setPwError] = useState(false);
+  const [pwLocked, setPwLocked] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
   const [mobileView, setMobileView] = useState('mobile'); // 'mobile' | 'desktop'
   useEffect(() => {
@@ -1155,9 +1156,10 @@ export default function App() {
         window.location.reload(); // recharge pour que toutes les données se chargent avec la session
         return;
       }
+      setPwLocked(r.status === 429);
       setPwError(true);
       setPwInput('');
-    } catch (e) { setPwError(true); }
+    } catch (e) { setPwLocked(false); setPwError(true); }
     setPwBusy(false);
   };
 
@@ -1179,7 +1181,7 @@ export default function App() {
           autoFocus
           style={{ width: '100%', padding: '14px 16px', background: '#151e38', border: `2px solid ${pwError ? '#e74c3c' : '#2d3d6a'}`, borderRadius: 10, color: 'white', fontSize: 16, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box', marginBottom: 8 }}
         />
-        {pwError && <div style={{ color: '#e74c3c', fontSize: 13, marginBottom: 8 }}>Mot de passe incorrect</div>}
+        {pwError && <div style={{ color: '#e74c3c', fontSize: 13, marginBottom: 8 }}>{pwLocked ? "Trop d'essais. Réessaie dans 15 minutes." : 'Mot de passe incorrect'}</div>}
         <button onClick={handleLogin} style={{ width: '100%', padding: 14, background: '#1a6bb5', border: 'none', borderRadius: 10, color: 'white', fontSize: 16, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', marginTop: 8 }}>
           {pwBusy ? "Connexion…" : "Connexion →"}
         </button>
