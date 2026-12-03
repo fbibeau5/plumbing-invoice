@@ -63,7 +63,7 @@ const CAL_DAYS   = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 const CAL_MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 const EV_COLORS  = { scheduled:'#1a6bb5', completed:'#16a34a', cancelled:'#c0392b', pending:'#d97706' };
 const EV_LABELS  = { scheduled:'Planifié', completed:'Complété', cancelled:'Annulé', pending:'En attente' };
-const EMPTY_EV_FORM = { title:'', clientName:'', clientPhone:'', clientEmail:'', address:'', date:'', endDate:'', allDay:false, autoReminder:false, time:'09:00', duration:'2', notes:'', status:'scheduled', needsSignature:false };
+const EMPTY_EV_FORM = { title:'', clientName:'', clientPhone:'', clientEmail:'', address:'', date:'', endDate:'', allDay:false, autoReminder:false, myRem:['eve'], memoDate:'', memoTime:'', memoText:'', time:'09:00', duration:'2', notes:'', status:'scheduled', needsSignature:false };
 const EMPTY_SIG_STATE = { eventId: null, sigData: null };
 const dateStr = (y,m,d) => `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
 const daysInMonth = (y,m) => new Date(y,m+1,0).getDate();
@@ -993,7 +993,7 @@ export default function App() {
 
   const openEditEvent = (ev) => {
     setEditingEvId(ev.id);
-    setEvForm({ title:ev.title||'', clientName:ev.clientName||'', clientPhone:ev.clientPhone||'', clientEmail:ev.clientEmail||'', address:ev.address||'', lat:ev.lat||null, lon:ev.lon||null, date:ev.date||'', endDate:ev.endDate||'', allDay:!!ev.allDay || !ev.time, autoReminder:!!ev.autoReminder, autoReminderSentAt:ev.autoReminderSentAt||'', time:ev.time||'09:00', duration:ev.duration||'2', notes:ev.notes||'', status:ev.status||'scheduled', needsSignature:ev.needsSignature||false });
+    setEvForm({ title:ev.title||'', clientName:ev.clientName||'', clientPhone:ev.clientPhone||'', clientEmail:ev.clientEmail||'', address:ev.address||'', lat:ev.lat||null, lon:ev.lon||null, date:ev.date||'', endDate:ev.endDate||'', allDay:!!ev.allDay || !ev.time, autoReminder:!!ev.autoReminder, autoReminderSentAt:ev.autoReminderSentAt||'', myRem:Array.isArray(ev.myRem)?ev.myRem:['eve'], memoDate:ev.memoDate||'', memoTime:ev.memoTime||'', memoText:ev.memoText||'', time:ev.time||'09:00', duration:ev.duration||'2', notes:ev.notes||'', status:ev.status||'scheduled', needsSignature:ev.needsSignature||false });
     setShowEvForm(true);
   };
 
@@ -2796,6 +2796,33 @@ function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, even
           </label>
           {evForm.autoReminder && !evForm.clientEmail && <div style={{ fontSize:12, color:'#c0392b', marginTop:6 }}>Ajoute un courriel client pour que le rappel parte.</div>}
           {evForm.autoReminder && evForm.autoReminderSentAt && <div style={{ fontSize:12, color:'#16a34a', marginTop:6 }}>✅ Rappel envoyé le {new Date(evForm.autoReminderSentAt).toLocaleDateString('fr-CA', { day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' })}</div>}
+        </div>
+        <div style={{ marginBottom:12, padding:'10px 12px', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8 }}>
+          <div style={{ fontSize:14, fontWeight:700, color:C.text, marginBottom:6 }}>🔔 Mes rappels (notification sur les 2 téléphones)</div>
+          {[['eve','La veille à 17 h',false],['morning','Le jour même à 7 h',false],['h2','2 heures avant',true],['h1','1 heure avant',true]].map(([k,label,needsTime]) => {
+            const dis = needsTime && !!evForm.allDay;
+            const on = (evForm.myRem||[]).includes(k) && !dis;
+            return (
+              <label key={k} style={{ display:'flex', alignItems:'center', gap:10, padding:'4px 0', cursor: dis ? 'default' : 'pointer', opacity: dis ? 0.5 : 1 }}>
+                <input type="checkbox" disabled={dis} checked={on} onChange={e => setEvForm(p => { const cur = p.myRem || []; return { ...p, myRem: e.target.checked ? [...cur.filter(x => x !== k), k] : cur.filter(x => x !== k) }; })} style={{ width:18, height:18, accentColor:C.accent }} />
+                <span style={{ fontSize:14, color:C.text }}>{label}{dis ? ' (il faut une heure)' : ''}</span>
+              </label>
+            );
+          })}
+          <div style={{ fontSize:12, fontWeight:700, color:C.textMuted, margin:'10px 0 4px' }}>📝 Message libre (ex. « apporter le coude 2 po »)</div>
+          <input type="text" value={evForm.memoText||''} placeholder="Message du rappel" onChange={e => { const v = e.target.value; setEvForm(p => {
+            let d = p.memoDate, t = p.memoTime;
+            if (v && !d && p.date) { const [yy,mm,dd] = p.date.split('-').map(Number); d = new Date(Date.UTC(yy, mm-1, dd-1)).toISOString().slice(0,10); }
+            if (v && !t) t = '15:00';
+            return { ...p, memoText: v, memoDate: d, memoTime: t };
+          }); }} style={{ width:'100%', boxSizing:'border-box', padding:'10px 12px', fontSize:15, fontFamily:'inherit', background:C.bg, color:C.text, border:`1px solid ${C.border}`, borderRadius:8 }} />
+          {evForm.memoText && (
+            <div style={{ display:'flex', gap:8, marginTop:8 }}>
+              <input type="date" value={evForm.memoDate||''} onChange={e => f('memoDate', e.target.value)} style={{ flex:1, minWidth:0, padding:'10px 12px', fontSize:15, fontFamily:'inherit', background:C.bg, color:C.text, border:`1px solid ${C.border}`, borderRadius:8 }} />
+              <input type="time" value={evForm.memoTime||''} onChange={e => f('memoTime', e.target.value)} style={{ flex:1, minWidth:0, padding:'10px 12px', fontSize:15, fontFamily:'inherit', background:C.bg, color:C.text, border:`1px solid ${C.border}`, borderRadius:8 }} />
+            </div>
+          )}
+          {evForm.memoText && evForm.memoTime && (evForm.memoTime < '05:00' || evForm.memoTime > '18:30') && <div style={{ fontSize:12, color:'#c0392b', marginTop:6 }}>Les rappels partent seulement entre 5 h et 18 h 30. Choisis une heure dans cette plage.</div>}
         </div>
         <AddressInput C={C} value={evForm.address} onChange={(address, geo) => setEvForm(p => ({ ...p, address, lat: geo ? geo.lat : null, lon: geo ? geo.lon : null }))} />
         <div style={{ marginBottom:12 }}>

@@ -15,6 +15,7 @@ const PUSH_SUBS_KEY = 'plombinvoice_push_subs_v1';
 const CLIENT_REM_KEY = 'plombinvoice_client_reminders_sent_v1'; // « id:date » des rappels clients déjà envoyés
 const PUSH_SENT_KEY = 'plombinvoice_push_sent_v1'; // ids de rendez-vous déjà notifiés
 const LOG_KEY = 'plombinvoice_schedule_log_v1'; // journal des modifications de l'horaire (300 max, le plus récent d'abord)
+const DEFAULT_REM = ['eve']; // rappels par défaut d'un rendez-vous: la veille à 17 h
 const LEAD_MIN = 15; // on prévient jusqu'à 15 min avant le début
 
 // Clés VAPID générées une seule fois et gardées dans Redis (aucune variable d'environnement à saisir)
@@ -90,6 +91,31 @@ export default async function handler(req, res) {
             sent.add(e.id + ':' + date); results.push({ id: e.id, ...r });
           }
 
+          // Rappels personnalisés par rendez-vous (veille 17 h, matin 7 h, 1 h / 2 h avant) + message libre à une heure précise.
+          // Envoyés aux deux appareils, une seule fois chacun, dans l'heure qui suit l'échéance (le déclencheur passe toutes les 10 min, de 5 h à 18 h 50).
+          const dayIdx = (d) => { const [yy, mm, dd] = d.split('-').map(Number); return Math.floor(Date.UTC(yy, mm - 1, dd) / 86400000); };
+          const nowAbs = dayIdx(date) * 1440 + min;
+          const toMin = (t) => { const [hh, mi] = String(t || '').split(':').map(Number); return (hh || 0) * 60 + (mi || 0); };
+          let remNotified = 0;
+          for (const e of events) {
+            if (!e.date || e.status === 'cancelled' || e.status === 'completed') continue;
+            const keys = Array.isArray(e.myRem) ? e.myRem : DEFAULT_REM;
+            const when = e.allDay || !e.time ? '' : e.time + ' · ';
+            const items = [];
+            if (keys.includes('eve')) items.push({ k: 'eve', at: (dayIdx(e.date) - 1) * 1440 + 17 * 60, title: `Demain ${when}${e.title}` });
+            if (keys.includes('morning')) items.push({ k: 'morning', at: dayIdx(e.date) * 1440 + 7 * 60, title: `Aujourd'hui ${when}${e.title}` });
+            if (e.time && !e.allDay && keys.includes('h2')) items.push({ k: 'h2', at: dayIdx(e.date) * 1440 + toMin(e.time) - 120, title: `Dans 2 h · ${e.time} · ${e.title}` });
+            if (e.time && !e.allDay && keys.includes('h1')) items.push({ k: 'h1', at: dayIdx(e.date) * 1440 + toMin(e.time) - 60, title: `Dans 1 h · ${e.time} · ${e.title}` });
+            if (e.memoText && e.memoDate && e.memoTime) items.push({ k: 'memo:' + e.memoDate + ':' + e.memoTime, at: dayIdx(e.memoDate) * 1440 + toMin(e.memoTime), title: `🔔 ${e.title}`, body: e.memoText });
+            for (const it of items) {
+              const key = 'rem:' + e.id + ':' + e.date + ':' + it.k;
+              const late = nowAbs - it.at;
+              if (late < 0 || late > 60 || sent.has(key)) continue;
+              await sendAll({ title: it.title, body: it.body || ((e.address ? e.address + ' — ' : '') + 'Appuie pour ouvrir'), tag: 'rem-' + e.id + '-' + it.k, url: '/?open=' + encodeURIComponent(e.id) });
+              sent.add(key); remNotified++;
+            }
+          }
+
           // Rappel de départ: pointé « Arrivé » mais pas « Parti » une fois l'heure de fin prévue passée (ou 30 min après l'arrivée si on arrive en retard)
           const lastLog = (e) => (e.timeLog || [])[(e.timeLog || []).length - 1];
           const endDue = events.filter(e => e.date <= date && (e.endDate || e.date) >= date && e.time && !e.allDay && e.status !== 'cancelled' && e.status !== 'completed' && !sent.has('end:' + e.id + ':' + date)).filter(e => {
@@ -108,7 +134,7 @@ export default async function handler(req, res) {
             await sendAll({ title: `Tu as quitté ${e.title}?`, body: 'Appuie pour pointer « Parti »', tag: 'end-' + e.id, url: '/?leave=' + encodeURIComponent(e.id) }, '', l.w || '');
             sent.add('end:' + e.id + ':' + date); leaveNotified++;
           }
-          if (due.length || endDue.length) await redis.set(PUSH_SENT_KEY, [...sent].slice(-400));
+          if (due.length || endDue.length || remNotified) await redis.set(PUSH_SENT_KEY, [...sent].slice(-800));
 
           // Rappels automatiques aux clients (courriel): la veille, entre 17 h et 19 h (Toronto), si l'interrupteur du rendez-vous est activé
           let clientReminders = 0; const clientErrors = [];
@@ -135,7 +161,7 @@ export default async function handler(req, res) {
           // Rappel mensuel des relevés (Finances)
           let finReminder = false;
           try { finReminder = await financeReminder(redis, sendAll, date, min); } catch (err) { console.error('finance reminder error:', err); }
-          return res.status(200).json({ ok: true, date, min, finReminder, checked: events.length, notified: results.length, leaveNotified, devices: results.length ? results[0].devices : undefined, clientReminders, clientErrors });
+          return res.status(200).json({ ok: true, date, min, finReminder, checked: events.length, notified: results.length, leaveNotified, remNotified, devices: results.length ? results[0].devices : undefined, clientReminders, clientErrors });
 
     } catch (e) { console.error('pushcheck error:', e); return res.status(500).json({ error: e.message }); }
   }
