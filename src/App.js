@@ -13,11 +13,11 @@ import ScheduleLog from "./ScheduleLog";
 import { WhoPrompt, getWho } from "./Identity";
 import { findOverlaps, fmtTime } from "./overlap";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./SupplierRefs";
-import Achats from "./Achats";
-import Stock from "./Stock";
-import Finances from "./Finances";
 import StockDeduct from "./StockDeduct";
 import EventExtras from "./EventExtras";
+const Achats = React.lazy(() => import("./Achats")); // chargé à l'ouverture de l'onglet (démarrage plus rapide)
+const Stock = React.lazy(() => import("./Stock")); // chargé à l'ouverture de l'onglet (démarrage plus rapide)
+const Finances = React.lazy(() => import("./Finances")); // chargé à l'ouverture de l'onglet (démarrage plus rapide)
 
 // Si le serveur répond « non connecté » (session expirée), on revient à l'écran de connexion
 if (typeof window !== 'undefined' && !window.__plombFetch) {
@@ -1695,9 +1695,9 @@ export default function App() {
 
           {/* HISTORY TAB - mobile */}
           {showShopping && <ShoppingList C={C} items={invoiceItems} title={[clientName, jobDesc].filter(Boolean).join(' — ')} onClose={() => setShowShopping(false)} />}
-          {tab === 'achats' && <Achats C={C} isMobile={true} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onCreateProduct={createProductFromSupplier} categories={Object.keys(CAT_COLORS)} events={listSchedule} />}
-          {tab === 'stock' && <Stock C={C} catalog={{ ...PRODUCTS, ...customProducts }} />}
-          {tab === 'finances' && <Finances C={C} isMobile={true} />}
+          {tab === 'achats' && <React.Suspense fallback={<div style={{ padding: 24, color: C.textMuted }}>Chargement…</div>}><Achats C={C} isMobile={true} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onCreateProduct={createProductFromSupplier} categories={Object.keys(CAT_COLORS)} events={listSchedule} /></React.Suspense>}
+          {tab === 'stock' && <React.Suspense fallback={<div style={{ padding: 24, color: C.textMuted }}>Chargement…</div>}><Stock C={C} catalog={{ ...PRODUCTS, ...customProducts }} /></React.Suspense>}
+          {tab === 'finances' && <React.Suspense fallback={<div style={{ padding: 24, color: C.textMuted }}>Chargement…</div>}><Finances C={C} isMobile={true} /></React.Suspense>}
           {tab === 'history' && (
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
@@ -2360,9 +2360,9 @@ export default function App() {
 
         {/* HISTORY TAB */}
         {showShopping && <ShoppingList C={C} items={invoiceItems} title={[clientName, jobDesc].filter(Boolean).join(' — ')} onClose={() => setShowShopping(false)} />}
-          {tab === "achats" && <Achats C={C} isMobile={false} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onCreateProduct={createProductFromSupplier} categories={Object.keys(CAT_COLORS)} events={listSchedule} />}
-          {tab === "stock" && <Stock C={C} catalog={{ ...PRODUCTS, ...customProducts }} />}
-          {tab === "finances" && <Finances C={C} isMobile={false} />}
+          {tab === "achats" && <React.Suspense fallback={<div style={{ padding: 24, color: C.textMuted }}>Chargement…</div>}><Achats C={C} isMobile={false} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onCreateProduct={createProductFromSupplier} categories={Object.keys(CAT_COLORS)} events={listSchedule} /></React.Suspense>}
+          {tab === "stock" && <React.Suspense fallback={<div style={{ padding: 24, color: C.textMuted }}>Chargement…</div>}><Stock C={C} catalog={{ ...PRODUCTS, ...customProducts }} /></React.Suspense>}
+          {tab === "finances" && <React.Suspense fallback={<div style={{ padding: 24, color: C.textMuted }}>Chargement…</div>}><Finances C={C} isMobile={false} /></React.Suspense>}
         {tab === "history" && (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
