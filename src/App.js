@@ -2,6 +2,7 @@ import React, { useState, useRef, useCallback, useEffect } from "react";
 import ShoppingList from "./ShoppingList";
 import AgendaList from "./AgendaList";
 import { SupplierSuggest, useAllSupplierItems } from './SupplierToCatalog';
+import LinkToEvent from './LinkToEvent';
 import ToInvoice from "./ToInvoice";
 import AddressInput from "./AddressInput";
 import { eventDays, dayLabel, isMultiDay, multiDaySlots, multiDayBars } from "./multiDay";
@@ -257,6 +258,8 @@ export default function App() {
   const [editingCode, setEditingCode] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [pendingReview, setPendingReview] = useState([]); // items needing user selection
+  const [invoiceEventId, setInvoiceEventId] = useState(''); // rendez-vous auquel la liste de matériel est ajoutée
+  const [invoiceEntryId, setInvoiceEntryId] = useState(null); // dernière sauvegarde (historique) de la liste en cours
   const supplierRows = useAllSupplierItems(pendingReview.length > 0); // catalogue fournisseurs (propositions pour les items à confirmer)
   const [categoryMargins, setCategoryMargins] = useState(() => {
     try { return JSON.parse(localStorage.getItem('categoryMargins') || 'null') || { ...DEFAULT_MARGINS }; } catch(e) { return { ...DEFAULT_MARGINS }; }
@@ -316,7 +319,7 @@ export default function App() {
   React.useEffect(() => { listSchedule.forEach(function(ev){ checkAgreementStatus(ev.id); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => { registerSW(); }, []);
 
-  const saveToHistory = (items, client, job, num, bonus = 0) => {
+  const saveToHistory = (items, client, job, num, bonus = 0, eventId = '') => {
     if (!items || items.length === 0) return;
     const subBase = items.reduce((s, i) => s + i.qty * i.product.sell, 0);
     const sub = subBase * (1 + bonus);
@@ -330,7 +333,9 @@ export default function App() {
       subtotal: sub,
       total: sub * (1 + TPS + TVQ),
       margeBonus: bonus,
+      ...(eventId ? { eventId } : {}),
     };
+    setInvoiceEntryId(entry.id);
     const updated = [entry, ...listHistory]; // pas de limite
     setListHistory(updated);
     localStorage.setItem('listHistory', JSON.stringify(updated));
@@ -344,9 +349,29 @@ export default function App() {
 
   const handleSaveInvoice = () => {
     if (!invoiceItems || invoiceItems.length === 0) return;
-    saveToHistory(invoiceItems, clientName, jobDesc, invoiceNum, margeBonus);
+    saveToHistory(invoiceItems, clientName, jobDesc, invoiceNum, margeBonus, invoiceEventId);
     setInvoiceSaved(true);
     setTimeout(() => setInvoiceSaved(false), 3000);
+  };
+
+  // « 📅 Ajouter au rendez-vous »: relie la liste en cours à un rendez-vous (ou la retire avec evId = '')
+  const linkInvoiceToEvent = (evId) => {
+    setInvoiceEventId(evId);
+    const ev = evId ? listSchedule.find(e => e.id === evId) : null;
+    let client = clientName;
+    if (ev) { // client et adresse du rendez-vous, seulement s'ils sont vides
+      if (!clientName.trim() && ev.clientName) { client = ev.clientName; setClientName(ev.clientName); }
+      if (!jobAddress.trim() && ev.address) setJobAddress(ev.address);
+    }
+    const entry = invoiceEntryId && listHistory.find(e => e.id === invoiceEntryId);
+    if (entry) {
+      const f = { eventId: evId };
+      if (ev && !String(entry.clientName || '').trim() && client) f.clientName = client;
+      updateHistoryEntry(entry.id, f);
+    } else if (evId && invoiceItems.length > 0) {
+      saveToHistory(invoiceItems, client, jobDesc, invoiceNum, margeBonus, evId); // la liste n'était pas encore sauvegardée: on la sauvegarde reliée
+    }
+    refreshJobCosts();
   };
 
   const deleteFromHistory = (id) => {
@@ -386,6 +411,7 @@ export default function App() {
     setParsing(true);
     setParseError(null);
     setPendingReview([]);
+    setInvoiceEventId(''); setInvoiceEntryId(null); // nouvelle liste: pas encore reliée à un rendez-vous
     try {
       const parsed = await parseNotesWithAI(notesText, customProducts);
       const allProducts = { ...PRODUCTS, ...customProducts };
@@ -1298,6 +1324,7 @@ export default function App() {
                 <button onClick={saveToWeeklyReport} disabled={invoiceItems.length === 0} style={{ padding: 15, background: invoiceItems.length === 0 ? C.inputBg : '#16a34a', border: 'none', borderRadius: 10, color: invoiceItems.length === 0 ? C.textLight : 'white', cursor: invoiceItems.length === 0 ? 'not-allowed' : 'pointer', fontFamily: 'inherit', fontSize: 15, fontWeight: 700 }}>
                   📊 Ajouter au rapport semaine
                 </button>
+                <LinkToEvent C={C} events={listSchedule} value={invoiceEventId} onPick={linkInvoiceToEvent} />
                 <button onClick={handleSaveInvoice} disabled={invoiceItems.length === 0} style={{ padding: 15, background: invoiceItems.length === 0 ? C.inputBg : (invoiceSaved ? '#16a34a' : '#0f4c8a'), border: 'none', borderRadius: 10, color: invoiceItems.length === 0 ? C.textLight : 'white', cursor: invoiceItems.length === 0 ? 'not-allowed' : 'pointer', fontFamily: 'inherit', fontSize: 15, fontWeight: 700, transition: 'background 0.3s' }}>
                   {invoiceSaved ? '✅ Sauvegardé !' : '💾 Sauvegarder la facture'}
                 </button>
@@ -1308,7 +1335,7 @@ export default function App() {
                   🛒 Liste d'achats
                 </button>
                 {invoiceItems.length > 0 && (
-                  <button onClick={() => { if (window.confirm('Effacer la liste actuelle et commencer une nouvelle facture?')) { setInvoiceItems([]); setClientName(''); setJobAddress(''); setJobDesc(''); setInvoiceNum('001'); setMargeBonus(0); setInvoiceSaved(false); setTab('parse'); } }} style={{ padding: 12, background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 10, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, touchAction: 'manipulation' }}>
+                  <button onClick={() => { if (window.confirm('Effacer la liste actuelle et commencer une nouvelle facture?')) { setInvoiceItems([]); setClientName(''); setJobAddress(''); setJobDesc(''); setInvoiceNum('001'); setMargeBonus(0); setInvoiceSaved(false); setInvoiceEventId(''); setInvoiceEntryId(null); setTab('parse'); } }} style={{ padding: 12, background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 10, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, touchAction: 'manipulation' }}>
                     🗑️ Nouvelle facture
                   </button>
                 )}
@@ -2116,6 +2143,7 @@ export default function App() {
               <button onClick={saveToWeeklyReport} disabled={invoiceItems.length === 0} style={{ padding: "10px 20px", background: invoiceItems.length === 0 ? C.inputBg : "#16a34a", border: "none", borderRadius: 6, color: invoiceItems.length === 0 ? C.textLight : "white", cursor: invoiceItems.length === 0 ? "not-allowed" : "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 600 }}>
                 📊 Ajouter au rapport semaine
               </button>
+              <div style={{ flexBasis: "100%", maxWidth: 520 }}><LinkToEvent C={C} events={listSchedule} value={invoiceEventId} onPick={linkInvoiceToEvent} /></div>
               <button onClick={handleSaveInvoice} disabled={invoiceItems.length === 0} style={{ padding: "10px 20px", background: invoiceItems.length === 0 ? C.inputBg : (invoiceSaved ? '#16a34a' : '#0f4c8a'), border: "none", borderRadius: 6, color: invoiceItems.length === 0 ? C.textLight : "white", cursor: invoiceItems.length === 0 ? "not-allowed" : "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, transition: 'background 0.3s' }}>
                 {invoiceSaved ? '✅ Sauvegardé !' : '💾 Sauvegarder la facture'}
               </button>
@@ -2126,7 +2154,7 @@ export default function App() {
                 🛒 Liste d'achats
               </button>
               {invoiceItems.length > 0 && (
-                <button onClick={() => { if (window.confirm('Effacer la liste actuelle et commencer une nouvelle facture?')) { setInvoiceItems([]); setClientName(''); setJobAddress(''); setJobDesc(''); setInvoiceNum('001'); setMargeBonus(0); setInvoiceSaved(false); setTab('parse'); } }} style={{ padding: "10px 16px", background: "transparent", border: `1px solid ${C.border}`, borderRadius: 6, color: C.textMuted, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
+                <button onClick={() => { if (window.confirm('Effacer la liste actuelle et commencer une nouvelle facture?')) { setInvoiceItems([]); setClientName(''); setJobAddress(''); setJobDesc(''); setInvoiceNum('001'); setMargeBonus(0); setInvoiceSaved(false); setInvoiceEventId(''); setInvoiceEntryId(null); setTab('parse'); } }} style={{ padding: "10px 16px", background: "transparent", border: `1px solid ${C.border}`, borderRadius: 6, color: C.textMuted, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
                   🗑️ Nouvelle facture
                 </button>
               )}

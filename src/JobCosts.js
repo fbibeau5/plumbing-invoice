@@ -68,11 +68,11 @@ export default function JobCosts({ ev, C }) {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <div style={cell}><div style={lab}>Heures</div><div style={val}>{hours ? fmtDur(hours) : "—"}</div></div>
         <div style={cell}><div style={lab}>Matériel ({rcs.length} reçu{rcs.length > 1 ? "s" : ""})</div><div style={val}>{rcs.length ? money(mat) : "—"}</div></div>
-        <div style={cell}><div style={lab}>Facturé (avant taxes)</div><div style={val}>{invs.length ? money(billed) : "—"}</div></div>
+        <div style={cell}><div style={lab}>Matériel à charger ({invs.length} liste{invs.length > 1 ? "s" : ""}, avant taxes)</div><div style={val}>{invs.length ? money(billed) : "—"}</div></div>
       </div>
       {invs.length > 0 && rcs.length > 0 && (
         <div style={{ fontSize: 12, marginTop: 6, color: billed - mat >= 0 ? "#16a34a" : "#c0392b", fontWeight: 700 }}>
-          Facturé − matériel : {money(billed - mat)}
+          À charger − matériel acheté : {money(billed - mat)}
         </div>
       )}
       {rcs.length > 0 && (
