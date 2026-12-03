@@ -825,6 +825,19 @@ export default function App() {
 
     // Iframe hors écran (pas « visibility:hidden » ni 0×0: iOS récent n'imprime alors rien).
     // Si l'impression échoue, on ouvre la facture dans un onglet (Partager → Imprimer / PDF).
+    // iPhone/iPad: l'impression dans un iframe est ignorée en silence (surtout dans l'app installée) et window.open
+    // n'est permis que pendant le toucher → on ouvre tout de suite la facture dans un onglet avec un bouton « Imprimer / PDF ».
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (isIOS) {
+      const bar = '<style>@media print{.ios-bar{display:none!important}}</style><div class="ios-bar" style="position:sticky;top:0;background:#0c2240;padding:10px;text-align:center"><button onclick="window.print()" style="padding:12px 22px;font-size:16px;font-weight:700;border:none;border-radius:8px;background:#1a6bb5;color:#fff">🖨️ Imprimer / PDF</button></div>';
+      const page = html.replace('<body>', '<body>' + bar);
+      try {
+        const url = URL.createObjectURL(new Blob([page], { type: 'text/html;charset=utf-8' }));
+        const w = window.open(url, '_blank');
+        if (!w) window.location.href = url;
+      } catch (e) { window.location.href = 'data:text/html;charset=utf-8,' + encodeURIComponent(page); }
+      return;
+    }
     const openFallback = () => {
       try {
         const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
