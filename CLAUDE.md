@@ -349,3 +349,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Grille du mois sur téléphone: titres (déc. 2026)
 
 - Grille mobile de l'Agenda (`App.js`, bloc « Grille calendrier »): chaque jour affiche le **titre** des rendez-vous comme TimeTree (plus de points/traits). Rendez-vous de plusieurs jours = barre pleine avec le titre au premier jour de chaque semaine (déborde sur les jours suivants de la barre); rendez-vous d'un jour = pastille teintée (couleur de statut), titre coupé sans « … »; barré si annulé. 4 lignes max par jour puis « +N ». Le bureau affichait déjà les titres (inchangé).
+
+## Google Cloud / OAuth Gmail (déc. 2026)
+
+- Projet Google Cloud `plomberie-facturation` (compte info@plomberierevolution.ca): écran de consentement **Externe, En production** (nécessaire pour connecter la boîte gmail.com des ventes et pour que les jetons n'expirent pas après 7 jours). Branding: nom « Plomberie Révolution Facturation », accueil `https://plumbing-invoice.vercel.app`, confidentialité `/confidentialite.html` (`public/confidentialite.html`). Avertissement « application non validée » = normal (Avancé → Accéder à…).
