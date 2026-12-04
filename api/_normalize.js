@@ -8,6 +8,7 @@ const SUP_INDEX_KEY = 'plombinvoice_supplier_index_v1';
 const supItemsKey = (slug) => `plombinvoice_supplier_items_v1_${slug}`;
 const CUSTOM_CATALOG_KEY = 'revfact_custom_catalog_v1';
 const NAMES_KEY = 'plombinvoice_std_names_v1'; // noms standards déjà utilisés (pour rester cohérent)
+const TR_KEY = 'plombinvoice_translator_v1';
 const LOCK_KEY = 'plombinvoice_normalize_lock';
 
 const BATCH = 25;
@@ -131,7 +132,16 @@ export async function mergeSuppliers(redis) {
 }
 
 // Deuxième passe: cherche activement l'équivalent dans le catalogue Révolution pour les items non reliés
-async function askMatches(catalogText, items) {
+// Règles du Traducteur (explications de Bibe) → texte pour le prompt. Chaque item porte son fournisseur (« f »).
+async function loadRulesText(redis, sIndex) {
+  let rules = [];
+  try { rules = (await redis.get(TR_KEY)) || []; } catch (e) { /* optionnel */ }
+  if (!rules.length) return '';
+  const lines = rules.slice(0, 300).map((r) => `- ${r.sl === '*' ? '[tous les fournisseurs]' : '[' + ((sIndex[r.sl] || {}).name || r.sl) + ']'} « ${r.t} » = ${r.m}`);
+  return "\n\nGLOSSAIRE DE BIBE (explications vérifiées par le plombier — elles ont PRIORITÉ sur tes suppositions; une règle [Fournisseur] ne vaut que pour les items dont « f » est ce fournisseur, une règle [tous les fournisseurs] vaut partout, et un terme peut parfois s'utiliser pareil chez un autre fournisseur):\n" + lines.join('\n');
+}
+
+async function askMatches(catalogText, items, glossary = '') {
   const rules = `Tu relies des items de fournisseurs de plomberie (Québec) au catalogue Plomberie Révolution.
 Pour chaque item, trouve le produit du catalogue qui est le MÊME article (même type, même dimension, même matériau). Ignore la marque, la langue (anglais/français), l'ordre des mots et les codes fournisseur.
 Repères: « ABS » = catégorie ROUGH ABS; « PVC » = produits dont le nom contient PVC (catégorie FOND DE TERRE); « BNQ » = FOND DE TERRE avec dimension BNQ; « PEX » = ROUGH PEX; « Uponor » = ROUGH UPONOR; « ProPress/cuivre » = ROUGH PROPRESS; fonte = FONTE. Dimensions: 1.5 = 1 1/2 po, Demi = 1/2 po, Trois-Quart = 3/4 po, POUCE = 1 po. Coude 90 = 90° elbow, TY = sanitary tee, Y = wye, Longueur = pipe length, Coupling = coupling.
@@ -152,7 +162,7 @@ Réponds UNIQUEMENT par un tableau JSON: [{"i": numéro, "match": code du catalo
         role: 'user',
         content: [
           { type: 'text', text: rules + '\n\nCATALOGUE PLOMBERIE RÉVOLUTION (code|nom|dimension|catégorie):\n' + catalogText, cache_control: { type: 'ephemeral' } },
-          { type: 'text', text: 'ITEMS:\n' + JSON.stringify(items.map((it, i) => ({ i, d: it.d || '', std: it.s || '', c: it.c || '' }))) },
+          { type: 'text', text: 'ITEMS:\n' + JSON.stringify(items.map((it, i) => ({ i, f: it._f || '', d: it.d || '', std: it.s || '', c: it.c || '' }))) + glossary },
         ],
       }],
     }),
@@ -172,7 +182,7 @@ async function loadCatalog(redis) {
   return all;
 }
 
-async function askClaude(catalogText, usedNames, items) {
+async function askClaude(catalogText, usedNames, items, glossary = '') {
   const rules = `Tu normalises le catalogue d'items facturés par des fournisseurs de plomberie (Québec) pour un entrepreneur plombier.
 Pour CHAQUE item reçu, retourne un objet. Réponds UNIQUEMENT par un tableau JSON (sans texte, sans backticks):
 [{"i": numéro de l'item, "match": code du catalogue Plomberie Révolution si c'est le MÊME produit (même type ET même dimension/matière), sinon null, "std": nom standard français, "desc": description courte, "cat": catégorie}]
@@ -204,7 +214,7 @@ Règles:
               text:
                 'NOMS DÉJÀ UTILISÉS:\n' + JSON.stringify(usedNames) +
                 '\n\nITEMS (i, code fournisseur, description, unité):\n' +
-                JSON.stringify(items.map((it, i) => ({ i, code: it.c || '', d: it.d || '', u: it.u || '' }))),
+                JSON.stringify(items.map((it, i) => ({ i, f: it._f || '', code: it.c || '', d: it.d || '', u: it.u || '' }))) + glossary,
             },
           ],
         },
@@ -220,12 +230,12 @@ Règles:
 
 
 // Passe 2: items nommés mais non reliés au catalogue Révolution (une seule fois par item: it.rm)
-async function runRematch(redis, sIndex, catalog, catalogText, started, budgetMs) {
+async function runRematch(redis, sIndex, catalog, catalogText, started, budgetMs, glossary = '') {
   const todo = [];
   let remainingTotal = 0;
   for (const slug of Object.keys(sIndex)) {
     const items = (await redis.get(supItemsKey(slug))) || [];
-    for (const it of items) if (!it.sc && !it.rm) { remainingTotal++; if (todo.length < 60 * PARALLEL) todo.push({ slug, it }); }
+    for (const it of items) if (!it.sc && !it.rm && !it.ig) { remainingTotal++; if (todo.length < 60 * PARALLEL) todo.push({ slug, it }); }
   }
   if (!todo.length) return { processed: 0, remaining: 0, phase: 'rematch' };
   const groups = [];
@@ -235,7 +245,7 @@ async function runRematch(redis, sIndex, catalog, catalogText, started, budgetMs
   await Promise.all(groups.map(async (g) => {
     try {
       if (Date.now() - started > budgetMs) return;
-      const out = await askMatches(catalogText, g.map((x) => x.it));
+      const out = await askMatches(catalogText, g.map((x) => ({ ...x.it, _f: (sIndex[x.slug] || {}).name || x.slug })), glossary);
       const byI = new Map(out.map((o) => [o.i, o.match]));
       g.forEach((src, i) => { if (byI.has(i)) results.push({ slug: src.slug, k: src.it.k, code: byI.get(i) }); });
     } catch (e) { errors.push(e.message); }
@@ -287,6 +297,7 @@ export async function runNormalize(redis, started, budgetMs = 45000) {
     const catalogText = Object.values(catalog).map((p) => `${p.code}|${p.name}|${dimText(p.dim)}|${p.category}`).join('\n');
     const usedNames = ((await redis.get(NAMES_KEY)) || []).slice(0, 400);
     await revalidate(redis, sIndex, catalog).catch(() => {});
+    const glossary = await loadRulesText(redis, sIndex);
 
     // Items sans nom standard, tous fournisseurs confondus
     const todo = [];
@@ -295,7 +306,7 @@ export async function runNormalize(redis, started, budgetMs = 45000) {
       const items = (await redis.get(supItemsKey(slug))) || [];
       for (const it of items) if (!it.s) { remainingTotal++; if (todo.length < BATCH * PARALLEL) todo.push({ slug, it }); }
     }
-    if (!todo.length) return runRematch(redis, sIndex, catalog, catalogText, started, budgetMs);
+    if (!todo.length) return runRematch(redis, sIndex, catalog, catalogText, started, budgetMs, glossary);
 
     const groups = [];
     for (let i = 0; i < todo.length; i += BATCH) groups.push(todo.slice(i, i + BATCH));
@@ -305,7 +316,7 @@ export async function runNormalize(redis, started, budgetMs = 45000) {
       groups.map(async (g) => {
         try {
           if (Date.now() - started > budgetMs) return;
-          const out = await askClaude(catalogText, usedNames, g.map((x) => x.it));
+          const out = await askClaude(catalogText, usedNames, g.map((x) => ({ ...x.it, _f: (sIndex[x.slug] || {}).name || x.slug })), glossary);
           for (const o of out) {
             const src = g[o.i];
             if (!src) continue;

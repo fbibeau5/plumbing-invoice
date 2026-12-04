@@ -8,6 +8,8 @@ const redis = new Redis({
 
 // Index = liste des reçus SANS la photo (léger). Chaque photo est stockée à part.
 const INDEX_KEY = 'plombinvoice_receipts_v1';
+const TR_KEY = 'plombinvoice_translator_v1'; // règles du Traducteur: [{id, t, m, sl ('*' = tous), at}]
+const fold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const photoKey = (id) => `plombinvoice_receipt_photo_${id}`;
 
 
@@ -62,6 +64,9 @@ export default async function handler(req, res) {
           }
         }
         return res.status(200).json({ photo });
+      }
+      if (req.query && req.query.translator) {
+        return res.status(200).json((await redis.get(TR_KEY)) || []);
       }
       if (req.query && req.query.suppliers) {
         return res.status(200).json((await redis.get('plombinvoice_supplier_index_v1')) || {});
@@ -175,6 +180,52 @@ export default async function handler(req, res) {
         if (price === null) return res.status(404).json({ error: 'Item introuvable' });
         await redis.set(key, items);
         return res.status(200).json({ ok: true, p: price });
+      }
+
+      if (action === 'trAdd') {
+        // Règle du Traducteur: « terme » = explication, pour un fournisseur ou pour tous ('*').
+        // Les items non reliés qui contiennent le terme sont remis à zéro pour être relus par l'IA au prochain passage de normalisation.
+        const b = body || {};
+        const t = String(b.t || '').trim().slice(0, 60);
+        const m = String(b.m || '').trim().slice(0, 300);
+        const sl = b.sl === '*' ? '*' : String(b.sl || '').replace(/[^a-z0-9-]/g, '');
+        if (!t || !m || !sl) return res.status(400).json({ error: 'Terme, explication et fournisseur requis' });
+        const rules = (await redis.get(TR_KEY)) || [];
+        const rule = { id: 'tr_' + Date.now().toString(36), t, m, sl, at: new Date().toISOString().slice(0, 10) };
+        await redis.set(TR_KEY, [rule, ...rules].slice(0, 1000));
+        const idx = (await redis.get('plombinvoice_supplier_index_v1')) || {};
+        const re = new RegExp('(^|[^a-z0-9])' + fold(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z0-9]|$)');
+        let reset = 0;
+        for (const slug of sl === '*' ? Object.keys(idx) : [sl]) {
+          const key = 'plombinvoice_supplier_items_v1_' + slug;
+          const items = (await redis.get(key)) || [];
+          let ch = false;
+          for (const it of items) {
+            if (it.sc || it.man || !re.test(fold(it.d))) continue;
+            it.s = null; it.sd = ''; it.rm = false; it.ig = false; ch = true; reset++;
+          }
+          if (ch) await redis.set(key, items);
+        }
+        return res.status(200).json({ ok: true, rule, reset });
+      }
+
+      if (action === 'trDelete') {
+        const rules = (await redis.get(TR_KEY)) || [];
+        await redis.set(TR_KEY, rules.filter((r) => r.id !== (body || {}).id));
+        return res.status(200).json({ ok: true });
+      }
+
+      if (action === 'trIgnore') {
+        // « Pas dans mon catalogue »: sort l'item de la liste à clarifier (ou le remet avec ig: false)
+        const b = body || {};
+        const slug = String(b.slug || '').replace(/[^a-z0-9-]/g, '');
+        if (!slug || b.k === undefined) return res.status(400).json({ error: 'Paramètres manquants' });
+        const key = 'plombinvoice_supplier_items_v1_' + slug;
+        const items = (await redis.get(key)) || [];
+        let n = 0;
+        for (const it of items) if (it.k === b.k) { it.ig = b.ig === false ? false : true; n++; }
+        if (n) await redis.set(key, items);
+        return res.status(200).json({ ok: true, changed: n });
       }
 
       if (action === 'delete') {
