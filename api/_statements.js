@@ -40,12 +40,14 @@ const header = (msg, name) => ((msg.payload.headers || []).find((h) => h.name.to
 
 async function readStatement(b64) {
   const prompt = `Tu lis un PDF reçu par courriel d'un fournisseur d'un entrepreneur plombier au Québec. Ça peut être un ÉTAT DE COMPTE / relevé (liste des factures encore dues) ou autre chose.
+ATTENTION aux dates: les relevés Emco et Noble utilisent le format américain MM/JJ/AA (ex.: « 11/09/26 » = 9 novembre 2026, « 11/30/26 » = 30 novembre 2026). Les relevés Main utilisent JJ/MM/AAAA. Convertis TOUTES les dates en "YYYY-MM-DD".
 Retourne UNIQUEMENT un objet JSON (sans texte autour, sans backticks):
 {
-  "isStatement": true seulement si c'est un état de compte / relevé de compte (false pour une facture, un bon de livraison, une soumission, etc.),
-  "supplier": nom court du fournisseur (ex: "Noble", "Emco", "Main", "Deschênes", "Wolseley", "Sutton"),
-  "statementDate": "YYYY-MM-DD" date du relevé (date d'émission ou « au / as of »), "" si introuvable,
-  "openInvoices": tableau des factures qui ont ENCORE un solde dû sur ce relevé: [{"number": numéro de facture, "date": "YYYY-MM-DD" ou "", "amount": solde restant dû de cette facture (nombre)}]. N'inclus PAS les factures payées ou à solde zéro, ni les paiements, ni les crédits,
+  "isStatement": true seulement si c'est un état de compte / relevé de compte (false pour une facture, un bon de livraison, une soumission, une liste de comptes clients d'une autre entreprise, etc.),
+  "supplier": nom court du fournisseur qui envoie le relevé (ex: "Noble", "Emco", "Main", "Deschênes", "Wolseley", "Sutton"),
+  "account": numéro de compte client (« N° de compte ») ou "",
+  "statementDate": "YYYY-MM-DD" = la date imprimée sur le relevé (« Date: » / « au » / « as of »), PAS la date d'envoi du courriel; "" si introuvable,
+  "openInvoices": tableau des factures qui ont ENCORE un solde dû sur ce relevé: [{"number": numéro de facture complet, "date": "YYYY-MM-DD" ou "", "amount": solde restant dû de cette facture (nombre)}]. N'inclus PAS les factures payées ou à solde zéro, ni les paiements, ni les crédits, ni les lignes de sous-total,
   "balanceTotal": solde total dû indiqué sur le relevé (nombre) ou null,
   "complete": true si tu as pu lire TOUTES les lignes du relevé; false si le PDF est illisible, tronqué ou si tu as un doute
 }
@@ -68,55 +70,75 @@ N'invente jamais un numéro ou un chiffre.`;
   return JSON.parse((d.content || []).map((i) => i.text || '').join('').replace(/```json|```/g, '').trim());
 }
 
-// Compare un relevé aux factures du supplier dans l'app. Retourne { proposals, stillOpen, note }.
-export function compareStatement(st, receipts) {
-  const slug = slugOf(canonSupplier(st.supplier));
-  const open = (Array.isArray(st.openInvoices) ? st.openInvoices : []).map((o) => ({ k: numKey(o.number), amount: toNum(o.amount) }));
-  const sum = open.reduce((t, o) => t + o.amount, 0);
-  const bal = st.balanceTotal == null ? null : toNum(st.balanceTotal);
-  if (!st.isStatement) return { skip: 'Ce PDF n’est pas un état de compte.' };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(st.statementDate || '')) return { skip: 'Date du relevé introuvable.' };
-  if (st.complete !== true) return { skip: 'Relevé pas lu au complet: rien changé.' };
-  if (!open.length && bal != null && bal > 0.01) return { skip: 'Solde dû sur le relevé mais aucune facture lue: rien changé.' };
-  if (open.length && bal != null && bal > 0.01 && Math.abs(sum - bal) / bal > 0.15) return { skip: 'Les factures lues ne correspondent pas au solde du relevé: rien changé.' };
-  const mine = receipts.filter((r) => r.source === 'email' && r.status !== 'pending' && !r.paid && toNum(r.total) > 0 && slugOf(canonSupplier(r.supplier)) === slug && r.date && r.date <= st.statementDate);
-  const proposals = [];
-  let stillOpen = 0;
-  for (const r of mine) {
-    const k = numKey(r.invoiceNumber);
-    const total = toNum(r.total);
-    const found = k ? open.some((o) => o.k && o.k === k) : open.some((o) => Math.abs(o.amount - total) < 0.015);
-    if (found) stillOpen++;
-    else proposals.push({ id: r.id, supplier: r.supplier, invoiceNumber: r.invoiceNumber || '', date: r.date, total, stmtDate: st.statementDate });
+const addDaysIso = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+// Compare tous les relevés lus aux factures de l'app. parsed: [{msgId, supplier, account, statementDate, isStatement, complete, balanceTotal, openInvoices}]
+// Plusieurs comptes d'un même fournisseur: on garde le relevé le plus récent de chaque compte et on regroupe leurs factures ouvertes.
+export function compareAll(parsed, receipts) {
+  const bySup = {};
+  for (const st of parsed) {
+    if (!st || !st.isStatement || !st.supplier) continue;
+    const slug = slugOf(canonSupplier(st.supplier));
+    (bySup[slug] = bySup[slug] || { name: canonSupplier(st.supplier), list: [] }).list.push(st);
   }
-  return { slug, proposals, stillOpen, openOnStatement: open.length };
+  const suppliers = [], proposals = [];
+  for (const [slug, g] of Object.entries(bySup)) {
+    const row = { slug, supplier: g.name, accounts: [], stmtDate: '', openOnStatement: 0, stillOpen: 0, proposals: [], skip: '' };
+    suppliers.push(row);
+    // relevé le plus récent par compte
+    const perAcc = {};
+    for (const st of g.list) {
+      const acc = String(st.account || '?');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(st.statementDate || '')) continue;
+      if (!perAcc[acc] || st.statementDate > perAcc[acc].statementDate) perAcc[acc] = st;
+    }
+    const cur = Object.values(perAcc);
+    if (!cur.length) { row.skip = 'Date du relevé introuvable.'; continue; }
+    const L = cur.reduce((m, x) => (x.statementDate > m ? x.statementDate : m), '');
+    const min = cur.reduce((m, x) => (x.statementDate < m ? x.statementDate : m), L);
+    row.accounts = Object.keys(perAcc);
+    row.stmtDate = min;
+    if (cur.some((x) => x.statementDate < addDaysIso(L, -10))) { row.skip = 'Un autre compte de ce fournisseur n’a pas de relevé récent: rien changé.'; continue; }
+    if (cur.some((x) => x.complete !== true)) { row.skip = 'Relevé pas lu au complet: rien changé.'; continue; }
+    const open = cur.flatMap((x) => (Array.isArray(x.openInvoices) ? x.openInvoices : [])).map((o) => ({ k: numKey(o.number), amount: toNum(o.amount) }));
+    const sum = open.reduce((t, o) => t + o.amount, 0);
+    const balKnown = cur.every((x) => x.balanceTotal != null);
+    const bal = cur.reduce((t, x) => t + toNum(x.balanceTotal), 0);
+    if (!open.length && balKnown && bal > 0.01) { row.skip = 'Solde dû sur le relevé mais aucune facture lue: rien changé.'; continue; }
+    if (open.length && balKnown && bal > 0.01 && Math.abs(sum - bal) / bal > 0.05) { row.skip = 'Les factures lues ne correspondent pas au solde du relevé: rien changé.'; continue; }
+    row.openOnStatement = open.length;
+    const mine = receipts.filter((r) => r.source === 'email' && r.status !== 'pending' && !r.paid && toNum(r.total) > 0 && slugOf(canonSupplier(r.supplier)) === slug && r.date && r.date <= min);
+    for (const r of mine) {
+      const k = numKey(r.invoiceNumber);
+      const total = toNum(r.total);
+      // encore due si le numéro correspond (même partiel) OU si un montant identique figure au relevé (prudent: on laisse due)
+      const found = open.some((o) => (k && o.k && (o.k === k || (k.length >= 4 && o.k.length >= 4 && (o.k.endsWith(k) || k.endsWith(o.k))))) || Math.abs(o.amount - total) < 0.015);
+      if (found) row.stillOpen++;
+      else { const p = { id: r.id, supplier: r.supplier, invoiceNumber: r.invoiceNumber || '', date: r.date, total, stmtDate: min }; row.proposals.push(p); proposals.push(p); }
+    }
+  }
+  return { suppliers, proposals };
 }
 
-const STMT_Q = 'has:attachment filename:pdf -in:sent newer_than:45d (subject:("état de compte" OR "etat de compte" OR statement OR relevé OR releve) OR filename:(statement OR etat OR releve OR relevé OR état))';
+const STMT_Q = 'has:attachment filename:pdf -in:sent newer_than:45d (subject:("état de compte" OR "etat de compte" OR statement OR relevé OR releve OR "DFL-STM") OR filename:(statement OR etat OR releve OR relevé OR état OR statements) OR "STATEMENTS_")';
 
-// Lit le prochain état de compte non traité. opts: { seen: [slugs déjà évalués], skip: [ids de courriels], apply }
-// Retourne { done, msgId, subject, from, supplier, stmtDate, proposals, stillOpen, skip?, seen, skipMsgs }
-export async function statementsStep(redis, opts = {}) {
+// Lit le prochain courriel d'état de compte non traité. opts: { skip: [ids déjà lus dans cette vérification], apply: ignore ceux déjà appliqués }
+// Retourne { done } ou { done:false, remaining, msgId, subject, from, st?, skip?, skipMsgs }
+export async function statementsRead(redis, opts = {}) {
   const token = await getAccessToken(redis);
-  const seen = new Set(opts.seen || []);
   const skip = new Set(opts.skip || []);
   const doneSet = opts.apply ? new Set((await redis.smembers(DONE_KEY)) || []) : new Set();
   const list = await gmail(token, 'messages?maxResults=30&q=' + encodeURIComponent(STMT_Q));
   const ids = (list.messages || []).map((m) => m.id).filter((id) => !skip.has(id) && !doneSet.has(id));
-  if (!ids.length) return { done: true, seen: [...seen], skipMsgs: [...skip] };
+  if (!ids.length) return { done: true, skipMsgs: [...skip] };
   const id = ids[0];
   const msg = await gmail(token, 'messages/' + id + '?format=full');
-  const out = { done: false, remaining: ids.length - 1, msgId: id, subject: header(msg, 'Subject').slice(0, 120), from: header(msg, 'From').slice(0, 100), seen: [...seen], skipMsgs: [...skip, id] };
+  const out = { done: false, remaining: ids.length - 1, msgId: id, subject: header(msg, 'Subject').slice(0, 120), from: header(msg, 'From').slice(0, 100), skipMsgs: [...skip, id] };
   const pdfs = findPdfParts(msg.payload).filter((p) => p.body.size <= MAX_PDF_BYTES);
   if (!pdfs.length) return { ...out, skip: 'Pas de PDF lisible.' };
   const att = await gmail(token, `messages/${id}/attachments/${pdfs[0].body.attachmentId}`);
   const st = await readStatement(att.data.replace(/-/g, '+').replace(/_/g, '/'));
-  const index = (await redis.get(INDEX_KEY)) || [];
-  const cmp = compareStatement(st, index);
-  if (cmp.skip) return { ...out, supplier: st.supplier || '', stmtDate: st.statementDate || '', skip: cmp.skip };
-  if (seen.has(cmp.slug)) return { ...out, supplier: st.supplier, stmtDate: st.statementDate, skip: 'Un relevé plus récent de ce fournisseur est déjà traité.' };
-  seen.add(cmp.slug);
-  return { ...out, seen: [...seen], supplier: st.supplier, stmtDate: st.statementDate, proposals: cmp.proposals, stillOpen: cmp.stillOpen, openOnStatement: cmp.openOnStatement };
+  return { ...out, st: { ...st, msgId: id } };
 }
 
 // Marque les factures payées (date de paiement = date du relevé). items: [{id, d}], msgs: ids de courriels traités
@@ -134,20 +156,24 @@ export async function applyPaid(redis, items, msgs = []) {
   return n;
 }
 
-// Passage complet (cron du dernier jour du mois): lit tous les relevés récents et applique. Budget de temps en ms.
-export async function runStatementsAuto(redis, started, budgetMs = 50000) {
-  const report = { at: new Date().toISOString(), auto: true, statements: [], paid: 0, errors: [] };
-  let seen = [], skip = [], guard = 0;
-  while (Date.now() - started < budgetMs - 25000 && guard++ < 12) {
+// Passage complet (cron du dernier jour du mois): lit tous les relevés récents, compare et applique.
+export async function runStatementsAuto(redis, started, budgetMs = 55000) {
+  const report = { at: new Date().toISOString(), auto: true, suppliers: [], paid: 0, errors: [], finished: false };
+  const parsed = [], msgs = [];
+  let skip = [], guard = 0;
+  while (Date.now() - started < budgetMs - 20000 && guard++ < 16) {
     let step;
-    try { step = await statementsStep(redis, { seen, skip, apply: true }); } catch (e) { report.errors.push(e.message); break; }
+    try { step = await statementsRead(redis, { skip, apply: true }); } catch (e) { report.errors.push(e.message); break; }
     if (step.done) { report.finished = true; break; }
-    seen = step.seen; skip = step.skipMsgs;
-    const entry = { supplier: step.supplier || '', stmtDate: step.stmtDate || '', subject: step.subject, skip: step.skip || '', paid: 0, stillOpen: step.stillOpen || 0 };
-    if (step.proposals && step.proposals.length) entry.paid = await applyPaid(redis, step.proposals.map((p) => ({ id: p.id, d: p.stmtDate })), [step.msgId]);
-    else await redis.sadd(DONE_KEY, step.msgId);
-    report.paid += entry.paid;
-    report.statements.push(entry);
+    skip = step.skipMsgs; msgs.push(step.msgId);
+    if (step.st) parsed.push(step.st);
+  }
+  if (parsed.length || report.finished) {
+    const index = (await redis.get(INDEX_KEY)) || [];
+    const cmp = compareAll(parsed, index);
+    report.suppliers = cmp.suppliers.map((x) => ({ supplier: x.supplier, stmtDate: x.stmtDate, accounts: x.accounts, paid: x.proposals.length, stillOpen: x.stillOpen, skip: x.skip }));
+    if (cmp.proposals.length) report.paid = await applyPaid(redis, cmp.proposals.map((p) => ({ id: p.id, d: p.stmtDate })), []);
+    if (msgs.length) await redis.sadd(DONE_KEY, ...msgs);
   }
   await redis.set(LAST_KEY, report);
   return report;

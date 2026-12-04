@@ -18,24 +18,29 @@ function StatementCheck({ C, onReload }) {
 
   const run = async () => {
     setBusy(true); setMsg(""); setSteps(null);
-    const out = []; let seen = [], skip = [];
+    const parsed = [], msgs = []; let skip = [], n = 0;
     try {
-      for (let i = 0; i < 12; i++) {
-        const d = await post({ action: "statementsCheck", seen, skip });
+      for (let i = 0; i < 20; i++) {
+        setMsg(n ? `Lecture des relevés… (${n} lu${n > 1 ? "s" : ""})` : "Lecture des courriels…");
+        const d = await post({ action: "statementsCheck", skip });
         if (d.error) throw new Error(d.error);
         if (d.done) break;
-        seen = d.seen || seen; skip = d.skipMsgs || skip;
-        out.push(d); setSteps([...out]);
+        skip = d.skipMsgs || skip; msgs.push(d.msgId); n++;
+        if (d.st) parsed.push(d.st);
       }
-      if (!out.length) setMsg("Aucun état de compte trouvé dans les 45 derniers jours.");
+      if (!n) { setMsg("Aucun état de compte trouvé dans les 45 derniers jours."); setBusy(false); return; }
+      const c = await post({ action: "statementsCompare", parsed });
+      if (!c.ok) throw new Error(c.error || "Erreur");
+      setSteps({ suppliers: c.suppliers || [], proposals: c.proposals || [], msgs });
+      setMsg("");
     } catch (e) { setMsg("Erreur: " + e.message); }
     setBusy(false);
   };
-  const proposals = (steps || []).flatMap((x) => x.proposals || []);
+  const proposals = steps ? steps.proposals : [];
   const apply = async () => {
     setBusy(true);
     try {
-      const d = await post({ action: "statementsApply", items: proposals.map((p) => ({ id: p.id, d: p.stmtDate })), msgs: (steps || []).map((x) => x.msgId) });
+      const d = await post({ action: "statementsApply", items: proposals.map((p) => ({ id: p.id, d: p.stmtDate })), msgs: steps.msgs });
       if (!d.ok) throw new Error(d.error || "Erreur");
       setMsg("✓ " + d.paid + " facture(s) marquée(s) payée(s).");
       setSteps(null); onReload && onReload();
@@ -51,20 +56,20 @@ function StatementCheck({ C, onReload }) {
         Une facture qui ne figure plus sur l'état de compte du fournisseur est considérée payée; si elle y est encore, elle reste due. Vérification automatique le dernier jour de chaque mois.
         {last && last.at ? ` Dernière vérification automatique: ${String(last.at).slice(0, 10)} (${last.paid} payée${last.paid > 1 ? "s" : ""}).` : ""}
       </div>
-      <button onClick={run} disabled={busy} style={{ ...btn(false), opacity: busy ? 0.6 : 1 }}>{busy && !steps ? "Lecture des courriels…" : "🔍 Vérifier maintenant"}</button>
+      <button onClick={run} disabled={busy} style={{ ...btn(false), opacity: busy ? 0.6 : 1 }}>{busy && !steps ? "Lecture en cours…" : "🔍 Vérifier maintenant"}</button>
       {msg && <div style={{ fontSize: 13, marginTop: 8, color: msg.startsWith("✓") ? "#16a34a" : C.text }}>{msg}</div>}
       {steps && (
         <div style={{ marginTop: 10 }}>
-          {steps.map((x) => (
-            <div key={x.msgId} style={{ fontSize: 12, color: C.textMuted, marginBottom: 6, overflowWrap: "anywhere" }}>
-              <b style={{ color: C.text }}>{x.supplier || x.from || "?"}</b>{x.stmtDate ? " · relevé du " + x.stmtDate : ""}
-              {x.skip ? " — " + x.skip : ` — ${(x.proposals || []).length} payée(s), ${x.stillOpen || 0} encore due(s)`}
-              {(x.proposals || []).map((p) => (
+          {!steps.suppliers.length && <div style={{ fontSize: 12, color: C.textMuted }}>Aucun relevé de fournisseur reconnu.</div>}
+          {steps.suppliers.map((x) => (
+            <div key={x.slug} style={{ fontSize: 12, color: C.textMuted, marginBottom: 6, overflowWrap: "anywhere" }}>
+              <b style={{ color: C.text }}>{x.supplier}</b>{x.stmtDate ? " · relevé du " + x.stmtDate : ""}{x.accounts && x.accounts.length > 1 ? " · " + x.accounts.length + " comptes" : ""}
+              {x.skip ? " — " + x.skip : ` — ${x.proposals.length} payée(s), ${x.stillOpen} encore due(s)`}
+              {x.proposals.map((p) => (
                 <div key={p.id} style={{ marginLeft: 10, color: C.text }}>✅ {p.invoiceNumber ? "#" + p.invoiceNumber + " · " : ""}{p.date} · {money(p.total)}</div>
               ))}
             </div>
           ))}
-          {busy && <div style={{ fontSize: 12, color: C.textMuted }}>Lecture du prochain relevé…</div>}
           {!busy && proposals.length > 0 && <button onClick={apply} style={{ ...btn(true), marginTop: 4 }}>Marquer {proposals.length} facture(s) payée(s)</button>}
           {!busy && !proposals.length && <div style={{ fontSize: 12, color: C.textMuted }}>Rien à changer.</div>}
         </div>

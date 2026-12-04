@@ -1,6 +1,6 @@
 import { Redis } from '@upstash/redis';
 import { requireAuth } from './_auth.js';
-import { statementsStep, applyPaid, LAST_KEY as STMT_LAST_KEY } from './_statements.js';
+import { statementsRead, compareAll, applyPaid, LAST_KEY as STMT_LAST_KEY } from './_statements.js';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -187,10 +187,16 @@ export default async function handler(req, res) {
       }
 
       if (action === 'statementsCheck') {
-        // Lit UN état de compte (le plus récent non traité) et propose les factures payées. Le client rappelle jusqu'à done:true.
+        // Lit UN courriel d'état de compte (le prochain non lu). Le client rappelle jusqu'à done:true, puis appelle statementsCompare.
         const b = body || {};
-        const step = await statementsStep(redis, { seen: Array.isArray(b.seen) ? b.seen : [], skip: Array.isArray(b.skip) ? b.skip : [], apply: false });
+        const step = await statementsRead(redis, { skip: Array.isArray(b.skip) ? b.skip : [], apply: false });
         return res.status(200).json({ ok: true, ...step });
+      }
+
+      if (action === 'statementsCompare') {
+        const b = body || {};
+        const index = (await redis.get(INDEX_KEY)) || [];
+        return res.status(200).json({ ok: true, ...compareAll(Array.isArray(b.parsed) ? b.parsed.slice(0, 40) : [], index) });
       }
 
       if (action === 'statementsApply') {
