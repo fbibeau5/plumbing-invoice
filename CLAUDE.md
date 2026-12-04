@@ -328,7 +328,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Heures manuelles et suivi « À facturer » (déc. 2026)
 
 - Champs sur chaque rendez-vous (via `update`, aucune nouvelle fonction API; jamais de notification): `hoursManual` (heures travaillées saisies à la main, **remplacent** le pointage Arrivé/Parti dans `workedMs`; `loggedMs` = pointage seul) et `invoiced` / `invoicedAt` (case « 🧾 Facture envoyée (Sage) »), `noInvoice` (« 🚫 Non facturable »: sort le rendez-vous de la liste À facturer; réversible par la case dans la fiche). UI dans `src/TimeClock.js` (donc fiche de chaque rendez-vous, mobile + bureau).
-- `src/ToInvoice.js`: carte « 🧾 À facturer (N) » en haut de l'onglet Agenda = rendez-vous non annulés, non facturés, des 90 derniers jours, terminés (`status: completed`) ou avec des heures; bouton « ✓ Facturé » rapide. `AgendaList` affiche les heures (manuelles incluses) et « 🧾 Facturé ». `JobCosts` utilise `workedMs`, donc les heures manuelles y comptent.
+- **Ajout manuel**: case « 📋 À facturer (ajouter à la liste) » dans `TimeClock` (champ `ev.toInvoice`, masquée si déjà facturé; cocher décoche « Non facturable »): le rendez-vous apparaît dans la liste quelle que soit sa date/son statut (sauf annulé, facturé ou non facturable). `src/ToInvoice.js`: carte « 🧾 À facturer (N) » en haut de l'onglet Agenda = rendez-vous non annulés, non facturés, des 90 derniers jours, terminés (`status: completed`) ou avec des heures; bouton « ✓ Facturé » rapide. `AgendaList` affiche les heures (manuelles incluses) et « 🧾 Facturé ». `JobCosts` utilise `workedMs`, donc les heures manuelles y comptent.
 
 ## Rappels personnalisés par rendez-vous (déc. 2026)
 

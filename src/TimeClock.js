@@ -45,6 +45,7 @@ export default function TimeClock({ ev, C, onUpdate, onLeave }) {
     if (n !== (parseFloat(ev.hoursManual) || 0)) onUpdate({ hoursManual: n > 0 ? Math.round(n * 100) / 100 : null });
   };
   const toggleNoInvoice = () => onUpdate({ noInvoice: !ev.noInvoice });
+  const toggleToInvoice = () => onUpdate(ev.toInvoice ? { toInvoice: false } : { toInvoice: true, noInvoice: false });
   const toggleInvoiced = () => onUpdate(ev.invoiced ? { invoiced: false, invoicedAt: null } : { invoiced: true, invoicedAt: new Date().toLocaleDateString("en-CA") });
   const planned = parseFloat(ev.duration) > 0 ? parseFloat(ev.duration) * 3600000 * Math.max(1, eventDays(ev).length) : 0; // durée prévue × nombre de jours
 
@@ -70,6 +71,12 @@ export default function TimeClock({ ev, C, onUpdate, onLeave }) {
           ✏️ Heures travaillées
           <input value={hv} onChange={(e) => setHv(e.target.value)} onBlur={saveHours} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} inputMode="decimal" placeholder="ex. 7,5" aria-label="Heures travaillées" style={{ width: 64, padding: "6px 8px", fontSize: 14, fontFamily: "inherit", background: C.card, color: C.text, border: `1px solid ${C.border}`, borderRadius: 6 }} /> h
         </label>
+        {!ev.invoiced && (
+          <label style={{ fontSize: 12, color: ev.toInvoice ? "#d97706" : C.text, fontWeight: ev.toInvoice ? 700 : 400, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+            <input type="checkbox" checked={!!ev.toInvoice} onChange={toggleToInvoice} style={{ width: 20, height: 20 }} />
+            📋 À facturer (ajouter à la liste)
+          </label>
+        )}
         <label style={{ fontSize: 12, color: ev.invoiced ? "#16a34a" : C.text, fontWeight: ev.invoiced ? 700 : 400, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
           <input type="checkbox" checked={!!ev.invoiced} onChange={toggleInvoiced} style={{ width: 20, height: 20 }} />
           🧾 Facture envoyée (Sage){ev.invoiced && ev.invoicedAt ? ` · ${ev.invoicedAt}` : ""}

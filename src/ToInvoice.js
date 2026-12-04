@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import { workedMs, fmtDur } from "./TimeClock";
 
-// Liste « À facturer »: rendez-vous terminés (ou avec des heures) dont la case « Facture envoyée (Sage) » n'est pas cochée et non marqués « non facturable », des 90 derniers jours
+// Liste « À facturer »: rendez-vous ajoutés à la main (case « À facturer » dans la fiche) + rendez-vous terminés (ou avec des heures) dont la case « Facture envoyée (Sage) » n'est pas cochée et non marqués « non facturable », des 90 derniers jours
 const DAYS_BACK = 90;
 export const toInvoice = (events, today) => {
   const from = new Date(new Date(today + "T12:00:00").getTime() - DAYS_BACK * 86400000).toLocaleDateString("en-CA");
   return (events || [])
-    .filter((e) => e.status !== "cancelled" && !e.invoiced && !e.noInvoice && e.date >= from && e.date <= today && (e.status === "completed" || (e.timeLog || []).length > 0 || parseFloat(e.hoursManual) > 0))
+    .filter((e) => e.status !== "cancelled" && !e.invoiced && !e.noInvoice && (e.toInvoice || (e.date >= from && e.date <= today && (e.status === "completed" || (e.timeLog || []).length > 0 || parseFloat(e.hoursManual) > 0))))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
 };
 
