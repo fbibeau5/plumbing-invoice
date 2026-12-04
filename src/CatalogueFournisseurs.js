@@ -15,11 +15,13 @@ const slugOf = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
 
 // Catalogue des items facturés par les fournisseurs (lu depuis les factures PDF importées)
-export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, onCreateProduct, categories = [] }) {
+export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, onCreateProduct, categories = [], qExt, onQExt }) {
   const [suppliers, setSuppliers] = useState(null);
   const [slug, setSlug] = useState("");
   const [items, setItems] = useState(null);
-  const [q, setQ] = useState("");
+  const [qLocal, setQLocal] = useState("");
+  const q = qExt !== undefined ? qExt : qLocal; // qExt: recherche partagée avec l'onglet Catalogue
+  const setQ = onQExt || setQLocal;
   const [open, setOpen] = useState("");
   const [byInvoice, setByInvoice] = useState({});
   const [viewId, setViewId] = useState("");
@@ -262,7 +264,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, o
           ))}
         </div>
       )}
-      {(mode === "fournisseur" || mode === "tous" || mode === "hd") && <form onSubmit={(e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); }} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
+      {qExt === undefined && (mode === "fournisseur" || mode === "tous" || mode === "hd") && <form onSubmit={(e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); }} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
         <input
           type="search"
           enterKeyHint="search"

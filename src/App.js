@@ -16,6 +16,8 @@ import { findOverlaps, fmtTime } from "./overlap";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./SupplierRefs";
 import StockDeduct from "./StockDeduct";
 import EventExtras from "./EventExtras";
+import CatalogueFournisseurs from "./CatalogueFournisseurs";
+import { CatalogSections, SharedSearch, SupplierGroup, searchSupplierRows, wordsOf, hasAllWords } from "./CatalogSections";
 // Brouillon de la liste en cours (sauvegarde automatique sur l'appareil): restauré au démarrage, effacé par « Nouvelle facture »
 const DRAFT_KEY = 'invoiceDraft_v1';
 const draft0 = (() => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && Array.isArray(d.items) && d.items.length ? d : null; } catch (e) { return null; } })();
@@ -266,7 +268,8 @@ export default function App() {
   const [invoiceEventId, setInvoiceEventId] = useState(() => (draft0 && draft0.invoiceEventId) || ''); // rendez-vous auquel la liste de matériel est ajoutée
   const [invoiceEditId, setInvoiceEditId] = useState(() => (draft0 && draft0.invoiceEditId) || null); // liste rouverte depuis un rendez-vous: « Sauvegarder » la met à jour au lieu d'en créer une autre
   const [invoiceEntryId, setInvoiceEntryId] = useState(() => (draft0 && draft0.invoiceEntryId) || null); // dernière sauvegarde (historique) de la liste en cours
-  const supplierRows = useAllSupplierItems(pendingReview.length > 0); // catalogue fournisseurs (propositions pour les items à confirmer)
+  const [catSection, setCatSection] = useState('tout'); // onglet Catalogue: tout | interne | fournisseurs
+  const supplierRows = useAllSupplierItems(pendingReview.length > 0 || tab === 'catalog'); // catalogue fournisseurs (propositions pour les items à confirmer)
   const [categoryMargins, setCategoryMargins] = useState(() => {
     try { return JSON.parse(localStorage.getItem('categoryMargins') || 'null') || { ...DEFAULT_MARGINS }; } catch(e) { return { ...DEFAULT_MARGINS }; }
   });
@@ -701,10 +704,16 @@ export default function App() {
   const cats = ["ALL", ...new Set(allProducts.map(p => p.category))];
   const filtered = allProducts.filter(p => {
     const matchCat = selectedCat === "ALL" || p.category === selectedCat;
-    const matchSearch = !searchTerm || p.name.toLowerCase().includes(searchTerm.toLowerCase()) || String(p.code).includes(searchTerm);
+    const matchSearch = !searchTerm || hasAllWords(p.name + ' ' + p.code, wordsOf(searchTerm));
     const matchGap = !gapOnly || !!gapOf(supplierIndex, p);
     return matchCat && matchSearch && matchGap;
   });
+
+  const supplierMatches = (tab === 'catalog' && searchTerm.trim()) ? searchSupplierRows(supplierRows, searchTerm) : [];
+  const catSearching = !!searchTerm.trim();
+  const fournCat = () => <CatalogueFournisseurs C={C} catalog={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onCreateProduct={createProductFromSupplier} categories={Object.keys(CAT_COLORS)} qExt={searchTerm} onQExt={setSearchTerm} />;
+  const catToggle = () => <CatalogSections C={C} section={catSection} onSection={setCatSection} searching={catSearching} internalCount={filtered.length} supplierCount={supplierMatches.length} />;
+  const supGroup = () => (catSection === 'tout' && catSearching) ? <SupplierGroup C={C} matches={supplierMatches} loading={!supplierRows} onSeeAll={() => setCatSection('fournisseurs')} /> : null;
 
   const gapLowCount = supplierIndex ? allProducts.filter((p) => { const g = gapOf(supplierIndex, p); return g && g.pct > 0; }).length : 0;
   const gapHighCount = supplierIndex ? allProducts.filter((p) => { const g = gapOf(supplierIndex, p); return g && g.pct < 0; }).length : 0;
@@ -1443,6 +1452,8 @@ export default function App() {
           {tab === 'catalog' && !gapOnly && (
             <div>
               <GapBanner C={C} lowCount={gapLowCount} highCount={gapHighCount} gapOnly={gapOnly} onToggle={() => setGapOnly(g => !g)} />
+              {catToggle()}
+              {catSection === 'fournisseurs' ? (<><SharedSearch C={C} value={searchTerm} onChange={setSearchTerm} />{fournCat()}</>) : (<>
               <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Rechercher..." style={{ width: '100%', background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 14px', color: C.text, fontFamily: 'inherit', fontSize: 16, outline: 'none', boxSizing: 'border-box', marginBottom: 10 }} />
               <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 8, marginBottom: 12, WebkitOverflowScrolling: 'touch' }}>
                 {['ALL', 'ROUGH ABS', 'ROUGH PEX', 'FOND DE TERRE', 'FINITION'].map(cat => (
@@ -1595,6 +1606,8 @@ export default function App() {
                   );
                 })}
               </div>
+              {supGroup()}
+              </>)}
             </div>
           )}
 
@@ -2511,6 +2524,8 @@ export default function App() {
         {tab === "catalog" && !gapOnly && (
           <div>
             <GapBanner C={C} lowCount={gapLowCount} highCount={gapHighCount} gapOnly={gapOnly} onToggle={() => setGapOnly(g => !g)} />
+            {catToggle()}
+            {catSection === 'fournisseurs' ? (<><SharedSearch C={C} value={searchTerm} onChange={setSearchTerm} />{fournCat()}</>) : (<>
             {/* Search + filters + add button */}
             <div style={{ display: "flex", gap: 10, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>
               <input
@@ -2735,6 +2750,8 @@ export default function App() {
                 );
               })}
             </div>
+            {supGroup()}
+            </>)}
           </div>
         )}
 

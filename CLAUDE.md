@@ -270,7 +270,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 
 - Le mot de passe n'est plus dans le code: `APP_PASSWORD` (variable Vercel) est vérifié côté serveur. Ne jamais écrire le mot de passe dans le code, CLAUDE.md ou une conversation.
 - `api/_auth.js` (ne compte pas dans la limite de 12 fonctions): cookie de session `plomb_session` signé HMAC, HttpOnly + Secure + SameSite=Lax, valide 30 jours, partagé entre les appareils (chaque appareil se connecte une fois). La clé de signature = `AUTH_SECRET` (optionnel) ou `CRON_SECRET`, combinée à `APP_PASSWORD` → changer l'un ou l'autre déconnecte tous les appareils. Si `APP_PASSWORD` ou `CRON_SECRET` manque, tout reste **fermé** (fail-closed).
-- Connexion/déconnexion/état: modes `?auth=login|logout|me` de `api/catalog-data.js` (pas de nouvelle fonction). Pause de 1 s sur mauvais mot de passe; pas de limite d'essais (non demandée).
+- Connexion/déconnexion/état: modes `?auth=login|logout|me` de `api/catalog-data.js` (pas de nouvelle fonction). Pause de 1 s sur mauvais mot de passe; blocage 15 min après 5 essais ratés par IP (voir « Améliorations de fluidité »).
 - `requireAuth(req, res)` protège: catalog-data, event-photos, history-data, receipts-data, report-data, schedule-data (sauf `?pushcheck=1`, public pour QStash), send-agreement, send-reminder, parse, google-auth, et `sign-agreement?eventId=` (le lien de signature du client par `token` reste public).
 - `email-import` reste protégé par `CRON_SECRET` (cron Vercel + `?key=`).
 - Client (`src/App.js`): état `authed` (null = vérification), `fetch` enveloppé: toute réponse 401 de `/api/` renvoie à l'écran de connexion; après connexion, rechargement de la page. Hors-ligne: accès gardé si connexion récente (< 30 jours).
@@ -363,3 +363,9 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - **Historique « ↩ Charger »** met maintenant à jour la même entrée (`invoiceEditId`); « 📄 Enregistrer comme nouvelle copie » (`saveAsNewCopy`) pour repartir d'un modèle.
 - **Carte « ☀️ Aujourd'hui »** (`src/TodayCard.js`, haut de l'Agenda): rendez-vous du jour + bouton « articles à recommander » (stock sous le minimum, vers l'onglet Stock).
 - **Brouillon automatique**: la liste en cours (articles, client, adresse, description, marge, liens) est gardée dans `localStorage.invoiceDraft_v1` et restaurée au démarrage; effacée quand la liste devient vide (« Nouvelle facture »).
+
+## Catalogue unifié (déc. 2026)
+
+- Onglet **Catalogue**: boutons de section « 🔎 Tout / 📦 Mon catalogue / 🏭 Fournisseurs » (`src/CatalogSections.js`, état `catSection` dans `App.js`). En « Tout », une recherche affiche la liste interne puis un groupe « 🏭 Fournisseurs (N) » (`searchSupplierRows`, recherche par mots sans accents, 15 max + « Voir tout dans Fournisseurs »). En « Fournisseurs », `CatalogueFournisseurs` utilise la même recherche (props `qExt` / `onQExt`).
+- Le catalogue fournisseur n'est **plus dans Achats** (sections: Reçus, Taxes, À payer). La recherche interne est aussi par mots sans accents (`hasAllWords`).
+- Piège: dans `App.js`, le JSX qui utilise `C` doit être créé dans des fonctions (`catToggle()`, `fournCat()`, `supGroup()`), sinon erreur « Cannot access before initialization ».

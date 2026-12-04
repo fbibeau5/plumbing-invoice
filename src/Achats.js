@@ -1,6 +1,5 @@
 import { EmailPdfs } from "./PdfPages";
 import { EventSelect, refreshJobCosts } from "./JobCosts";
-import CatalogueFournisseurs from "./CatalogueFournisseurs";
 import Taxes from "./Taxes";
 import APayer from "./APayer";
 import React, { useState, useEffect, useMemo, useRef } from "react";
@@ -498,11 +497,10 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost, onCreatePro
       </datalist>
 
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-        {[["recus", "🧾 Reçus"], ["catalogue", "📦 Fourn."], ["taxes", "🧮 Taxes"], ["payer", "💳 À payer"]].map(([id, label]) => (
+        {[["recus", "🧾 Reçus"], ["taxes", "🧮 Taxes"], ["payer", "💳 À payer"]].map(([id, label]) => (
           <button key={id} onClick={() => setSection(id)} style={{ flex: 1, padding: "10px 8px", borderRadius: 10, fontSize: 14, fontWeight: 700, cursor: "pointer", border: `1px solid ${section === id ? C.accent : C.border}`, background: section === id ? C.accent : "transparent", color: section === id ? "#fff" : C.text }}>{label}</button>
         ))}
       </div>
-      {section === "catalogue" && <CatalogueFournisseurs C={C} catalog={catalog} onUpdateCost={onUpdateCost} onCreateProduct={onCreateProduct} categories={categories} />}
       {section === "taxes" && <Taxes C={C} receipts={receipts} history={history} />}
       {section === "payer" && <APayer C={C} receipts={receipts} onOpen={(r) => setDetail(r)} onSetPaid={setPaid} />}
       <div style={{ display: section === "recus" ? "block" : "none" }}>
