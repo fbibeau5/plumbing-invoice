@@ -18,7 +18,8 @@ export default function Traducteur({ C }) {
   const [scope, setScope] = useState("sup"); // sup = ce fournisseur, all = tous
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  const [, bump] = useState(0);
+  const [ver, setVer] = useState(0);
+  const bump = (f) => setVer(f);
 
   useEffect(() => { fetch("/api/receipts-data?translator=1").then((r) => r.json()).then((d) => setRules(Array.isArray(d) ? d : [])).catch(() => setRules([])); }, []);
 
@@ -28,7 +29,7 @@ export default function Traducteur({ C }) {
     const base = (rows || []).filter((r) => !r.it.sc && !r.it.ig);
     const list = q.trim() ? searchSupplierRows(base, q) : base;
     return [...list].sort((a, b) => (b.it.n || 0) - (a.it.n || 0));
-  }, [rows, q, rules]); // eslint-disable-line
+  }, [rows, q, rules, ver]); // eslint-disable-line
 
   const startOpen = (r) => { setOpen(keyOf(r)); setTerm(""); setMeaning(""); setScope("sup"); setMsg(""); };
   const save = async (r) => {
