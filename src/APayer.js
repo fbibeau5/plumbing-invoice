@@ -53,7 +53,7 @@ function StatementCheck({ C, onReload }) {
     <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", marginBottom: 12 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 4 }}>📑 États de compte</div>
       <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>
-        Une facture qui ne figure plus sur l'état de compte du fournisseur est considérée payée; si elle y est encore, elle reste due. Vérification automatique le dernier jour de chaque mois.
+        Une facture qui ne figure plus sur l'état de compte du fournisseur est considérée payée; si elle y est encore, elle reste due. Vérification automatique le 4 de chaque mois.
         {last && last.at ? ` Dernière vérification automatique: ${String(last.at).slice(0, 10)} (${last.paid} payée${last.paid > 1 ? "s" : ""}).` : ""}
       </div>
       <button onClick={run} disabled={busy} style={{ ...btn(false), opacity: busy ? 0.6 : 1 }}>{busy && !steps ? "Lecture en cours…" : "🔍 Vérifier maintenant"}</button>

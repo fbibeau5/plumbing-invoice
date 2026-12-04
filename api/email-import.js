@@ -183,20 +183,19 @@ export default async function handler(req, res) {
   if (req.query && req.query.normalize) {
     try {
       const n = (parseInt(req.query.n, 10) || 0) + 1;
-      // Dernier jour du mois (Toronto): vérifie les états de compte des fournisseurs → factures payées (une fois par mois)
+      // Le 4 de chaque mois (Toronto; les relevés des fournisseurs arrivent le 2–3): vérifie les états de compte → factures payées.
+      // Les jours 5 à 7 = reprise si le passage du 4 n'a pas fini. Une seule fois par mois.
       if (n === 1 && req.query.chain && !req.query.auto) {
         try {
-          const tz = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
-          const now = new Date();
-          const today = tz(now);
-          const tomorrow = tz(new Date(now.getTime() + 86400000));
+          const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
+          const dd = +today.slice(8);
           const force = req.query.statements === 'force';
-          if (force || tomorrow.slice(8) === '01' || +today.slice(8) <= 3) { // dernier jour du mois; les 3 premiers jours = reprise si le passage n'a pas fini
-            const mk = 'plombinvoice_statements_cron_' + tz(new Date(now.getTime() - 3 * 86400000)).slice(0, 7);
+          if (force || (dd >= 4 && dd <= 7)) {
+            const mk = 'plombinvoice_statements_cron_' + today.slice(0, 7);
             if (force || !(await redis.get(mk))) {
               const rep = await runStatementsAuto(redis, started, 55000);
               if (rep.finished) await redis.set(mk, today, { ex: 40 * 86400 });
-              console.log('statements:', JSON.stringify({ paid: rep.paid, n: rep.statements.length, errors: rep.errors }));
+              console.log('statements:', JSON.stringify({ paid: rep.paid, n: rep.suppliers.length, errors: rep.errors }));
             }
           }
         } catch (e) { console.error('statements error:', e.message); }
