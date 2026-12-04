@@ -440,8 +440,25 @@ export default function App() {
 
   // Bouton « ➕ Nouvelle liste de matériel » dans un rendez-vous: la prochaine liste (Notes → Analyser) y sera reliée d'office
   const pendingLinkRef = useRef(null);
+  // La liste en cours est-elle identique à sa sauvegarde dans l'historique? (alors rien à perdre en la remplaçant)
+  const sameAsEntry = (entry) => !!entry && JSON.stringify(entry.items || []) === JSON.stringify(invoiceItems) && (entry.margeBonus || 0) === margeBonus && (entry.clientName || '') === clientName && (entry.jobDesc || '') === jobDesc && (entry.invoiceNum || '') === invoiceNum && (entry.eventId || '') === (invoiceEventId || '');
+  const currentListIsSaved = () => sameAsEntry(invoiceEntryId ? listHistory.find(e => e.id === invoiceEntryId) : null);
+  // Sauvegarde automatique d'une liste reliée à un rendez-vous (elle apparaît dans le rendez-vous sans appuyer sur « Sauvegarder »)
+  const listHistoryRef = useRef(listHistory); listHistoryRef.current = listHistory;
+  React.useEffect(() => {
+    if (!invoiceEventId || invoiceItems.length === 0) return;
+    const t = setTimeout(() => {
+      if (!invoiceEntryId) { saveToHistory(invoiceItems, clientName, jobDesc, invoiceNum, margeBonus, invoiceEventId); refreshJobCosts(); return; }
+      const entry = listHistoryRef.current.find(e => e.id === invoiceEntryId);
+      if (!entry || sameAsEntry(entry)) return;
+      const sub = invoiceItems.reduce((sum, i) => sum + i.qty * i.product.sell, 0) * (1 + margeBonus);
+      updateHistoryEntry(entry.id, { items: invoiceItems, clientName, jobDesc, invoiceNum, subtotal: sub, total: sub * (1 + TPS + TVQ), margeBonus, eventId: invoiceEventId, updatedAt: new Date().toISOString() });
+      refreshJobCosts();
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [invoiceItems, clientName, jobDesc, invoiceNum, margeBonus, invoiceEventId, invoiceEntryId]); // eslint-disable-line react-hooks/exhaustive-deps
   const newListForEvent = (ev) => {
-    if (invoiceItems.length > 0 && !window.confirm('Une liste est en cours. La remplacer par une nouvelle liste pour ce rendez-vous?')) return;
+    if (invoiceItems.length > 0 && !currentListIsSaved() && !window.confirm('La liste en cours n\'est pas sauvegardée. La remplacer par une nouvelle liste pour ce rendez-vous?')) return;
     setInvoiceItems([]); setPendingReview([]); setInvoiceSaved(false); setMargeBonus(0); setJobDesc(''); setInvoiceNum('001');
     setClientName(ev.clientName || ''); setJobAddress(ev.address || '');
     pendingLinkRef.current = { id: ev.id, at: Date.now() };
@@ -1706,7 +1723,7 @@ export default function App() {
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
-<JobCosts ev={ev} C={C} onOpenList={(entry) => openListFromEvent(entry, ev)} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
+<JobCosts ev={ev} C={C} history={listHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
                         </div>
                         <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:6 }}>
                           <span style={{ fontSize:11, fontWeight:700, color:'white', background:EV_COLORS[ev.status]||C.accent, borderRadius:4, padding:'2px 7px' }}>{EV_LABELS[ev.status]||ev.status}</span>
@@ -2377,7 +2394,7 @@ export default function App() {
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
-<JobCosts ev={ev} C={C} onOpenList={(entry) => openListFromEvent(entry, ev)} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
+<JobCosts ev={ev} C={C} history={listHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
                       {ev.signature && <div style={{ fontSize:11, color:'#16a34a', marginTop:4 }}>✅ Entente signée le {ev.signedAt ? new Date(ev.signedAt).toLocaleDateString('fr-CA') : ''}</div>}
                       <div style={{ display:'flex', gap:6, marginTop:10, flexWrap:'wrap' }}>
                         <button onClick={() => openEditEvent(ev)} style={{ flex:1, padding:'7px 0', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:6, color:C.text, fontSize:12, cursor:'pointer', fontFamily:'inherit' }}>✏️ Modifier</button>

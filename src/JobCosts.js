@@ -42,7 +42,7 @@ const loadAll = (force) => {
 export const refreshJobCosts = () => { cache = null; };
 
 // Résumé d'un chantier, affiché sous le pointage des heures
-export default function JobCosts({ ev, C, onOpenList }) {
+export default function JobCosts({ ev, C, onOpenList, history }) {
   const [data, setData] = useState(cache);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -53,7 +53,7 @@ export default function JobCosts({ ev, C, onOpenList }) {
 
   if (!data) return null;
   const rcs = data.receipts.filter((r) => r.eventId === ev.id && r.status !== "pending");
-  const invs = data.history.filter((h) => h.eventId === ev.id);
+  const invs = (Array.isArray(history) ? history : data.history).filter((h) => h.eventId === ev.id); // history = copie locale de l'app (toujours à jour, même juste après une sauvegarde)
   const mat = rcs.reduce((s, r) => s + receiptCost(r), 0);
   const billed = invs.reduce((s, h) => s + (h.subtotal || 0), 0);
   const hours = workedMs(ev);
