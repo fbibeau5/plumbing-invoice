@@ -202,7 +202,7 @@ export default async function handler(req, res) {
           let ch = false;
           for (const it of items) {
             if (it.sc || it.man || !re.test(fold(it.d))) continue;
-            it.s = null; it.sd = ''; it.rm = false; it.ig = false; ch = true; reset++;
+            it.s = null; it.sd = ''; it.rm = false; it.ig = false; it.ok = undefined; ch = true; reset++;
           }
           if (ch) await redis.set(key, items);
         }
@@ -223,7 +223,7 @@ export default async function handler(req, res) {
         const key = 'plombinvoice_supplier_items_v1_' + slug;
         const items = (await redis.get(key)) || [];
         let n = 0;
-        for (const it of items) if (it.k === b.k) { it.ig = b.ig === false ? false : true; n++; }
+        for (const it of items) if (it.k === b.k) { it.ig = b.ig === false ? false : true; it.ok = b.ok === true && it.ig ? true : undefined; n++; } // ok = « Bonne réponse »: le nom standard de l'IA est confirmé
         if (n) await redis.set(key, items);
         return res.status(200).json({ ok: true, changed: n });
       }

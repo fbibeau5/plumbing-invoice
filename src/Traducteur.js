@@ -47,9 +47,9 @@ export default function Traducteur({ C }) {
     } catch (e) { setMsg("Erreur: " + e.message); }
     setBusy(false);
   };
-  const ignore = async (r) => {
-    r.it.ig = true; bump((n) => n + 1);
-    try { await post({ action: "trIgnore", slug: r.sl, k: r.it.k }); } catch (e) { r.it.ig = false; bump((n) => n + 1); }
+  const ignore = async (r, ok) => {
+    r.it.ig = true; if (ok) r.it.ok = true; bump((n) => n + 1);
+    try { await post({ action: "trIgnore", slug: r.sl, k: r.it.k, ok: !!ok }); } catch (e) { r.it.ig = false; r.it.ok = undefined; bump((n) => n + 1); }
   };
   const del = async (rule) => {
     if (!window.confirm(`Supprimer la règle « ${rule.t} » ?`)) return;
@@ -90,8 +90,9 @@ export default function Traducteur({ C }) {
                 </div>
                 {r.it.s && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>L'IA pense: {r.it.s}{r.it.sd ? ` — ${r.it.sd}` : ""}</div>}
                 {!isOpen && (
-                  <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                    <button onClick={() => startOpen(r)} style={btn(true)}>💬 Expliquer</button>
+                  <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+                    {r.it.s && <button onClick={() => ignore(r, true)} style={btn(true)}>✓ Bonne réponse</button>}
+                    <button onClick={() => startOpen(r)} style={btn(!r.it.s)}>💬 Expliquer</button>
                     <button onClick={() => ignore(r)} style={btn(false)}>Pas dans mon catalogue</button>
                   </div>
                 )}

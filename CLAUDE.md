@@ -372,6 +372,6 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 
 ## Traducteur de termes fournisseurs (déc. 2026)
 
-- Achats → section **🔤 Termes** (`src/Traducteur.js`): « À clarifier » = items fournisseurs non reliés (`!it.sc`, `!it.ig`), triés par fréquence; « Expliquer » (mots cliquables → terme, explication, portée **ce fournisseur** par défaut ou **tous**) ou « Pas dans mon catalogue » (`it.ig`). « Mes règles » = liste/suppression.
+- Achats → section **🔤 Termes** (`src/Traducteur.js`): « À clarifier » = items fournisseurs non reliés (`!it.sc`, `!it.ig`), triés par fréquence; « Expliquer » (mots cliquables → terme, explication, portée **ce fournisseur** par défaut ou **tous**) , « ✓ Bonne réponse » (nom de l'IA confirmé, `it.ig` + `it.ok`) ou « Pas dans mon catalogue » (`it.ig`). « Mes règles » = liste/suppression.
 - Redis `plombinvoice_translator_v1` = `[{id, t, m, sl ('*' = tous), at}]`. API dans `api/receipts-data.js`: GET `?translator=1`, POST `trAdd` (remet à zéro `s`/`rm` des items non reliés qui contiennent le terme, sans toucher les liens manuels), `trDelete`, `trIgnore`.
 - `api/_normalize.js`: `loadRulesText` ajoute un **glossaire** aux prompts `askClaude` et `askMatches` (chaque item porte `f` = nom du fournisseur; règle fournisseur = seulement ce fournisseur, règle « tous » = partout). Les items remis à zéro sont relus au prochain passage (cron quotidien ou `?normalize=1&auto=1`). L'import Gmail ne reçoit pas le glossaire (seulement la normalisation).
