@@ -15,6 +15,9 @@
     },
     "api/catalog-data.js": {
       "maxDuration": 60
+    },
+    "api/receipts-data.js": {
+      "maxDuration": 60
     }
   },
   "headers": [

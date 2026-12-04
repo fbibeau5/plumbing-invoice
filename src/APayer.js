@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
 const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -6,7 +6,74 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 const daysBetween = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 86400000);
 
 // Factures de fournisseurs reçues par courriel, à payer. Échéance lue sur la facture, sinon estimée à 30 jours.
-export default function APayer({ C, receipts, onSetPaid, onOpen }) {
+const post = (body) => fetch("/api/receipts-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+
+// Vérification avec les états de compte des fournisseurs (courriels): une facture qui n'y figure plus = payée.
+function StatementCheck({ C, onReload }) {
+  const [last, setLast] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [steps, setSteps] = useState(null); // résultats de la vérification manuelle
+  const [msg, setMsg] = useState("");
+  useEffect(() => { fetch("/api/receipts-data?statements=1").then((r) => r.json()).then((d) => d && setLast(d)).catch(() => {}); }, []);
+
+  const run = async () => {
+    setBusy(true); setMsg(""); setSteps(null);
+    const out = []; let seen = [], skip = [];
+    try {
+      for (let i = 0; i < 12; i++) {
+        const d = await post({ action: "statementsCheck", seen, skip });
+        if (d.error) throw new Error(d.error);
+        if (d.done) break;
+        seen = d.seen || seen; skip = d.skipMsgs || skip;
+        out.push(d); setSteps([...out]);
+      }
+      if (!out.length) setMsg("Aucun état de compte trouvé dans les 45 derniers jours.");
+    } catch (e) { setMsg("Erreur: " + e.message); }
+    setBusy(false);
+  };
+  const proposals = (steps || []).flatMap((x) => x.proposals || []);
+  const apply = async () => {
+    setBusy(true);
+    try {
+      const d = await post({ action: "statementsApply", items: proposals.map((p) => ({ id: p.id, d: p.stmtDate })), msgs: (steps || []).map((x) => x.msgId) });
+      if (!d.ok) throw new Error(d.error || "Erreur");
+      setMsg("✓ " + d.paid + " facture(s) marquée(s) payée(s).");
+      setSteps(null); onReload && onReload();
+    } catch (e) { setMsg("Erreur: " + e.message); }
+    setBusy(false);
+  };
+  const btn = (primary) => ({ padding: "9px 12px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer", border: `1px solid ${primary ? C.accent : C.border}`, background: primary ? C.accent : "transparent", color: primary ? "#fff" : C.text });
+
+  return (
+    <div style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", marginBottom: 12 }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 4 }}>📑 États de compte</div>
+      <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>
+        Une facture qui ne figure plus sur l'état de compte du fournisseur est considérée payée; si elle y est encore, elle reste due. Vérification automatique le dernier jour de chaque mois.
+        {last && last.at ? ` Dernière vérification automatique: ${String(last.at).slice(0, 10)} (${last.paid} payée${last.paid > 1 ? "s" : ""}).` : ""}
+      </div>
+      <button onClick={run} disabled={busy} style={{ ...btn(false), opacity: busy ? 0.6 : 1 }}>{busy && !steps ? "Lecture des courriels…" : "🔍 Vérifier maintenant"}</button>
+      {msg && <div style={{ fontSize: 13, marginTop: 8, color: msg.startsWith("✓") ? "#16a34a" : C.text }}>{msg}</div>}
+      {steps && (
+        <div style={{ marginTop: 10 }}>
+          {steps.map((x) => (
+            <div key={x.msgId} style={{ fontSize: 12, color: C.textMuted, marginBottom: 6, overflowWrap: "anywhere" }}>
+              <b style={{ color: C.text }}>{x.supplier || x.from || "?"}</b>{x.stmtDate ? " · relevé du " + x.stmtDate : ""}
+              {x.skip ? " — " + x.skip : ` — ${(x.proposals || []).length} payée(s), ${x.stillOpen || 0} encore due(s)`}
+              {(x.proposals || []).map((p) => (
+                <div key={p.id} style={{ marginLeft: 10, color: C.text }}>✅ {p.invoiceNumber ? "#" + p.invoiceNumber + " · " : ""}{p.date} · {money(p.total)}</div>
+              ))}
+            </div>
+          ))}
+          {busy && <div style={{ fontSize: 12, color: C.textMuted }}>Lecture du prochain relevé…</div>}
+          {!busy && proposals.length > 0 && <button onClick={apply} style={{ ...btn(true), marginTop: 4 }}>Marquer {proposals.length} facture(s) payée(s)</button>}
+          {!busy && !proposals.length && <div style={{ fontSize: 12, color: C.textMuted }}>Rien à changer.</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function APayer({ C, receipts, onSetPaid, onOpen, onReload }) {
   const [showPaid, setShowPaid] = useState(false);
   const today = todayIso();
 
@@ -45,7 +112,7 @@ export default function APayer({ C, receipts, onSetPaid, onOpen }) {
       </div>
       <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
         {x.r.paid ? (
-          <button onClick={() => onSetPaid(x.r.id, false)} style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${C.border}`, background: "transparent", color: C.text, fontSize: 12, cursor: "pointer" }}>↩️ Annuler (payée le {x.r.paidDate})</button>
+          <button onClick={() => onSetPaid(x.r.id, false)} style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${C.border}`, background: "transparent", color: C.text, fontSize: 12, cursor: "pointer" }}>↩️ Annuler (payée le {x.r.paidDate}{x.r.paidBy === "statement" ? ", d'après l'état de compte" : ""})</button>
         ) : (
           <button onClick={() => onSetPaid(x.r.id, true)} style={{ padding: "8px 14px", borderRadius: 8, border: "none", background: "#16a34a", color: "#fff", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>✅ Marquer payée</button>
         )}
@@ -62,6 +129,7 @@ export default function APayer({ C, receipts, onSetPaid, onOpen }) {
         <div style={{ fontSize: 22, fontWeight: 800, color: C.text }}>{money(sum(unpaid))}</div>
         <div style={{ fontSize: 12, color: C.textMuted }}>{unpaid.length} facture(s) · dont {money(sum(groups[0].list))} en retard</div>
       </div>
+      <StatementCheck C={C} onReload={onReload} />
       {groups.map((g) => g.list.length > 0 && (
         <div key={g.title} style={{ marginBottom: 10 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: g.color, margin: "6px 0" }}>{g.title} — {money(sum(g.list))}</div>

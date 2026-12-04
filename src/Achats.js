@@ -387,7 +387,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost, onCreatePro
   };
 
   const setPaid = async (id, paid) => {
-    const fields = { paid, paidDate: paid ? new Date().toISOString().slice(0, 10) : "" };
+    const fields = { paid, paidDate: paid ? new Date().toISOString().slice(0, 10) : "", paidBy: "" };
     setReceipts((prev) => prev.map((r) => (r.id === id ? { ...r, ...fields } : r)));
     try {
       await fetch("/api/receipts-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "update", id, fields }) });
@@ -504,7 +504,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost, onCreatePro
       </div>
       {section === "trad" && <Traducteur C={C} />}
       {section === "taxes" && <Taxes C={C} receipts={receipts} history={history} />}
-      {section === "payer" && <APayer C={C} receipts={receipts} onOpen={(r) => setDetail(r)} onSetPaid={setPaid} />}
+      {section === "payer" && <APayer C={C} receipts={receipts} onOpen={(r) => setDetail(r)} onSetPaid={setPaid} onReload={loadReceipts} />}
       <div style={{ display: section === "recus" ? "block" : "none" }}>
       {/* En-tête + bouton d'ajout */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 10, flexWrap: "wrap" }}>

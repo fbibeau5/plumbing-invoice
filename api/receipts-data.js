@@ -1,5 +1,6 @@
 import { Redis } from '@upstash/redis';
 import { requireAuth } from './_auth.js';
+import { statementsStep, applyPaid, LAST_KEY as STMT_LAST_KEY } from './_statements.js';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL,
@@ -64,6 +65,9 @@ export default async function handler(req, res) {
           }
         }
         return res.status(200).json({ photo });
+      }
+      if (req.query && req.query.statements) {
+        return res.status(200).json((await redis.get(STMT_LAST_KEY)) || null);
       }
       if (req.query && req.query.translator) {
         return res.status(200).json((await redis.get(TR_KEY)) || []);
@@ -180,6 +184,21 @@ export default async function handler(req, res) {
         if (price === null) return res.status(404).json({ error: 'Item introuvable' });
         await redis.set(key, items);
         return res.status(200).json({ ok: true, p: price });
+      }
+
+      if (action === 'statementsCheck') {
+        // Lit UN état de compte (le plus récent non traité) et propose les factures payées. Le client rappelle jusqu'à done:true.
+        const b = body || {};
+        const step = await statementsStep(redis, { seen: Array.isArray(b.seen) ? b.seen : [], skip: Array.isArray(b.skip) ? b.skip : [], apply: false });
+        return res.status(200).json({ ok: true, ...step });
+      }
+
+      if (action === 'statementsApply') {
+        const b = body || {};
+        const items = (Array.isArray(b.items) ? b.items : []).filter((x) => x && x.id && /^\d{4}-\d{2}-\d{2}$/.test(x.d || '')).slice(0, 500);
+        const msgs = (Array.isArray(b.msgs) ? b.msgs : []).map(String).slice(0, 50);
+        const n = await applyPaid(redis, items, msgs);
+        return res.status(200).json({ ok: true, paid: n });
       }
 
       if (action === 'trAdd') {

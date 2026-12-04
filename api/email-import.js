@@ -1,5 +1,6 @@
 import { Redis } from '@upstash/redis';
 import { runNormalize, canonSupplier } from './_normalize.js';
+import { runStatementsAuto } from './_statements.js';
 
 // Vérifie Gmail (lecture seule) tous les 2 jours, lit les factures PDF des fournisseurs
 // et les ajoute dans l'onglet Achats avec le statut « à vérifier ».
@@ -182,6 +183,24 @@ export default async function handler(req, res) {
   if (req.query && req.query.normalize) {
     try {
       const n = (parseInt(req.query.n, 10) || 0) + 1;
+      // Dernier jour du mois (Toronto): vérifie les états de compte des fournisseurs → factures payées (une fois par mois)
+      if (n === 1 && req.query.chain && !req.query.auto) {
+        try {
+          const tz = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
+          const now = new Date();
+          const today = tz(now);
+          const tomorrow = tz(new Date(now.getTime() + 86400000));
+          const force = req.query.statements === 'force';
+          if (force || tomorrow.slice(8) === '01' || +today.slice(8) <= 3) { // dernier jour du mois; les 3 premiers jours = reprise si le passage n'a pas fini
+            const mk = 'plombinvoice_statements_cron_' + tz(new Date(now.getTime() - 3 * 86400000)).slice(0, 7);
+            if (force || !(await redis.get(mk))) {
+              const rep = await runStatementsAuto(redis, started, 55000);
+              if (rep.finished) await redis.set(mk, today, { ex: 40 * 86400 });
+              console.log('statements:', JSON.stringify({ paid: rep.paid, n: rep.statements.length, errors: rep.errors }));
+            }
+          }
+        } catch (e) { console.error('statements error:', e.message); }
+      }
       const r = await runNormalize(redis, started);
       let chained = false;
       if (req.query.chain && !req.query.auto && !r.busy && r.remaining > 0 && r.processed > 0 && n < 80 && secret) {
