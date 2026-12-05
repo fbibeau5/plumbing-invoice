@@ -364,9 +364,10 @@ export default function App() {
 
   const handleSaveInvoice = () => {
     if (!invoiceItems || invoiceItems.length === 0) return;
-    if (invoiceEditId) { // liste rouverte depuis un rendez-vous: on met à jour la même liste (pas de doublon)
+    const editId = invoiceEditId || (invoiceEntryId && listHistory.some(e => e.id === invoiceEntryId) ? invoiceEntryId : null); // déjà sauvegardée (ou rouverte): on met à jour la même liste, jamais de doublon
+    if (editId) {
       const sub = invoiceItems.reduce((sum, i) => sum + i.qty * i.product.sell, 0) * (1 + margeBonus);
-      updateHistoryEntry(invoiceEditId, { items: invoiceItems, clientName, jobDesc, invoiceNum, subtotal: sub, total: sub * (1 + TPS + TVQ), margeBonus, eventId: invoiceEventId || '', updatedAt: new Date().toISOString() });
+      updateHistoryEntry(editId, { items: invoiceItems, clientName, jobDesc, invoiceNum, subtotal: sub, total: sub * (1 + TPS + TVQ), margeBonus, eventId: invoiceEventId || '', updatedAt: new Date().toISOString() });
       refreshJobCosts();
     } else {
       const auto = invoiceEventId ? '' : autoMatchEvent();
@@ -398,9 +399,7 @@ export default function App() {
   };
 
   const deleteFromHistory = (id) => {
-    const updated = listHistory.filter(e => e.id !== id);
-    setListHistory(updated);
-    localStorage.setItem('listHistory', JSON.stringify(updated));
+    setListHistory(prev => { const updated = prev.filter(e => e.id !== id); try { localStorage.setItem('listHistory', JSON.stringify(updated)); } catch (e) {} return updated; });
     // Sync suppression vers le serveur
     fetch('/api/history-data', {
       method: 'POST',
@@ -443,6 +442,29 @@ export default function App() {
   // La liste en cours est-elle identique à sa sauvegarde dans l'historique? (alors rien à perdre en la remplaçant)
   const sameAsEntry = (entry) => !!entry && JSON.stringify(entry.items || []) === JSON.stringify(invoiceItems) && (entry.margeBonus || 0) === margeBonus && (entry.clientName || '') === clientName && (entry.jobDesc || '') === jobDesc && (entry.invoiceNum || '') === invoiceNum && (entry.eventId || '') === (invoiceEventId || '');
   const currentListIsSaved = () => sameAsEntry(invoiceEntryId ? listHistory.find(e => e.id === invoiceEntryId) : null);
+  // Doublons: deux listes d'un même rendez-vous avec exactement le même contenu → on garde une seule (jamais une liste déjà déduite du stock)
+  React.useEffect(() => {
+    const groups = {};
+    listHistory.forEach(e => { if (e && e.eventId && (e.items || []).length) { const k = [e.eventId, e.clientName || '', e.margeBonus || 0, JSON.stringify(e.items)].join('|'); (groups[k] = groups[k] || []).push(e); } });
+    const dups = Object.values(groups).filter(g => g.length > 1);
+    if (!dups.length) return;
+    const t = setTimeout(async () => {
+      let moves = [];
+      try { const r = await fetch('/api/catalog-data?stock=1&moves=1'); const m = await r.json(); if (Array.isArray(m)) moves = m; else return; } catch (e) { return; }
+      const used = new Set(moves.map(m => m.ref));
+      dups.forEach(g => {
+        const sorted = [...g].sort((a, b) => String(a.savedAt || '').localeCompare(String(b.savedAt || '')));
+        const keep = sorted.find(e => used.has(e.id)) || sorted.find(e => e.id === invoiceEntryId) || sorted[0];
+        sorted.filter(e => e.id !== keep.id && !used.has(e.id)).forEach(e => {
+          if (invoiceEntryId === e.id) setInvoiceEntryId(keep.id);
+          if (invoiceEditId === e.id) setInvoiceEditId(keep.id);
+          deleteFromHistory(e.id);
+        });
+      });
+      refreshJobCosts();
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [listHistory]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sauvegarde automatique d'une liste reliée à un rendez-vous (elle apparaît dans le rendez-vous sans appuyer sur « Sauvegarder »)
   const listHistoryRef = useRef(listHistory); listHistoryRef.current = listHistory;
   React.useEffect(() => {
