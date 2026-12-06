@@ -392,3 +392,9 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Palmarès des items vendus (déc. 2026)
 
 - Onglet **Marges** (mobile + bureau), sous les marges par catégorie: `src/Palmares.js` (`buildPalmares`, `simGain`). Calculé dans le navigateur à partir de `listHistory` (aucune donnée dans le dépôt, aucune API): ventes avant taxes = `qty × product.sell × (1 + margeBonus)`, coût = `qty × product.cost` (coûts du catalogue au moment de la sauvegarde, pas les prix payés). Les copies identiques d'une liste (même client + chantier + items) ne comptent qu'une fois. Tri (ventes / marge $ / quantité / nb de listes), filtre catégorie, Top 10/20/50/100, simulateur « +X points de marge » (nouveau prix = coût ÷ (1 − marge), mêmes quantités). Constat du 6 déc. 2026: FINITION à 15 % vs 30 % ailleurs (la valve antibélier UPONOR 1/2 x 3/8, #1 des ventes, est en FINITION).
+
+## Essai: identification par recherche web (déc. 2026)
+
+- Achats → 🔤 Termes → bouton « 🌐 Essai: chercher sur le web (20 items) »: pour chaque item non relié, `api/_webid.js` (`webIdentify`) appelle Claude avec l'outil de recherche web d'Anthropic (`web_search_20250305`, 3 recherches max, catalogue Révolution en contexte pour proposer un lien), puis lit l'image principale (`og:image`) de la page source trouvée (souvent vide: sites en JavaScript).
+- Résultat gardé sur l'item: `it.wr = {n nom, d description, g catégorie, m code catalogue|null, mn nom catalogue, c confiance 0-1, u page source, i image, s sources[]}`. Rien n'est relié avant « ✓ Accepter » (`webDecide`: relie à `it.sc` si `m`, sinon pose `it.s/sd/sg`, `ig`, `ok`; garde `it.img` et `it.src`). « ✗ Rejeter » pose `it.wx` (ne pas relancer). Actions POST de `api/receipts-data.js`: `webId`, `webDecide`.
+- Si l'essai est concluant: relancer en arrière-plan sur tous les items (cron/chaîne comme `normalize&auto=1`) et décider du stockage durable des images (Redis ne convient pas).
