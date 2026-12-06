@@ -1,5 +1,6 @@
 import { Redis } from '@upstash/redis';
 import { requireAuth } from './_auth.js';
+import { webIdentify, webDecide } from './_webid.js';
 import { statementsRead, compareAll, applyPaid, LAST_KEY as STMT_LAST_KEY } from './_statements.js';
 
 const redis = new Redis({
@@ -232,6 +233,22 @@ export default async function handler(req, res) {
           if (ch) await redis.set(key, items);
         }
         return res.status(200).json({ ok: true, rule, reset });
+      }
+
+      if (action === 'webId') {
+        // Essai: identifie un item avec une recherche web (rien n'est relié avant « Accepter »)
+        const b = body || {};
+        const slug = String(b.slug || '').replace(/[^a-z0-9-]/g, '');
+        if (!slug || b.k === undefined) return res.status(400).json({ error: 'Paramètres manquants' });
+        try { return res.status(200).json({ ok: true, wr: await webIdentify(redis, slug, b.k) }); }
+        catch (e) { return res.status(200).json({ ok: false, error: e.message || 'Erreur' }); }
+      }
+
+      if (action === 'webDecide') {
+        const b = body || {};
+        const slug = String(b.slug || '').replace(/[^a-z0-9-]/g, '');
+        if (!slug || b.k === undefined) return res.status(400).json({ error: 'Paramètres manquants' });
+        return res.status(200).json({ ok: true, changed: await webDecide(redis, slug, b.k, !!b.accept) });
       }
 
       if (action === 'trDelete') {

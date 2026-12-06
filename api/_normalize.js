@@ -16,7 +16,7 @@ const PARALLEL = 3;
 const CALL_TIMEOUT_MS = 42000;
 
 const DIM = { '1.5': '1 1/2 po', '1.25': '1 1/4 po', Demi: '1/2 po', 'Trois-Quart': '3/4 po', POUCE: '1 po' };
-const dimText = (d) => {
+export const dimText = (d) => {
   const t = String(d || '').trim();
   if (!t || t.toLowerCase() === 'n/a') return '';
   if (DIM[t]) return DIM[t];
@@ -24,7 +24,7 @@ const dimText = (d) => {
   return t.replace(/\\/g, '/');
 };
 // Nom standard d'un produit du catalogue Plomberie Révolution (toujours construit pareil)
-const catalogStd = (p) => [p.name, dimText(p.dim)].filter(Boolean).join(' ') + (p.category ? ' · ' + p.category : '');
+export const catalogStd = (p) => [p.name, dimText(p.dim)].filter(Boolean).join(' ') + (p.category ? ' · ' + p.category : '');
 
 // --- Garde-fou diamètre: chez les fournisseurs, le premier nombre de la ligne est presque toujours le diamètre
 const NUM = String.raw`\d+(?:[-\s]\d+\s*[\/\\]\s*\d+|\s*[\/\\]\s*\d+|\.\d+)?`;
@@ -133,7 +133,7 @@ export async function mergeSuppliers(redis) {
 
 // Deuxième passe: cherche activement l'équivalent dans le catalogue Révolution pour les items non reliés
 // Règles du Traducteur (explications de Bibe) → texte pour le prompt. Chaque item porte son fournisseur (« f »).
-async function loadRulesText(redis, sIndex) {
+export async function loadRulesText(redis, sIndex) {
   let rules = [];
   try { rules = (await redis.get(TR_KEY)) || []; } catch (e) { /* optionnel */ }
   if (!rules.length) return '';
@@ -174,7 +174,7 @@ Réponds UNIQUEMENT par un tableau JSON: [{"i": numéro, "match": code du catalo
   return JSON.parse(raw.replace(/```json|```/g, '').trim());
 }
 
-async function loadCatalog(redis) {
+export async function loadCatalog(redis) {
   let custom = {};
   try { custom = (await redis.get(CUSTOM_CATALOG_KEY)) || {}; } catch (e) { /* catalogue perso optionnel */ }
   const all = { ...PRODUCTS };

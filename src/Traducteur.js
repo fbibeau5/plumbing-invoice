@@ -20,6 +20,7 @@ export default function Traducteur({ C }) {
   const [msg, setMsg] = useState("");
   const [ver, setVer] = useState(0);
   const bump = (f) => setVer(f);
+  const [web, setWeb] = useState(null); // { done, total } pendant l'essai de recherche web
 
   useEffect(() => { fetch("/api/receipts-data?translator=1").then((r) => r.json()).then((d) => setRules(Array.isArray(d) ? d : [])).catch(() => setRules([])); }, []);
 
@@ -52,6 +53,36 @@ export default function Traducteur({ C }) {
     r.it.ig = true; if (ok) r.it.ok = true; bump((n) => n + 1);
     try { await post({ action: "trIgnore", slug: r.sl, k: r.it.k, ok: !!ok }); } catch (e) { r.it.ig = false; r.it.ok = undefined; bump((n) => n + 1); }
   };
+  // Essai: 20 items sans résultat web, 2 à la fois (chaque recherche prend 15 à 45 s)
+  const runWeb = async () => {
+    const todo = queue.filter((r) => !r.it.wr && !r.it.wx).slice(0, 20);
+    if (!todo.length) { setMsg("Rien à chercher: tous les items de la liste ont déjà un résultat."); return; }
+    setMsg(""); setWeb({ done: 0, total: todo.length, err: 0 });
+    let next = 0, done = 0, err = 0, lastErr = "";
+    const worker = async () => {
+      while (next < todo.length) {
+        const r = todo[next++];
+        try {
+          const d = await post({ action: "webId", slug: r.sl, k: r.it.k });
+          if (d.ok) r.it.wr = d.wr; else { err++; lastErr = d.error || ""; }
+        } catch (e) { err++; lastErr = e.message; }
+        done++; setWeb({ done, total: todo.length, err }); bump((n) => n + 1);
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    setWeb(null);
+    setMsg(err ? `Terminé avec ${err} erreur${err > 1 ? "s" : ""}${lastErr ? " (" + lastErr + ")" : ""}.` : `✓ ${todo.length} items cherchés. Vérifie les résultats ci-dessous.`);
+  };
+  const decide = async (r, accept) => {
+    const prev = r.it.wr;
+    if (accept) {
+      if (prev.m) { r.it.sc = prev.m; r.it.s = prev.mn || prev.n; r.it.man = true; }
+      else { r.it.s = prev.n; r.it.ig = true; r.it.ok = true; }
+    } else r.it.wx = true;
+    delete r.it.wr; bump((n) => n + 1);
+    try { await post({ action: "webDecide", slug: r.sl, k: r.it.k, accept }); } catch (e) { r.it.wr = prev; bump((n) => n + 1); }
+  };
+  const webCount = (rows || []).filter((r) => r.it.wr).length;
   const del = async (rule) => {
     if (!window.confirm(`Supprimer la règle « ${rule.t} » ?`)) return;
     setRules((x) => (x || []).filter((y) => y.id !== rule.id));
@@ -78,6 +109,14 @@ export default function Traducteur({ C }) {
 
       {view === "queue" && (
         <div>
+          <div style={{ ...card, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <button disabled={!!web || !rows} onClick={runWeb} style={{ ...btn(true), opacity: web || !rows ? 0.6 : 1 }}>
+              {web ? `🌐 Recherche… ${web.done}/${web.total}` : "🌐 Essai: chercher sur le web (20 items)"}
+            </button>
+            <div style={{ fontSize: 12, color: C.textMuted, flex: 1, minWidth: 160 }}>
+              L'IA cherche chaque item sur le web et te propose un nom et sa source. Rien n'est changé avant ton « Accepter ».{webCount ? ` ${webCount} résultat${webCount > 1 ? "s" : ""} à vérifier.` : ""}
+            </div>
+          </div>
           {!rows && <div style={{ fontSize: 13, color: C.textMuted }}>Chargement des fournisseurs…</div>}
           {rows && !queue.length && <div style={{ fontSize: 13, color: C.textMuted }}>Rien à clarifier 🎉</div>}
           {queue.slice(0, 40).map((r) => {
@@ -90,7 +129,24 @@ export default function Traducteur({ C }) {
                   {r.name}{r.it.c ? ` · ${r.it.c}` : ""}{r.it.n > 1 ? ` · vu ${r.it.n} fois` : ""}
                 </div>
                 {r.it.s && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>L'IA pense: {r.it.s}{r.it.sd ? ` — ${r.it.sd}` : ""}</div>}
-                {!isOpen && (
+                {r.it.wr && (
+                  <div style={{ marginTop: 8, padding: 8, borderRadius: 8, border: `1px solid ${C.accent}`, display: "flex", gap: 10 }}>
+                    {r.it.wr.i && <img src={r.it.wr.i} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = "none"; }} style={{ width: 64, height: 64, objectFit: "contain", background: "#fff", borderRadius: 6, flexShrink: 0 }} />}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: r.it.wr.c >= 0.85 ? C.green || C.text : r.it.wr.c >= 0.6 ? C.text : "#d33" }}>
+                        🌐 Confiance {Math.round(r.it.wr.c * 100)} %{r.it.wr.m ? " · relié au catalogue" : ""}
+                      </div>
+                      <div style={{ fontSize: 14, fontWeight: 700, color: C.text, overflowWrap: "anywhere" }}>{r.it.wr.m ? r.it.wr.mn : r.it.wr.n}</div>
+                      {r.it.wr.d && !r.it.wr.m && <div style={{ fontSize: 12, color: C.textMuted }}>{r.it.wr.d}</div>}
+                      {r.it.wr.u && <a href={r.it.wr.u} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: C.accent, overflowWrap: "anywhere" }}>Source: {String(r.it.wr.u).replace(/^https?:\/\/(www\.)?/, "").slice(0, 50)}</a>}
+                      <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+                        <button onClick={() => decide(r, true)} style={btn(true)}>✓ Accepter</button>
+                        <button onClick={() => decide(r, false)} style={btn(false)}>✗ Rejeter</button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {!isOpen && !r.it.wr && (
                   <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
                     {r.it.s && <button onClick={() => ignore(r, true)} style={btn(true)}>✓ Bonne réponse</button>}
                     <button onClick={() => startOpen(r)} style={btn(!r.it.s)}>💬 Expliquer</button>
