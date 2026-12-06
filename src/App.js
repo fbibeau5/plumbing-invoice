@@ -11,6 +11,7 @@ import TimeClock from "./TimeClock";
 import JobCosts, { EventSelect, refreshJobCosts } from './JobCosts';
 import ArriveAssistant, { PushToggle, registerSW } from "./ArriveAssistant";
 import ScheduleLog from "./ScheduleLog";
+import Palmares from "./Palmares";
 import { WhoPrompt, getWho } from "./Identity";
 import { findOverlaps, fmtTime } from "./overlap";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./SupplierRefs";
@@ -1910,6 +1911,7 @@ export default function App() {
                     </div>
                   );
                 })}
+                <Palmares C={C} history={listHistory} />
               </div>
             );
           })()}
@@ -2866,6 +2868,7 @@ export default function App() {
                   );
                 })()}
               </div>
+              <Palmares C={C} history={listHistory} />
             </div>
           );
         })()}
