@@ -10,8 +10,34 @@ export const toInvoice = (events, today) => {
     .sort((a, b) => (a.date < b.date ? -1 : 1));
 };
 
-export default function ToInvoice({ C, events, today, onUpdate, onOpen }) {
+// Matériel à charger (avant taxes) d'un rendez-vous = somme des listes de l'historique reliées à ce rendez-vous
+export const materialOf = (ev, history) => (history || []).filter((h) => h.eventId === ev.id).reduce((s, h) => s + (h.subtotal || 0), 0);
+const num = (n) => (Math.round(n * 100) / 100).toFixed(2).replace(".", ","); // 1071,06 (sans espace ni $: se colle dans un champ de Sage)
+
+// Texte prêt à coller pour recopier dans Sage
+export const sageText = (ev, history) => {
+  const hrs = workedMs(ev) / 3600000, mat = materialOf(ev, history);
+  return [
+    [ev.clientName, ev.title].filter(Boolean).join(" — ") + (ev.address ? ` (${ev.address})` : ""),
+    `Date: ${ev.date}`,
+    hrs > 0 ? `Heures: ${num(hrs)} h` : "Heures: —",
+    mat > 0 ? `Matériel à charger (avant taxes): ${num(mat)} $` : "Matériel à charger (avant taxes): —",
+  ].join("\n");
+};
+
+const copyText = async (t) => {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) { /* iPhone / contexte non sécurisé: repli ci-dessous */ }
+  try {
+    const ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    const ok = document.execCommand("copy"); document.body.removeChild(ta); return ok;
+  } catch (e) { return false; }
+};
+
+export default function ToInvoice({ C, events, today, onUpdate, onOpen, history }) {
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(null);
+  const copy = async (ev) => { const ok = await copyText(sageText(ev, history)); setCopied(ok ? ev.id : "err"); setTimeout(() => setCopied(null), 2500); };
   const list = toInvoice(events, today);
   if (!list.length) return null;
   return (
@@ -26,11 +52,13 @@ export default function ToInvoice({ C, events, today, onUpdate, onOpen }) {
               <div onClick={() => onOpen && onOpen(ev)} style={{ flex: 1, minWidth: 0, cursor: "pointer" }}>
                 <div style={{ fontSize: 13, fontWeight: 600, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ev.title}</div>
                 <div style={{ fontSize: 11, color: C.textMuted }}>{ev.date}{ev.clientName ? ` · ${ev.clientName}` : ""}{workedMs(ev) > 0 ? ` · ⏱ ${fmtDur(workedMs(ev))}` : ""}</div>
+                {materialOf(ev, history) > 0 && <div style={{ fontSize: 11, color: C.textMuted }}>📦 Matériel à charger: {num(materialOf(ev, history))} $ avant taxes</div>}
                 {ev.address && <div style={{ fontSize: 11, color: C.textMuted, overflowWrap: "anywhere" }}>📍 {ev.address}</div>}
                 {ev.clientPhone && <div style={{ fontSize: 11, color: C.textMuted }}>📞 {ev.clientPhone}</div>}
                 {ev.notes && <div style={{ fontSize: 11, color: C.textMuted, overflowWrap: "anywhere", fontStyle: "italic" }}>📝 {ev.notes.length > 120 ? ev.notes.slice(0, 120) + "…" : ev.notes}</div>}
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                <button onClick={() => copy(ev)} style={{ padding: "8px 10px", fontSize: 12, fontFamily: "inherit", fontWeight: 700, background: copied === ev.id ? "#16a34a" : C.accent, color: "white", border: "none", borderRadius: 8, cursor: "pointer", whiteSpace: "nowrap" }}>{copied === ev.id ? "✓ Copié" : copied === "err" ? "Copie impossible" : "📋 Copier pour Sage"}</button>
                 <button onClick={() => onUpdate(ev.id, { invoiced: true, invoicedAt: today })} style={{ padding: "8px 10px", fontSize: 12, fontFamily: "inherit", fontWeight: 700, background: "#16a34a", color: "white", border: "none", borderRadius: 8, cursor: "pointer", whiteSpace: "nowrap" }}>✓ Facturé</button>
                 <button onClick={() => onUpdate(ev.id, { noInvoice: true })} style={{ padding: "6px 10px", fontSize: 11, fontFamily: "inherit", background: C.inputBg, color: C.textMuted, border: `1px solid ${C.border}`, borderRadius: 8, cursor: "pointer", whiteSpace: "nowrap" }}>🚫 Non facturable</button>
               </div>
