@@ -50,6 +50,7 @@ exclusively for internal use by Bibe and his partner — not a commercial produc
 ## Sage Sync Architecture
 
 > **À jour (6 déc. 2026): cette synchronisation N'EXISTE PAS dans le code.** Aucun fichier `api/sage-sync.js`, aucune connexion OAuth à Sage, aucun jeton Sage dans Redis. La facturation et les soumissions se font dans Sage, à la main; l'application ne lit Sage que par les courriels de factures (voir « Finances »). Ce qui suit est le plan d'origine, à titre indicatif.
+> **Décision de Bibe (6 déc. 2026):** connexion Sage **mise de côté** (jugée trop lourde; peu de soumissions). Il continue de recopier à la main les heures et le matériel à charger dans Sage. Si le sujet revient, l'intérêt principal serait la **facturation** (pas les soumissions); l'API Sage v3.1 a `POST /sales_quotes` (documenté pour Accounting Plus au Canada, forfait de Bibe non confirmé) et il faudrait d'abord créer une application OAuth dans le portail développeur Sage.
 
 - **PUSH (App → Sage):** Sends local invoices to Sage
 - **PULL (Sage → App):** Imports Sage invoices into the app
