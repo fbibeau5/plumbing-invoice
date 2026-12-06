@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useAllSupplierItems } from "./SupplierToCatalog";
 import { searchSupplierRows, normS } from "./CatalogSections";
+import { EmailPdfs } from "./PdfPages";
+
+const slugOf = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "inconnu";
 
 // Traducteur: Bibe explique les termes des fournisseurs que l'IA ne comprend pas.
 // Règles = Redis plombinvoice_translator_v1 (api/receipts-data.js: trAdd / trDelete / trIgnore).
@@ -20,9 +23,18 @@ export default function Traducteur({ C }) {
   const [msg, setMsg] = useState("");
   const [ver, setVer] = useState(0);
   const bump = (f) => setVer(f);
+  const [byInvoice, setByInvoice] = useState({}); // fournisseur|n° de facture → id du reçu (PDF dans Gmail)
+  const [viewId, setViewId] = useState("");
   const [ren, setRen] = useState(null); // { key, text } renommage en cours d'un résultat web
   const [web, setWeb] = useState(null); // { done, total } pendant l'essai de recherche web
 
+  useEffect(() => {
+    fetch("/api/receipts-data").then((r) => r.json()).then((list) => {
+      const m = {};
+      (Array.isArray(list) ? list : []).forEach((r) => { if (r.gmailMessageId && r.invoiceNumber) m[slugOf(r.supplier) + "|" + String(r.invoiceNumber).trim()] = r.id; });
+      setByInvoice(m);
+    }).catch(() => {});
+  }, []);
   useEffect(() => { fetch("/api/receipts-data?translator=1").then((r) => r.json()).then((d) => setRules(Array.isArray(d) ? d : [])).catch(() => setRules([])); }, []);
 
   const keyOf = (r) => r.sl + "|" + r.it.k;
@@ -150,6 +162,9 @@ export default function Traducteur({ C }) {
                 <div style={{ fontSize: 11, color: C.textMuted, overflowWrap: "anywhere" }}>
                   {r.name}{r.it.c ? ` · ${r.it.c}` : ""}{r.it.n > 1 ? ` · vu ${r.it.n} fois` : ""}
                 </div>
+                {(r.it.h || []).filter((h) => h[3] && byInvoice[slugOf(r.name) + "|" + String(h[3]).trim()]).slice(0, 3).map((h, i) => (
+                  <button key={i} onClick={() => setViewId(byInvoice[slugOf(r.name) + "|" + String(h[3]).trim()])} style={{ ...btn(false), padding: "5px 9px", fontSize: 12, marginTop: 6, marginRight: 6 }}>📄 Voir la facture {h[3]} ({h[0]})</button>
+                ))}
                 {r.it.s && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>L'IA pense: {r.it.s}{r.it.sd ? ` — ${r.it.sd}` : ""}</div>}
                 {r.it.wr && (
                   <div style={{ marginTop: 8, padding: 8, borderRadius: 8, border: `1px solid ${C.accent}`, display: "flex", gap: 10 }}>
@@ -211,6 +226,17 @@ export default function Traducteur({ C }) {
             );
           })}
           {queue.length > 40 && <div style={{ fontSize: 12, color: C.textMuted }}>… et {queue.length - 40} autres (utilise la recherche).</div>}
+        </div>
+      )}
+
+      {viewId && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 300, background: C.card, display: "flex", flexDirection: "column", paddingTop: "env(safe-area-inset-top, 0px)" }}>
+          <div style={{ flex: 1, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: 8, background: "#f1f5f9" }}>
+            <EmailPdfs C={C} receiptId={viewId} />
+          </div>
+          <div style={{ padding: "10px 12px", paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 10px)", borderTop: `1px solid ${C.border}` }}>
+            <button onClick={() => setViewId("")} style={{ width: "100%", background: "#475569", border: "none", borderRadius: 10, color: "#fff", fontSize: 16, fontWeight: 700, cursor: "pointer", padding: "14px 10px" }}>← Retour</button>
+          </div>
         </div>
       )}
 
