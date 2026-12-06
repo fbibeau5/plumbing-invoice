@@ -42,12 +42,14 @@ exclusively for internal use by Bibe and his partner — not a commercial produc
 | File | Purpose |
 |---|---|
 | `src/App.js` | Entire React frontend (large single file) |
-| `api/sage-sync.js` | Sage ↔ App bidirectional sync logic |
+| `api/sage-sync.js` | (n'existe pas — voir la note dans « Sage Sync Architecture ») |
 | `api/` | All other Vercel serverless API routes |
 
 ---
 
 ## Sage Sync Architecture
+
+> **À jour (6 déc. 2026): cette synchronisation N'EXISTE PAS dans le code.** Aucun fichier `api/sage-sync.js`, aucune connexion OAuth à Sage, aucun jeton Sage dans Redis. La facturation et les soumissions se font dans Sage, à la main; l'application ne lit Sage que par les courriels de factures (voir « Finances »). Ce qui suit est le plan d'origine, à titre indicatif.
 
 - **PUSH (App → Sage):** Sends local invoices to Sage
 - **PULL (Sage → App):** Imports Sage invoices into the app
