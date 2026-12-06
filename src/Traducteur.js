@@ -20,6 +20,7 @@ export default function Traducteur({ C }) {
   const [msg, setMsg] = useState("");
   const [ver, setVer] = useState(0);
   const bump = (f) => setVer(f);
+  const [ren, setRen] = useState(null); // { key, text } renommage en cours d'un résultat web
   const [web, setWeb] = useState(null); // { done, total } pendant l'essai de recherche web
 
   useEffect(() => { fetch("/api/receipts-data?translator=1").then((r) => r.json()).then((d) => setRules(Array.isArray(d) ? d : [])).catch(() => setRules([])); }, []);
@@ -73,14 +74,15 @@ export default function Traducteur({ C }) {
     setWeb(null);
     setMsg(err ? `Terminé avec ${err} erreur${err > 1 ? "s" : ""}${lastErr ? " (" + lastErr + ")" : ""}.` : `✓ ${todo.length} items cherchés. Vérifie les résultats ci-dessous.`);
   };
-  const decide = async (r, accept) => {
+  const decide = async (r, accept, name) => {
     const prev = r.it.wr;
-    if (accept) {
+    if (accept && name) { r.it.s = name; r.it.ig = true; r.it.ok = true; if (prev.g) r.it.sg = prev.g; setRen(null); }
+    else if (accept) {
       if (prev.m) { r.it.sc = prev.m; r.it.s = prev.mn || prev.n; r.it.man = true; }
       else { r.it.s = prev.n; r.it.ig = true; r.it.ok = true; }
     } else r.it.wx = true;
     delete r.it.wr; bump((n) => n + 1);
-    try { await post({ action: "webDecide", slug: r.sl, k: r.it.k, accept }); } catch (e) { r.it.wr = prev; bump((n) => n + 1); }
+    try { await post({ action: "webDecide", slug: r.sl, k: r.it.k, accept, name: name || undefined }); } catch (e) { r.it.wr = prev; bump((n) => n + 1); }
   };
   const acceptHigh = async () => {
     setBusy(true); setMsg("");
@@ -159,10 +161,21 @@ export default function Traducteur({ C }) {
                       <div style={{ fontSize: 14, fontWeight: 700, color: C.text, overflowWrap: "anywhere" }}>{r.it.wr.m ? r.it.wr.mn : r.it.wr.n}</div>
                       {r.it.wr.d && !r.it.wr.m && <div style={{ fontSize: 12, color: C.textMuted }}>{r.it.wr.d}</div>}
                       {r.it.wr.u && <a href={r.it.wr.u} target="_blank" rel="noreferrer" style={{ fontSize: 11, color: C.accent, overflowWrap: "anywhere" }}>Source: {String(r.it.wr.u).replace(/^https?:\/\/(www\.)?/, "").slice(0, 50)}</a>}
-                      <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-                        <button onClick={() => decide(r, true)} style={btn(true)}>✓ Accepter</button>
-                        <button onClick={() => decide(r, false)} style={btn(false)}>✗ Rejeter</button>
-                      </div>
+                      {ren && ren.key === k ? (
+                        <div style={{ marginTop: 6 }}>
+                          <input value={ren.text} onChange={(e) => setRen({ key: k, text: e.target.value })} placeholder="Nom de l'item" style={{ ...inp, marginBottom: 6 }} />
+                          <div style={{ display: "flex", gap: 8 }}>
+                            <button disabled={!ren.text.trim()} onClick={() => decide(r, true, ren.text.trim())} style={{ ...btn(true), opacity: ren.text.trim() ? 1 : 0.6 }}>💾 Enregistrer</button>
+                            <button onClick={() => setRen(null)} style={btn(false)}>Annuler</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div style={{ display: "flex", gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+                          <button onClick={() => decide(r, true)} style={btn(true)}>✓ Accepter</button>
+                          <button onClick={() => setRen({ key: k, text: r.it.wr.m ? r.it.wr.mn : r.it.wr.n })} style={btn(false)}>✏️ Renommer</button>
+                          <button onClick={() => decide(r, false)} style={btn(false)}>✗ Rejeter</button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

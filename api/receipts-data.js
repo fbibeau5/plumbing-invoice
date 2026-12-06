@@ -254,7 +254,7 @@ export default async function handler(req, res) {
         const b = body || {};
         const slug = String(b.slug || '').replace(/[^a-z0-9-]/g, '');
         if (!slug || b.k === undefined) return res.status(400).json({ error: 'Paramètres manquants' });
-        return res.status(200).json({ ok: true, changed: await webDecide(redis, slug, b.k, !!b.accept) });
+        return res.status(200).json({ ok: true, changed: await webDecide(redis, slug, b.k, !!b.accept, b.name) });
       }
 
       if (action === 'trDelete') {

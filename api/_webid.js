@@ -116,12 +116,14 @@ function applyAccept(it) {
 }
 
 // Accepter (ou rejeter) le résultat d'une recherche web
-export async function webDecide(redis, slug, k, accept) {
+export async function webDecide(redis, slug, k, accept, name) {
   const key = supItemsKey(slug);
   const items = (await redis.get(key)) || [];
   const it = items.find((x) => x.k === k);
   if (!it || !it.wr) return 0;
   if (!accept) { delete it.wr; it.wx = true; await redis.set(key, items); return 1; } // wx = rejeté, ne pas relancer
+  const nm = String(name || '').trim().slice(0, 120);
+  if (nm) { it.wr.n = nm; it.wr.m = null; it.wr.mn = ''; } // nom écrit à la main: pas de lien automatique au catalogue
   applyAccept(it);
   await redis.set(key, items);
   return 1;
