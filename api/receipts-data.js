@@ -1,6 +1,6 @@
 import { Redis } from '@upstash/redis';
 import { requireAuth } from './_auth.js';
-import { webIdentify, webDecide } from './_webid.js';
+import { webIdentify, webDecide, webDecideMin } from './_webid.js';
 import { statementsRead, compareAll, applyPaid, LAST_KEY as STMT_LAST_KEY } from './_statements.js';
 
 const redis = new Redis({
@@ -242,6 +242,12 @@ export default async function handler(req, res) {
         if (!slug || b.k === undefined) return res.status(400).json({ error: 'Paramètres manquants' });
         try { return res.status(200).json({ ok: true, wr: await webIdentify(redis, slug, b.k) }); }
         catch (e) { return res.status(200).json({ ok: false, error: e.message || 'Erreur' }); }
+      }
+
+      if (action === 'webAcceptMin') {
+        const b = body || {};
+        const min = Math.max(0.5, Math.min(1, Number(b.min) || 0.9));
+        return res.status(200).json({ ok: true, ...(await webDecideMin(redis, min, !!b.dry)) });
       }
 
       if (action === 'webDecide') {

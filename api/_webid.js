@@ -101,14 +101,9 @@ Si le glossaire de Bibe explique un terme, il a PRIORITÉ.`;
   return wr;
 }
 
-// Accepter (ou rejeter) le résultat d'une recherche web
-export async function webDecide(redis, slug, k, accept) {
-  const key = supItemsKey(slug);
-  const items = (await redis.get(key)) || [];
-  const it = items.find((x) => x.k === k);
-  if (!it || !it.wr) return 0;
+// Applique l'acceptation d'un résultat web sur un item (en mémoire)
+function applyAccept(it) {
   const wr = it.wr;
-  if (!accept) { delete it.wr; it.wx = true; await redis.set(key, items); return 1; } // wx = rejeté, ne pas relancer
   if (wr.m) {
     if (it.sc && String(it.sc) !== String(wr.m)) it.bad = [...new Set([...(it.bad || []), String(it.sc)])];
     it.sc = wr.m; it.s = wr.mn || wr.n; it.sd = ''; it.rm = true; it.man = true;
@@ -118,6 +113,36 @@ export async function webDecide(redis, slug, k, accept) {
   if (wr.i) it.img = wr.i;
   if (wr.u) it.src = wr.u;
   delete it.wr;
+}
+
+// Accepter (ou rejeter) le résultat d'une recherche web
+export async function webDecide(redis, slug, k, accept) {
+  const key = supItemsKey(slug);
+  const items = (await redis.get(key)) || [];
+  const it = items.find((x) => x.k === k);
+  if (!it || !it.wr) return 0;
+  if (!accept) { delete it.wr; it.wx = true; await redis.set(key, items); return 1; } // wx = rejeté, ne pas relancer
+  applyAccept(it);
   await redis.set(key, items);
   return 1;
+}
+
+// Accepter d'un coup tous les résultats dont la confiance est >= min (dry = seulement compter)
+export async function webDecideMin(redis, min, dry) {
+  const sIndex = (await redis.get(SUP_INDEX_KEY)) || {};
+  let n = 0, linked = 0;
+  const sample = [];
+  for (const slug of Object.keys(sIndex)) {
+    const key = supItemsKey(slug);
+    const items = (await redis.get(key)) || [];
+    let ch = false;
+    for (const it of items) {
+      if (!it.wr || !(it.wr.c >= min)) continue;
+      n++; if (it.wr.m) linked++;
+      if (sample.length < 5) sample.push({ d: it.d, n: it.wr.m ? it.wr.mn : it.wr.n });
+      if (!dry) { applyAccept(it); ch = true; }
+    }
+    if (ch) await redis.set(key, items);
+  }
+  return { n, linked, sample };
 }
