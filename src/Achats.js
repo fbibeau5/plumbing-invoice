@@ -308,6 +308,20 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost, onCreatePro
     await Promise.all([worker(), worker(), worker()]);
   };
 
+  // Relit un reçu en erreur à partir de sa photo déjà compressée
+  const retryDraft = async (tmpId) => {
+    const d = drafts.find((x) => x.tmpId === tmpId);
+    if (!d || !d.photo) return;
+    setDrafts((prev) => prev.map((x) => (x.tmpId === tmpId ? { ...x, status: "reading", error: null } : x)));
+    try {
+      const read = await readReceipt(d.photo, knownSuppliers);
+      if (read.readable === false) setDrafts((prev) => prev.map((x) => (x.tmpId === tmpId ? { ...x, status: "error", error: "Ce n'est pas un reçu lisible. Reprends la photo." } : x)));
+      else setDrafts((prev) => prev.map((x) => (x.tmpId === tmpId ? { ...x, status: "ready", data: normalizeRead(read) } : x)));
+    } catch (err) {
+      setDrafts((prev) => prev.map((x) => (x.tmpId === tmpId ? { ...x, status: "error", error: err.message || "Erreur de lecture" } : x)));
+    }
+  };
+
   const editDraft = (tmpId, field, value) =>
     setDrafts((prev) => prev.map((d) => (d.tmpId === tmpId ? { ...d, data: { ...d.data, [field]: value } } : d)));
 
@@ -540,7 +554,10 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost, onCreatePro
                   {d.status === "error" && (
                     <div>
                       <div style={{ color: "#dc2626", fontSize: 13, marginBottom: 8 }}>⚠️ {d.error}</div>
-                      <button onClick={() => removeDraft(d.tmpId)} style={btn("#dc2626")}>Retirer</button>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        {d.photo && <button onClick={() => retryDraft(d.tmpId)} style={btn(C.accent)}>🔄 Réessayer</button>}
+                        <button onClick={() => removeDraft(d.tmpId)} style={btn("#dc2626")}>Retirer</button>
+                      </div>
                     </div>
                   )}
                   {d.status === "ready" && (
