@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { isAuthed } from './_auth.js';
 import { runNormalize, canonSupplier } from './_normalize.js';
 import { runStatementsAuto } from './_statements.js';
 
@@ -171,7 +172,7 @@ N'invente jamais un chiffre: mets null si tu ne le vois pas.`;
 export default async function handler(req, res) {
   const secret = process.env.CRON_SECRET;
   const auth = req.headers.authorization || '';
-  const ok = secret && (auth === 'Bearer ' + secret || (req.query && req.query.key === secret));
+  const ok = (secret && (auth === 'Bearer ' + secret || (req.query && req.query.key === secret))) || isAuthed(req); // cron / lien secret, ou session de l'app (bouton « Actualiser » dans Achats)
   if (!ok) return res.status(401).json({ error: 'Non autorisé (CRON_SECRET requis)' });
 
   const started = Date.now();

@@ -99,14 +99,14 @@ export default function Traducteur({ C }) {
   const acceptHigh = async () => {
     setBusy(true); setMsg("");
     try {
-      const p = await post({ action: "webAcceptMin", min: 0.9, dry: true });
-      if (!p.n) { setMsg("Aucun résultat à 90 % ou plus."); setBusy(false); return; }
+      const p = await post({ action: "webAcceptMin", min: 0.55, dry: true });
+      if (!p.n) { setMsg("Aucun résultat à 55 % ou plus."); setBusy(false); return; }
       const ex = (p.sample || []).map((x) => `• ${String(x.d).slice(0, 38)} → ${String(x.n).slice(0, 40)}`).join("\n");
-      if (!window.confirm(`Accepter ${p.n} résultats à 90 % de confiance ou plus (dont ${p.linked} reliés à ton catalogue)?\n\nExemples:\n${ex}`)) { setBusy(false); return; }
-      const d = await post({ action: "webAcceptMin", min: 0.9 });
+      if (!window.confirm(`Accepter ${p.n} résultats à 55 % de confiance ou plus (dont ${p.linked} reliés à ton catalogue)?\n\nExemples:\n${ex}`)) { setBusy(false); return; }
+      const d = await post({ action: "webAcceptMin", min: 0.55 });
       (rows || []).forEach((r) => {
         const w = r.it.wr;
-        if (!w || !(w.c >= 0.9)) return;
+        if (!w || !(w.c >= 0.55)) return;
         if (w.m) { r.it.sc = w.m; r.it.s = w.mn || w.n; r.it.man = true; } else { r.it.s = w.n; r.it.ig = true; r.it.ok = true; }
         delete r.it.wr;
       });
@@ -149,7 +149,7 @@ export default function Traducteur({ C }) {
             <div style={{ fontSize: 12, color: C.textMuted, flex: 1, minWidth: 160 }}>
               L'IA cherche chaque item sur le web et te propose un nom et sa source. Rien n'est changé avant ton « Accepter ».{webCount ? ` ${webCount} résultat${webCount > 1 ? "s" : ""} à vérifier.` : ""}
             </div>
-            {webCount > 0 && <button disabled={busy} onClick={acceptHigh} style={{ ...btn(false), width: "100%", opacity: busy ? 0.6 : 1 }}>✓ Accepter tous ceux à 90 % et plus</button>}
+            {webCount > 0 && <button disabled={busy} onClick={acceptHigh} style={{ ...btn(false), width: "100%", opacity: busy ? 0.6 : 1 }}>✓ Accepter tous ceux à 55 % et plus</button>}
           </div>
           {!rows && <div style={{ fontSize: 13, color: C.textMuted }}>Chargement des fournisseurs…</div>}
           {rows && !queue.length && <div style={{ fontSize: 13, color: C.textMuted }}>Rien à clarifier 🎉</div>}

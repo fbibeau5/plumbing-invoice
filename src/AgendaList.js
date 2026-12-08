@@ -1,3 +1,4 @@
+import { evColor, typeOf } from "./evTypes";
 import { eventDays, dayLabel } from "./multiDay";
 import React from "react";
 import { workedMs, fmtDur } from "./TimeClock";
@@ -28,7 +29,7 @@ export default function AgendaList({ C, events, year, month, today, onOpen }) {
               {dow} {d} {MONTHS[m - 1]}{isToday ? " · aujourd'hui" : ""} <span style={{ color: C.textMuted, fontWeight: 400 }}>({list.length})</span>
             </div>
             {list.map((ev) => (
-              <div key={ev.id} onClick={() => onOpen && onOpen(ev)} style={{ background: C.card, border: `1px solid ${C.border}`, borderLeft: `4px solid ${EV_COLORS[ev.status] || C.accent}`, borderRadius: 8, padding: "8px 10px", marginBottom: 6, cursor: "pointer", boxSizing: "border-box", maxWidth: "100%" }}>
+              <div key={ev.id} onClick={() => onOpen && onOpen(ev)} style={{ background: C.card, border: `1px solid ${C.border}`, borderLeft: `4px solid ${evColor(ev, EV_COLORS, C.accent)}`, borderRadius: 8, padding: "8px 10px", marginBottom: 6, cursor: "pointer", boxSizing: "border-box", maxWidth: "100%" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                   <div style={{ fontWeight: 700, fontSize: 14, color: C.text, ...wrap }}>{ev.title}</div>
                   <div style={{ fontSize: 12, color: C.textMuted, whiteSpace: "nowrap" }}>{ev.time ? ev.time : "Toute la journée"}{ev.time && ev.duration ? ` (${ev.duration}h)` : ""}</div>
@@ -36,7 +37,7 @@ export default function AgendaList({ C, events, year, month, today, onOpen }) {
                 {ev.address && <div style={{ fontSize: 12, color: C.textMuted, ...wrap }}>📍 {ev.address}</div>}
                 {dayLabel(ev, ds) && <div style={{ fontSize: 12, color: C.accent, fontWeight: 700 }}>📆 {dayLabel(ev, ds)} · {ev.date} → {ev.endDate}</div>}
                 {ev.notes && <div style={{ fontSize: 12, color: C.textMuted, fontStyle: "italic", marginTop: 2, ...wrap }}>{ev.notes.length > 160 ? ev.notes.slice(0, 160) + "…" : ev.notes}</div>}
-                <div style={{ fontSize: 10, color: EV_COLORS[ev.status] || C.accent, marginTop: 2 }}>{EV_LABELS[ev.status] || ev.status}{(ev.timeLog && ev.timeLog.length) || ev.hoursManual ? `  ·  ⏱ ${fmtDur(workedMs(ev))}` : ""}{ev.invoiced ? "  ·  🧾 Facturé" : ev.noInvoice ? "  ·  🚫 Non facturable" : ""}</div>
+                <div style={{ fontSize: 10, color: EV_COLORS[ev.status] || C.accent, marginTop: 2 }}>{typeOf(ev) ? typeOf(ev).label + "  ·  " : ""}{EV_LABELS[ev.status] || ev.status}{(ev.timeLog && ev.timeLog.length) || ev.hoursManual ? `  ·  ⏱ ${fmtDur(workedMs(ev))}` : ""}{ev.invoiced ? "  ·  🧾 Facturé" : ev.noInvoice ? "  ·  🚫 Non facturable" : ""}</div>
               </div>
             ))}
           </div>

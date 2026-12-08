@@ -256,6 +256,39 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost, onCreatePro
   };
   useEffect(loadReceipts, []);
 
+  // Bouton « Actualiser »: relit les courriels des fournisseurs (14 derniers jours), puis nomme les nouveaux items du catalogue
+  const [mailBusy, setMailBusy] = useState(false);
+  const [mailMsg, setMailMsg] = useState("");
+  const refreshMail = async () => {
+    if (mailBusy) return;
+    setMailBusy(true); setMailMsg("Recherche dans les courriels…");
+    let added = 0, err = "", pass = 0;
+    try {
+      for (pass = 1; pass <= 12; pass++) {
+        const r = await fetch("/api/email-import?days=14");
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) { err = j.error || "Erreur " + r.status; break; }
+        added += j.added || 0;
+        const bill = (j.errors || []).find((e) => /credit balance|billing/i.test(e));
+        if (bill) { err = "Crédits Anthropic épuisés (Console Anthropic → Billing)."; break; }
+        setMailMsg(`Lecture des factures… ${added} nouvelle(s)${j.leftover ? `, ${j.leftover} restante(s)` : ""}`);
+        if (!(j.leftover > 0 && j.scanned > 0)) { if ((j.errors || []).length) err = "Certaines factures n'ont pas pu être lues (réessaie plus tard)."; break; }
+      }
+      if (!err) {
+        // Noms standards des nouveaux items fournisseurs (quelques passages seulement; le cron quotidien finit le reste)
+        for (let n = 0; n < 6; n++) {
+          setMailMsg("Mise à jour du catalogue fournisseur…");
+          const r = await fetch("/api/email-import?normalize=1&n=" + n);
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok || j.busy || !(j.remaining > 0) || !(j.processed > 0)) break;
+        }
+      }
+    } catch (e) { err = e.message; }
+    loadReceipts();
+    setMailMsg(err ? "⚠️ " + err + (added ? ` (${added} ajoutée(s) quand même)` : "") : added ? `✅ ${added} nouvelle(s) facture(s) trouvée(s) — à vérifier dans « Reçus ».` : "✅ Aucune nouvelle facture.");
+    setMailBusy(false);
+  };
+
   // Les factures reçues par courriel restent « à vérifier » tant qu'elles ne sont pas approuvées
   const receipts = useMemo(() => allReceipts.filter((r) => r.status !== "pending"), [allReceipts]);
   const [section, setSection] = useState("recus");
@@ -524,6 +557,9 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost, onCreatePro
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 10, flexWrap: "wrap" }}>
         <div style={{ fontSize: 16, fontWeight: 700, color: C.text }}>🧾 Achats ({receipts.length})</div>
         <div style={{ display: "flex", gap: 8 }}>
+          <button onClick={refreshMail} disabled={mailBusy} style={{ ...btn(C.inputBg, C.text), border: `1px solid ${C.border}`, opacity: mailBusy ? 0.6 : 1 }}>
+            {mailBusy ? "⏳ Recherche…" : "📧 Actualiser (courriel)"}
+          </button>
           <button onClick={exportCsv} disabled={!filtered.length} style={{ ...btn(C.inputBg, C.text), border: `1px solid ${C.border}`, opacity: filtered.length ? 1 : 0.5 }}>
             ⬇️ CSV
           </button>
@@ -533,6 +569,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost, onCreatePro
         </div>
         <input ref={fileRef} type="file" accept="image/*" multiple onChange={onFiles} style={{ display: "none" }} />
       </div>
+      {mailMsg && <div style={{ fontSize: 13, color: mailMsg.startsWith("⚠️") ? "#c0392b" : C.textMuted, marginBottom: 12 }}>{mailMsg}</div>}
 
       {/* Reçus en cours de lecture / à vérifier */}
       {drafts.length > 0 && (

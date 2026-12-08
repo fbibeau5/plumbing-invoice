@@ -13,6 +13,7 @@ import ArriveAssistant, { PushToggle, registerSW } from "./ArriveAssistant";
 import ScheduleLog from "./ScheduleLog";
 import Palmares from "./Palmares";
 import DayModal from './DayModal';
+import { EV_TYPES, typeOf, evColor, EvLegend } from './evTypes';
 import { WhoPrompt, getWho } from "./Identity";
 import { findOverlaps, fmtTime } from "./overlap";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./SupplierRefs";
@@ -74,7 +75,7 @@ const CAL_DAYS   = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
 const CAL_MONTHS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 const EV_COLORS  = { scheduled:'#1a6bb5', completed:'#16a34a', cancelled:'#c0392b', pending:'#d97706' };
 const EV_LABELS  = { scheduled:'Planifié', completed:'Complété', cancelled:'Annulé', pending:'En attente' };
-const EMPTY_EV_FORM = { title:'', clientName:'', clientPhone:'', clientEmail:'', address:'', date:'', endDate:'', allDay:false, autoReminder:false, myRem:['eve'], memoDate:'', memoTime:'', memoText:'', time:'09:00', duration:'2', notes:'', status:'scheduled', needsSignature:false };
+const EMPTY_EV_FORM = { title:'', clientName:'', clientPhone:'', clientEmail:'', address:'', date:'', endDate:'', allDay:false, autoReminder:false, myRem:['eve'], memoDate:'', memoTime:'', memoText:'', time:'09:00', duration:'2', notes:'', status:'scheduled', type:'', needsSignature:false };
 const EMPTY_SIG_STATE = { eventId: null, sigData: null };
 const dateStr = (y,m,d) => `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
 const daysInMonth = (y,m) => new Date(y,m+1,0).getDate();
@@ -1174,7 +1175,7 @@ export default function App() {
 
   const openEditEvent = (ev) => {
     setEditingEvId(ev.id);
-    setEvForm({ title:ev.title||'', clientName:ev.clientName||'', clientPhone:ev.clientPhone||'', clientEmail:ev.clientEmail||'', address:ev.address||'', lat:ev.lat||null, lon:ev.lon||null, date:ev.date||'', endDate:ev.endDate||'', allDay:!!ev.allDay || !ev.time, autoReminder:!!ev.autoReminder, autoReminderSentAt:ev.autoReminderSentAt||'', myRem:Array.isArray(ev.myRem)?ev.myRem:['eve'], memoDate:ev.memoDate||'', memoTime:ev.memoTime||'', memoText:ev.memoText||'', time:ev.time||'09:00', duration:ev.duration||'2', notes:ev.notes||'', status:ev.status||'scheduled', needsSignature:ev.needsSignature||false });
+    setEvForm({ title:ev.title||'', clientName:ev.clientName||'', clientPhone:ev.clientPhone||'', clientEmail:ev.clientEmail||'', address:ev.address||'', lat:ev.lat||null, lon:ev.lon||null, date:ev.date||'', endDate:ev.endDate||'', allDay:!!ev.allDay || !ev.time, autoReminder:!!ev.autoReminder, autoReminderSentAt:ev.autoReminderSentAt||'', myRem:Array.isArray(ev.myRem)?ev.myRem:['eve'], memoDate:ev.memoDate||'', memoTime:ev.memoTime||'', memoText:ev.memoText||'', time:ev.time||'09:00', duration:ev.duration||'2', notes:ev.notes||'', status:ev.status||'scheduled', type:ev.type||'', needsSignature:ev.needsSignature||false });
     setShowEvForm(true);
   };
 
@@ -1698,7 +1699,7 @@ export default function App() {
                           return (<>
                             {bars.map(x => {
                               if (!x.ev) return <div key={'s'+x.slot} style={{ height:15, marginTop:2 }}/>;
-                              const color = EV_COLORS[x.ev.status]||C.accent;
+                              const color = evColor(x.ev,EV_COLORS,C.accent);
                               const days = eventDays(x.ev); const di = days.indexOf(ds);
                               const remaining = Math.max(1, Math.min(days.length - di, 7 - col));
                               const first = !x.prev; // début de l'événement ou début de semaine: on écrit le titre ici, il déborde sur les jours suivants de la barre
@@ -1709,7 +1710,7 @@ export default function App() {
                               );
                             })}
                             {shownS.map(e => {
-                              const color = EV_COLORS[e.status]||C.accent;
+                              const color = evColor(e,EV_COLORS,C.accent);
                               return <div key={e.id} style={{ height:15, marginTop:2, marginLeft:1, marginRight:1, padding:'0 2px', boxSizing:'border-box', borderRadius:3, background: isSel?'rgba(255,255,255,.25)':color+'33', borderLeft:`2px solid ${isSel?'white':color}`, overflow:'hidden', textOverflow:'clip', whiteSpace:'nowrap', fontSize:10, fontWeight:600, lineHeight:'15px', color: isSel?'white':C.text, textDecoration: e.status==='cancelled'?'line-through':'none' }}>{e.title || 'Sans titre'}</div>;
                             })}
                             {hidden > 0 && <div style={{ textAlign:'center', fontSize:9, marginTop:1, color: isSel?'rgba(255,255,255,.8)':C.textMuted }}>+{hidden}</div>}
@@ -1731,6 +1732,7 @@ export default function App() {
                   </div>
                   <button onClick={syncSchedule} style={{ padding:'4px 8px', background:C.card, border:`1px solid ${C.border}`, borderRadius:6, color:C.textMuted, cursor:'pointer', fontSize:11, fontFamily:'inherit' }}>🔄</button>
                 </div>
+                {calView==='grille' && <EvLegend C={C} />}
                 {/* Événements du jour sélectionné ou prochains */}
                 {calView==='journal' ? <ScheduleLog C={C} events={listSchedule} onOpenEvent={openEventDay} /> : calView==='liste' ? <AgendaList C={C} events={listSchedule} year={calYear} month={calMonth} today={today} onOpen={openEditEvent} /> : selectedDay ? (
                   <DayModal C={C} day={selectedDay} count={dayEvs.length} onClose={() => setSelectedDay(null)} onPrev={() => shiftDay(-1)} onNext={() => shiftDay(1)} onAdd={() => openNewEvent(selectedDay)}>
@@ -1752,6 +1754,7 @@ export default function App() {
 <JobCosts ev={ev} C={C} history={listHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
                         </div>
                         <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:6 }}>
+                          {typeOf(ev) && <span style={{ fontSize:11, fontWeight:700, color:'white', background:typeOf(ev).color, borderRadius:4, padding:'2px 7px' }}>{typeOf(ev).label}</span>}
                           <span style={{ fontSize:11, fontWeight:700, color:'white', background:EV_COLORS[ev.status]||C.accent, borderRadius:4, padding:'2px 7px' }}>{EV_LABELS[ev.status]||ev.status}</span>
                         </div>
                       </div>
@@ -1786,7 +1789,7 @@ export default function App() {
                   <div>
                     <div style={{ fontSize:12, fontWeight:700, color:C.textMuted, textTransform:'uppercase', letterSpacing:1, marginBottom:8 }}>Prochains rendez-vous</div>
                     {upcoming.length===0 ? <div style={{ textAlign:'center', color:C.textMuted, fontSize:14, padding:'20px 0' }}>Aucun rendez-vous à venir</div> : upcoming.map(ev => (
-                      <div key={ev.id} onClick={() => { setCalYear(parseInt(ev.date.slice(0,4))); setCalMonth(parseInt(ev.date.slice(5,7))-1); setSelectedDay(ev.date); }} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:'10px 12px', marginBottom:8, cursor:'pointer', borderLeft:`4px solid ${EV_COLORS[ev.status]||C.accent}` }}>
+                      <div key={ev.id} onClick={() => { setCalYear(parseInt(ev.date.slice(0,4))); setCalMonth(parseInt(ev.date.slice(5,7))-1); setSelectedDay(ev.date); }} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:'10px 12px', marginBottom:8, cursor:'pointer', borderLeft:`4px solid ${evColor(ev,EV_COLORS,C.accent)}` }}>
                         <div style={{ fontWeight:700, fontSize:13, color:C.text }}>{ev.title}</div>
                         <div style={{ fontSize:12, color:C.textMuted }}>{ev.date}{isMultiDay(ev) ? ' → ' + ev.endDate : ''}{ev.time ? ' à ' + ev.time : ' · toute la journée'}{ev.clientName ? ` — ${ev.clientName}` : ''}</div>
                       </div>
@@ -2377,9 +2380,9 @@ export default function App() {
                     return (
                       <div key={ds} onClick={() => setSelectedDay(isSel?null:ds)} style={{ minHeight:72, background: isSel?C.accent: isToday?C.inputBg:'transparent', border:`1px solid ${isSel?C.accent:C.rowBorder}`, borderRadius:8, cursor:'pointer', padding:'6px', display:'flex', flexDirection:'column', gap:3, transition:'background .15s' }}>
                         <span style={{ fontSize:13, fontWeight:isToday?700:400, color:isSel?'white':isToday?C.accent:C.text }}>{day}</span>
-                        {multiDayBars(evs, ds, (offset+i)%7, slotOf).map(b => b.ev ? <div key={b.ev.id} style={{ fontSize:11, fontWeight:600, color:'white', background:isSel?'rgba(255,255,255,.35)':EV_COLORS[b.ev.status]||C.accent, height:17, lineHeight:'17px', marginLeft:b.prev?-11:0, marginRight:b.next?-11:0, borderRadius:`${b.prev?0:3}px ${b.next?0:3}px ${b.next?0:3}px ${b.prev?0:3}px`, padding:'0 5px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{b.prev ? '\u00a0' : b.ev.title}</div> : <div key={'s'+b.slot} style={{ height:17 }}/>)}
+                        {multiDayBars(evs, ds, (offset+i)%7, slotOf).map(b => b.ev ? <div key={b.ev.id} style={{ fontSize:11, fontWeight:600, color:'white', background:isSel?'rgba(255,255,255,.35)':evColor(b.ev,EV_COLORS,C.accent), height:17, lineHeight:'17px', marginLeft:b.prev?-11:0, marginRight:b.next?-11:0, borderRadius:`${b.prev?0:3}px ${b.next?0:3}px ${b.next?0:3}px ${b.prev?0:3}px`, padding:'0 5px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{b.prev ? '\u00a0' : b.ev.title}</div> : <div key={'s'+b.slot} style={{ height:17 }}/>)}
                         {evs.filter(e => !isMultiDay(e)).slice(0,3).map(e => (
-                          <div key={e.id} style={{ fontSize:11, fontWeight:600, color:'white', background:EV_COLORS[e.status]||C.accent, borderRadius:3, padding:'1px 5px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                          <div key={e.id} style={{ fontSize:11, fontWeight:600, color:'white', background:evColor(e,EV_COLORS,C.accent), opacity:e.status==='cancelled'?0.5:1, borderRadius:3, padding:'1px 5px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
                             {e.time} {e.title}
                           </div>
                         ))}
@@ -2408,10 +2411,10 @@ export default function App() {
                   dayEvs.length===0 ? (
                     <div style={{ textAlign:'center', color:C.textMuted, fontSize:13, padding:'24px 0' }}>Aucun rendez-vous ce jour</div>
                   ) : dayEvs.map(ev => (
-                    <div key={ev.id} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:14, marginBottom:10, borderLeft:`4px solid ${EV_COLORS[ev.status]||C.accent}` }}>
+                    <div key={ev.id} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:14, marginBottom:10, borderLeft:`4px solid ${evColor(ev,EV_COLORS,C.accent)}` }}>
                       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:6 }}>
                         <div style={{ fontWeight:700, fontSize:14, color:C.text }}>{ev.title}</div>
-                        <span style={{ fontSize:11, fontWeight:700, color:'white', background:EV_COLORS[ev.status]||C.accent, borderRadius:4, padding:'2px 8px' }}>{EV_LABELS[ev.status]||ev.status}</span>
+                        {typeOf(ev) && <span style={{ fontSize:11, fontWeight:700, color:'white', background:typeOf(ev).color, borderRadius:4, padding:'2px 8px', marginRight:6 }}>{typeOf(ev).label}</span>}<span style={{ fontSize:11, fontWeight:700, color:'white', background:EV_COLORS[ev.status]||C.accent, borderRadius:4, padding:'2px 8px' }}>{EV_LABELS[ev.status]||ev.status}</span>
                       </div>
                       {ev.clientName && <div style={{ fontSize:12, color:C.textMuted }}>👤 {ev.clientName}</div>}
                       {ev.clientPhone && <div style={{ fontSize:12, color:C.textMuted }}>📞 {ev.clientPhone}</div>}
@@ -2453,7 +2456,7 @@ export default function App() {
                   <div>
                     <div style={{ fontSize:11, fontWeight:700, color:C.textMuted, textTransform:'uppercase', letterSpacing:1, marginBottom:8 }}>Prochains rendez-vous</div>
                     {listSchedule.filter(e => (e.endDate || e.date) >= today && e.status !== 'cancelled').slice(0,8).map(ev => (
-                      <div key={ev.id} onClick={() => { setCalYear(parseInt(ev.date.slice(0,4))); setCalMonth(parseInt(ev.date.slice(5,7))-1); setSelectedDay(ev.date); }} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:'8px 12px', marginBottom:8, cursor:'pointer', borderLeft:`4px solid ${EV_COLORS[ev.status]||C.accent}` }}>
+                      <div key={ev.id} onClick={() => { setCalYear(parseInt(ev.date.slice(0,4))); setCalMonth(parseInt(ev.date.slice(5,7))-1); setSelectedDay(ev.date); }} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:8, padding:'8px 12px', marginBottom:8, cursor:'pointer', borderLeft:`4px solid ${evColor(ev,EV_COLORS,C.accent)}` }}>
                         <div style={{ fontWeight:700, fontSize:13, color:C.text }}>{ev.title}</div>
                         <div style={{ fontSize:12, color:C.textMuted }}>{ev.date}{isMultiDay(ev) ? ' → ' + ev.endDate : ''}{ev.time ? ' à ' + ev.time : ' · toute la journée'}{ev.clientName ? ` — ${ev.clientName}` : ''}</div>
                       </div>
@@ -3058,6 +3061,14 @@ function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, even
           <select value={evForm.duration} onChange={e=>f('duration',e.target.value)} style={{ width:'100%', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, padding:'10px 12px', color:C.text, fontFamily:'inherit', fontSize:14, outline:'none', boxSizing:'border-box' }}>
             {['1','1.5','2','3','4','5','6','7','8'].map(h => <option key={h} value={h}>{h} heure{parseFloat(h)>1?'s':''}</option>)}
           </select>
+        </div>
+        <div style={{ marginBottom:12 }}>
+          <label style={{ fontSize:12, fontWeight:700, color:C.textMuted, display:'block', marginBottom:4 }}>Type (couleur dans l'horaire)</label>
+          <div style={{ display:'flex', flexWrap:'wrap', gap:6 }}>
+            {EV_TYPES.map(t => { const on = evForm.type === t.id; return (
+              <button key={t.id} type="button" onClick={() => f('type', on ? '' : t.id)} style={{ padding:'7px 10px', borderRadius:16, border:`2px solid ${t.color}`, background:on?t.color:'transparent', color:on?'white':C.text, fontWeight:700, fontSize:12, cursor:'pointer', fontFamily:'inherit' }}>{t.label}</button>
+            ); })}
+          </div>
         </div>
         <div style={{ marginBottom:12 }}>
           <label style={{ fontSize:12, fontWeight:700, color:C.textMuted, display:'block', marginBottom:4 }}>Statut</label>
