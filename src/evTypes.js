@@ -4,7 +4,7 @@ export const EV_TYPES = [
   { id: "service",     label: "Service / réparation", color: "#1a6bb5" },
   { id: "installation",label: "Installation",         color: "#7c3aed" },
   { id: "fond",        label: "Fond de terre",        color: "#92400e" },
-  { id: "rough",       label: "Rough",                color: "#db2777" },
+  { id: "rough",       label: "Rough",                color: "#0ea5e9" },
   { id: "finition",    label: "Finition",             color: "#65a30d" },
   { id: "chantier",    label: "Chantier (rough / finition)", color: "#0d9488" },
   { id: "soumission",  label: "Soumission / visite",  color: "#d97706" },
