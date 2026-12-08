@@ -226,6 +226,27 @@ export default async function handler(req, res) {
     }
   }
 
+  // Diagnostic: ?diag=<mot d'expéditeur> liste les courriels trouvés (pièces jointes, déjà traités ou non, reçus créés)
+  if (req.query && req.query.diag) {
+    try {
+      const token = await getAccessToken();
+      const w = String(req.query.diag).replace(/[^a-zA-Z0-9@._-]/g, '');
+      const days = Math.min(365, Math.max(1, parseInt(req.query.days, 10) || 120));
+      const list = await gmail(token, 'messages?maxResults=40&q=' + encodeURIComponent(`from:(${w}) newer_than:${days}d`));
+      const done = new Set((await redis.smembers(DONE_KEY)) || []);
+      const index = (await redis.get(INDEX_KEY)) || [];
+      const rows = [];
+      for (const m of list.messages || []) {
+        const msg = await gmail(token, 'messages/' + m.id + '?format=full');
+        const atts = [];
+        const walk = (p) => { if (!p) return; if (p.filename) atts.push({ name: p.filename, type: p.mimeType, size: p.body && p.body.size, att: !!(p.body && p.body.attachmentId) }); (p.parts || []).forEach(walk); };
+        walk(msg.payload);
+        rows.push({ id: m.id, date: new Date(Number(msg.internalDate)).toISOString().slice(0, 10), from: header(msg, 'From'), subject: header(msg, 'Subject'), attachments: atts, done: done.has(m.id), receipts: index.filter((r) => r.gmailMessageId === m.id).map((r) => ({ n: r.invoiceNumber, total: r.total, status: r.status })) });
+      }
+      return res.status(200).json({ query: `from:(${w})`, senders: SENDERS, total: rows.length, rows });
+    } catch (e) { return res.status(500).json({ error: e.message }); }
+  }
+
   try {
     const token = await getAccessToken();
     const since = req.query && /^\d{4}\/\d{2}\/\d{2}$/.test(req.query.since || '') ? req.query.since : '';
