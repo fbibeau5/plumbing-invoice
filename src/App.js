@@ -12,6 +12,7 @@ import JobCosts, { EventSelect, refreshJobCosts } from './JobCosts';
 import ArriveAssistant, { PushToggle, registerSW } from "./ArriveAssistant";
 import ScheduleLog from "./ScheduleLog";
 import Palmares from "./Palmares";
+import DayModal from './DayModal';
 import { WhoPrompt, getWho } from "./Identity";
 import { findOverlaps, fmtTime } from "./overlap";
 import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./SupplierRefs";
@@ -1139,6 +1140,7 @@ export default function App() {
   };
   const arriveAt = (ev) => updateScheduleEvent(ev.id, { timeLog: [...(ev.timeLog || []), { s: new Date().toISOString(), e: null, w: getWho() }] });
   const openEventDay = (ev) => { setTab('schedule'); setCalYear(parseInt(ev.date.slice(0,4))); setCalMonth(parseInt(ev.date.slice(5,7))-1); setSelectedDay(ev.date); setCalView('grille'); };
+  const shiftDay = (delta) => { if (!selectedDay) return; const d = new Date(selectedDay + 'T12:00:00'); d.setDate(d.getDate() + delta); setSelectedDay(d.toLocaleDateString('en-CA')); setCalYear(d.getFullYear()); setCalMonth(d.getMonth()); };
   // En quittant un chantier (« Parti »): aller aux Notes pour faire la liste de matériel, sauf si elle est déjà faite pour ce client
   const leaveSite = (ev) => {
     const same = (a, b) => !!a.trim() && a.trim().toLowerCase() === (b || '').trim().toLowerCase();
@@ -1659,7 +1661,7 @@ export default function App() {
             const evsByDay  = {};
             listSchedule.forEach(e => { eventDays(e).forEach(d => { (evsByDay[d] = evsByDay[d] || []).push(e); }); });
             const { slotOf } = multiDaySlots(listSchedule);
-            const dayEvs    = selectedDay ? (evsByDay[selectedDay]||[]) : [];
+            const dayEvs    = selectedDay ? [...(evsByDay[selectedDay]||[])].sort((a,b) => (a.time?1:0)-(b.time?1:0) || String(a.time||'').localeCompare(String(b.time||''))) : []; // journée entière d'abord, puis par heure
             const upcoming  = listSchedule.filter(e => (e.endDate || e.date) >= today && e.status !== 'cancelled').slice(0,5);
             return (
               <div>
@@ -1731,7 +1733,8 @@ export default function App() {
                 </div>
                 {/* Événements du jour sélectionné ou prochains */}
                 {calView==='journal' ? <ScheduleLog C={C} events={listSchedule} onOpenEvent={openEventDay} /> : calView==='liste' ? <AgendaList C={C} events={listSchedule} year={calYear} month={calMonth} today={today} onOpen={openEditEvent} /> : selectedDay ? (
-                  dayEvs.length === 0 ? (
+                  <DayModal C={C} day={selectedDay} count={dayEvs.length} onClose={() => setSelectedDay(null)} onPrev={() => shiftDay(-1)} onNext={() => shiftDay(1)} onAdd={() => openNewEvent(selectedDay)}>
+                  {dayEvs.length === 0 ? (
                     <div style={{ textAlign:'center', color:C.textMuted, fontSize:14, padding:'20px 0' }}>Aucun rendez-vous ce jour</div>
                   ) : dayEvs.map(ev => (
                     <div key={ev.id} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:12, marginBottom:10 }}>
@@ -1777,7 +1780,8 @@ export default function App() {
                         {agreementMap[ev.id] && agreementMap[ev.id].status === 'signed' && (<span style={{display:'inline-flex',alignItems:'center',fontSize:11,padding:'3px 9px',borderRadius:10,background:'#d1fae5',color:'#065f46',fontWeight:700,marginLeft:4,border:'1px solid #34d399'}}>{'\u2713 Sign\u00e9'}</span>)}
                       </div>
                     </div>
-                  ))
+                  ))}
+                  </DayModal>
                 ) : (
                   <div>
                     <div style={{ fontSize:12, fontWeight:700, color:C.textMuted, textTransform:'uppercase', letterSpacing:1, marginBottom:8 }}>Prochains rendez-vous</div>

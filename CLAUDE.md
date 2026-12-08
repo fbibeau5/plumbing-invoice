@@ -401,3 +401,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - Bouton « ✓ Accepter tous ceux à 90 % et plus » (Termes): action `webAcceptMin` (`webDecideMin` dans `api/_webid.js`; aperçu `dry:true` puis confirmation). La liste « À clarifier » met les items avec résultat web d'abord, du moins confiant au plus confiant. Premier passage complet du 6 déc. 2026: 367 items cherchés (235 ≥ 85 %, 35 reliés au catalogue, ~35 % avec image).
 - « ✏️ Renommer » sur chaque résultat web: nom écrit à la main (`webDecide` avec `name`), sans lien automatique au catalogue.
 - Chaque carte de « À clarifier » affiche « 📄 Voir la facture N° (date) » (jusqu'à 3, d'après `it.h[3]` = n° de facture, relié au reçu par fournisseur + n°; même PDF que le catalogue fournisseur, via `EmailPdfs`).
+
+## Fenêtre du jour dans l'Agenda (déc. 2026)
+
+- Mobile, vue Grille: toucher un jour ouvre une **feuille du bas** (`src/DayModal.js`, z-index 150, sous `EventFormModal` à 200): date en français, nombre de rendez-vous, ‹ › jour précédent/suivant (`shiftDay` dans `App.js`), ✕ fermer (aussi toucher à côté ou Échap), « + Ajouter un rendez-vous » à la date du jour; le contenu (cartes de rendez-vous) est le JSX d'avant, inchangé. Rendez-vous triés: journée entière d'abord, puis par heure. Bureau inchangé (panneau latéral permanent).
