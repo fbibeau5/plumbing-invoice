@@ -42,7 +42,7 @@ const loadAll = (force) => {
 export const refreshJobCosts = () => { cache = null; };
 
 // Résumé d'un chantier, affiché sous le pointage des heures
-export default function JobCosts({ ev, C, onOpenList, history }) {
+export default function JobCosts({ ev, C, onOpenList, onDeleteList, history }) {
   const [data, setData] = useState(cache);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -77,6 +77,7 @@ export default function JobCosts({ ev, C, onOpenList, history }) {
             <div style={{ fontSize: 11, color: C.textMuted }}>{(h.items || []).length} item{(h.items || []).length > 1 ? "s" : ""} · {money(h.subtotal)} avant taxes</div>
           </div>
           <button onClick={() => onOpenList(h)} style={{ padding: "8px 10px", borderRadius: 8, border: "none", background: C.accent, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>↩ Ouvrir / modifier</button>
+          {onDeleteList && <button onClick={() => onDeleteList(h)} aria-label="Supprimer la liste" title="Supprimer la liste" style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #f5c6c6", background: "#fdecea", color: "#c0392b", fontSize: 13, cursor: "pointer" }}>🗑️</button>}
         </div>
       ))}
       {invs.length > 0 && rcs.length > 0 && (

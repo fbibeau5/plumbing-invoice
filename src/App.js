@@ -411,6 +411,16 @@ export default function App() {
     }).catch(() => {});
   };
 
+  // Supprime une liste de matériel sauvegardée depuis la fiche d'un rendez-vous (avec confirmation)
+  const deleteListFromEvent = (entry) => {
+    const n = (entry.items || []).length;
+    if (!window.confirm(`Supprimer cette liste de matériel (${n} item${n > 1 ? 's' : ''}) ?\n\nCette action est définitive.`)) return;
+    // Si c'est la liste ouverte dans l'onglet Facture, on la détache pour que la sauvegarde automatique ne la recrée pas
+    if (invoiceEntryId === entry.id || invoiceEditId === entry.id) { setInvoiceEntryId(null); setInvoiceEditId(null); setInvoiceEventId(''); }
+    deleteFromHistory(entry.id);
+    refreshJobCosts();
+  };
+
   const updateHistoryEntry = (id, fields) => {
     const updated = listHistory.map(e => e.id === id ? { ...e, ...fields } : e);
     setListHistory(updated);
@@ -1751,7 +1761,7 @@ export default function App() {
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
-<JobCosts ev={ev} C={C} history={listHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
+<JobCosts ev={ev} C={C} history={listHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} onDeleteList={deleteListFromEvent} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
                         </div>
                         <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:6 }}>
                           {typeOf(ev) && <span style={{ fontSize:11, fontWeight:700, color:'white', background:typeOf(ev).color, borderRadius:4, padding:'2px 7px' }}>{typeOf(ev).label}</span>}
@@ -2425,7 +2435,7 @@ export default function App() {
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
-<JobCosts ev={ev} C={C} history={listHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
+<JobCosts ev={ev} C={C} history={listHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} onDeleteList={deleteListFromEvent} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
                       {ev.signature && <div style={{ fontSize:11, color:'#16a34a', marginTop:4 }}>✅ Entente signée le {ev.signedAt ? new Date(ev.signedAt).toLocaleDateString('fr-CA') : ''}</div>}
                       <div style={{ display:'flex', gap:6, marginTop:10, flexWrap:'wrap' }}>
                         <button onClick={() => openEditEvent(ev)} style={{ flex:1, padding:'7px 0', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:6, color:C.text, fontSize:12, cursor:'pointer', fontFamily:'inherit' }}>✏️ Modifier</button>
