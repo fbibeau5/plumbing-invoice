@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { alertMark, openAlerts } from "./MatAlerts";
 
 // Carte « Aujourd'hui » (haut de l'Agenda): rendez-vous du jour + articles à recommander (stock sous le minimum)
 export default function TodayCard({ C, events, today, onOpen, onGoStock }) {
@@ -22,7 +23,8 @@ export default function TodayCard({ C, events, today, onOpen, onGoStock }) {
         <div key={ev.id} onClick={() => onOpen && onOpen(ev)} role="button" style={{ display: "flex", gap: 8, padding: "6px 0", borderTop: `1px solid ${C.border}`, cursor: "pointer", opacity: ev.status === "completed" ? 0.6 : 1 }}>
           <div style={{ width: 46, fontSize: 12, fontWeight: 700, color: C.accent, flexShrink: 0 }}>{ev.allDay || !ev.time ? "Jour" : ev.time}</div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: C.text, overflowWrap: "anywhere" }}>{ev.status === "completed" ? "✅ " : ""}{ev.title}</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: C.text, overflowWrap: "anywhere" }}>{ev.status === "completed" ? "✅ " : ""}{alertMark(ev)}{ev.title}</div>
+            {openAlerts(ev).map((a) => (<div key={a.id} style={{ fontSize: 12, fontWeight: 700, color: "#dc2626", overflowWrap: "anywhere" }}>‼️ {a.text}</div>))}
             {ev.address && <div style={{ fontSize: 11, color: C.textMuted, overflowWrap: "anywhere" }}>📍 {ev.address}</div>}
           </div>
         </div>

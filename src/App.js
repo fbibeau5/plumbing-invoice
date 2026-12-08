@@ -13,6 +13,7 @@ import ArriveAssistant, { PushToggle, registerSW } from "./ArriveAssistant";
 import ScheduleLog from "./ScheduleLog";
 import Palmares from "./Palmares";
 import DayModal from './DayModal';
+import MatAlerts, { alertMark } from './MatAlerts';
 import { EV_TYPES, typeOf, evColor, EvLegend } from './evTypes';
 import { WhoPrompt, getWho } from "./Identity";
 import { findOverlaps, fmtTime } from "./overlap";
@@ -1715,13 +1716,13 @@ export default function App() {
                               const first = !x.prev; // début de l'événement ou début de semaine: on écrit le titre ici, il déborde sur les jours suivants de la barre
                               return (
                                 <div key={x.ev.id} style={{ position:'relative', height:15, marginTop:2, marginLeft:x.prev?-3:1, marginRight:x.next?-3:1, borderRadius:`${x.prev?0:4}px ${x.next?0:4}px ${x.next?0:4}px ${x.prev?0:4}px`, background: isSel?'rgba(255,255,255,.35)':color }}>
-                                  {first && <span style={{ position:'absolute', left:3, top:0, zIndex:2, width:`calc(${remaining*100}% + ${(remaining-1)*5}px)`, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', fontSize:10, fontWeight:600, lineHeight:'15px', color:'white' }}>{x.ev.title || 'Sans titre'}</span>}
+                                  {first && <span style={{ position:'absolute', left:3, top:0, zIndex:2, width:`calc(${remaining*100}% + ${(remaining-1)*5}px)`, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', fontSize:10, fontWeight:600, lineHeight:'15px', color:'white' }}>{alertMark(x.ev)}{x.ev.title || 'Sans titre'}</span>}
                                 </div>
                               );
                             })}
                             {shownS.map(e => {
                               const color = evColor(e,EV_COLORS,C.accent);
-                              return <div key={e.id} style={{ height:15, marginTop:2, marginLeft:1, marginRight:1, padding:'0 2px', boxSizing:'border-box', borderRadius:3, background: isSel?'rgba(255,255,255,.25)':color+'33', borderLeft:`2px solid ${isSel?'white':color}`, overflow:'hidden', textOverflow:'clip', whiteSpace:'nowrap', fontSize:10, fontWeight:600, lineHeight:'15px', color: isSel?'white':C.text, textDecoration: e.status==='cancelled'?'line-through':'none' }}>{e.title || 'Sans titre'}</div>;
+                              return <div key={e.id} style={{ height:15, marginTop:2, marginLeft:1, marginRight:1, padding:'0 2px', boxSizing:'border-box', borderRadius:3, background: isSel?'rgba(255,255,255,.25)':color+'33', borderLeft:`2px solid ${isSel?'white':color}`, overflow:'hidden', textOverflow:'clip', whiteSpace:'nowrap', fontSize:10, fontWeight:600, lineHeight:'15px', color: isSel?'white':C.text, textDecoration: e.status==='cancelled'?'line-through':'none' }}>{alertMark(e)}{e.title || 'Sans titre'}</div>;
                             })}
                             {hidden > 0 && <div style={{ textAlign:'center', fontSize:9, marginTop:1, color: isSel?'rgba(255,255,255,.8)':C.textMuted }}>+{hidden}</div>}
                           </>);
@@ -1752,7 +1753,7 @@ export default function App() {
                     <div key={ev.id} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:12, marginBottom:10 }}>
                       <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start' }}>
                         <div style={{ flex:1, minWidth:0, overflowWrap:'anywhere' }}>
-                          <div style={{ fontWeight:700, fontSize:14, color:C.text, marginBottom:2 }}>{ev.title}</div>
+                          <div style={{ fontWeight:700, fontSize:14, color:C.text, marginBottom:2 }}>{alertMark(ev)}{ev.title}</div>
                           {ev.clientName && <div style={{ fontSize:12, color:C.textMuted }}>👤 {ev.clientName}</div>}
                           {ev.clientPhone && <div style={{ fontSize:12, color:C.textMuted }}>📞 {ev.clientPhone}</div>}
                           {ev.address && <div style={{ fontSize:12, color:C.textMuted }}>📍 {ev.address}</div>}
@@ -1760,7 +1761,7 @@ export default function App() {
                           {isMultiDay(ev) && <div style={{ fontSize:12, color:C.accent, fontWeight:700, marginTop:4 }}>📆 Chantier de plusieurs jours : {ev.date} → {ev.endDate}{selectedDay ? ' (' + dayLabel(ev, selectedDay) + ')' : ''}</div>}
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
-                      <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
+                      <MatAlerts ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} /><TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
 <JobCosts ev={ev} C={C} history={listHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} onDeleteList={deleteListFromEvent} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
                         </div>
                         <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:6 }}>
@@ -2390,10 +2391,10 @@ export default function App() {
                     return (
                       <div key={ds} onClick={() => setSelectedDay(isSel?null:ds)} style={{ minHeight:72, background: isSel?C.accent: isToday?C.inputBg:'transparent', border:`1px solid ${isSel?C.accent:C.rowBorder}`, borderRadius:8, cursor:'pointer', padding:'6px', display:'flex', flexDirection:'column', gap:3, transition:'background .15s' }}>
                         <span style={{ fontSize:13, fontWeight:isToday?700:400, color:isSel?'white':isToday?C.accent:C.text }}>{day}</span>
-                        {multiDayBars(evs, ds, (offset+i)%7, slotOf).map(b => b.ev ? <div key={b.ev.id} style={{ fontSize:11, fontWeight:600, color:'white', background:isSel?'rgba(255,255,255,.35)':evColor(b.ev,EV_COLORS,C.accent), height:17, lineHeight:'17px', marginLeft:b.prev?-11:0, marginRight:b.next?-11:0, borderRadius:`${b.prev?0:3}px ${b.next?0:3}px ${b.next?0:3}px ${b.prev?0:3}px`, padding:'0 5px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{b.prev ? '\u00a0' : b.ev.title}</div> : <div key={'s'+b.slot} style={{ height:17 }}/>)}
+                        {multiDayBars(evs, ds, (offset+i)%7, slotOf).map(b => b.ev ? <div key={b.ev.id} style={{ fontSize:11, fontWeight:600, color:'white', background:isSel?'rgba(255,255,255,.35)':evColor(b.ev,EV_COLORS,C.accent), height:17, lineHeight:'17px', marginLeft:b.prev?-11:0, marginRight:b.next?-11:0, borderRadius:`${b.prev?0:3}px ${b.next?0:3}px ${b.next?0:3}px ${b.prev?0:3}px`, padding:'0 5px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{b.prev ? '\u00a0' : alertMark(b.ev) + b.ev.title}</div> : <div key={'s'+b.slot} style={{ height:17 }}/>)}
                         {evs.filter(e => !isMultiDay(e)).slice(0,3).map(e => (
                           <div key={e.id} style={{ fontSize:11, fontWeight:600, color:'white', background:evColor(e,EV_COLORS,C.accent), opacity:e.status==='cancelled'?0.5:1, borderRadius:3, padding:'1px 5px', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
-                            {e.time} {e.title}
+                            {e.time} {alertMark(e)}{e.title}
                           </div>
                         ))}
                         {evs.filter(e => !isMultiDay(e)).length>3 && <div style={{ fontSize:10, color:isSel?'rgba(255,255,255,.7)':C.textMuted }}>+{evs.filter(e => !isMultiDay(e)).length-3} autres</div>}
@@ -2434,7 +2435,7 @@ export default function App() {
                       {isMultiDay(ev) && <div style={{ fontSize:12, color:C.accent, fontWeight:700, marginTop:4 }}>📆 Chantier de plusieurs jours : {ev.date} → {ev.endDate}{selectedDay ? ' (' + dayLabel(ev, selectedDay) + ')' : ''}</div>}
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
-                      <TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
+                      <MatAlerts ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} /><TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
 <JobCosts ev={ev} C={C} history={listHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} onDeleteList={deleteListFromEvent} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
                       {ev.signature && <div style={{ fontSize:11, color:'#16a34a', marginTop:4 }}>✅ Entente signée le {ev.signedAt ? new Date(ev.signedAt).toLocaleDateString('fr-CA') : ''}</div>}
                       <div style={{ display:'flex', gap:6, marginTop:10, flexWrap:'wrap' }}>

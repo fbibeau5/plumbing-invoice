@@ -1,3 +1,4 @@
+import { alertMark } from "./MatAlerts";
 import { evColor, typeOf } from "./evTypes";
 import { eventDays, dayLabel } from "./multiDay";
 import React from "react";
@@ -31,7 +32,7 @@ export default function AgendaList({ C, events, year, month, today, onOpen }) {
             {list.map((ev) => (
               <div key={ev.id} onClick={() => onOpen && onOpen(ev)} style={{ background: C.card, border: `1px solid ${C.border}`, borderLeft: `4px solid ${evColor(ev, EV_COLORS, C.accent)}`, borderRadius: 8, padding: "8px 10px", marginBottom: 6, cursor: "pointer", boxSizing: "border-box", maxWidth: "100%" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: C.text, ...wrap }}>{ev.title}</div>
+                  <div style={{ fontWeight: 700, fontSize: 14, color: C.text, ...wrap }}>{alertMark(ev)}{ev.title}</div>
                   <div style={{ fontSize: 12, color: C.textMuted, whiteSpace: "nowrap" }}>{ev.time ? ev.time : "Toute la journée"}{ev.time && ev.duration ? ` (${ev.duration}h)` : ""}</div>
                 </div>
                 {ev.address && <div style={{ fontSize: 12, color: C.textMuted, ...wrap }}>📍 {ev.address}</div>}

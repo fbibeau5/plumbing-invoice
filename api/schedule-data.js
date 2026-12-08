@@ -106,6 +106,17 @@ export default async function handler(req, res) {
             if (keys.includes('morning')) items.push({ k: 'morning', at: dayIdx(e.date) * 1440 + 7 * 60, title: `Aujourd'hui ${when}${e.title}` });
             if (e.time && !e.allDay && keys.includes('h2')) items.push({ k: 'h2', at: dayIdx(e.date) * 1440 + toMin(e.time) - 120, title: `Dans 2 h · ${e.time} · ${e.title}` });
             if (e.time && !e.allDay && keys.includes('h1')) items.push({ k: 'h1', at: dayIdx(e.date) * 1440 + toMin(e.time) - 60, title: `Dans 1 h · ${e.time} · ${e.title}` });
+            // Alertes « ‼️ matériel important » non chargées: rappel(s) au choix (veille 17 h par défaut, matin 7 h, 2 h / 1 h avant)
+            const openMat = (Array.isArray(e.matAlerts) ? e.matAlerts : []).filter((a) => a && a.text && !a.done);
+            if (openMat.length) {
+              const mk = Array.isArray(e.matRem) ? e.matRem : ['eve'];
+              const mbody = openMat.map((a) => '‼️ ' + a.text).join('\n');
+              const lab = { eve: 'Demain ', morning: "Aujourd'hui ", h2: 'Dans 2 h · ', h1: 'Dans 1 h · ' };
+              const base = dayIdx(e.date) * 1440;
+              const at = { eve: base - 1440 + 17 * 60, morning: base + 7 * 60 };
+              if (e.time && !e.allDay) { at.h2 = base + toMin(e.time) - 120; at.h1 = base + toMin(e.time) - 60; }
+              for (const k of mk) if (at[k] !== undefined) items.push({ k: 'mat:' + k, at: at[k], title: `‼️ À charger — ${lab[k]}${e.title}`, body: mbody });
+            }
             if (e.memoText && e.memoDate && e.memoTime) items.push({ k: 'memo:' + e.memoDate + ':' + e.memoTime, at: dayIdx(e.memoDate) * 1440 + toMin(e.memoTime), title: `🔔 ${e.title}`, body: e.memoText });
             for (const it of items) {
               const key = 'rem:' + e.id + ':' + e.date + ':' + it.k;
