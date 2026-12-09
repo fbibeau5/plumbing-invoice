@@ -232,7 +232,7 @@ function SigningPage({ token }) {
   );
 }
 export default function App() {
-  const [tab, setTab] = useState(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "finances" ? "finances" : "parse"));
+  const [tab, setTab] = useState(() => { const t = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : ""; return t === "finances" ? "finances" : t === "catalog" ? "catalog" : "parse"; });
   const [categoryOverrides, setCategoryOverrides] = useState(() => { try { return JSON.parse(localStorage.getItem('catOverrides') || '{}'); } catch(e) { return {}; } });
   const [customCategories, setCustomCategories] = useState(() => { try { return JSON.parse(localStorage.getItem('customCats') || '[]'); } catch(e) { return []; } });
   const [editingCategoryFor, setEditingCategoryFor] = useState(null);
@@ -272,7 +272,7 @@ export default function App() {
   const [invoiceEventId, setInvoiceEventId] = useState(() => (draft0 && draft0.invoiceEventId) || ''); // rendez-vous auquel la liste de matériel est ajoutée
   const [invoiceEditId, setInvoiceEditId] = useState(() => (draft0 && draft0.invoiceEditId) || null); // liste rouverte depuis un rendez-vous: « Sauvegarder » la met à jour au lieu d'en créer une autre
   const [invoiceEntryId, setInvoiceEntryId] = useState(() => (draft0 && draft0.invoiceEntryId) || null); // dernière sauvegarde (historique) de la liste en cours
-  const [catSection, setCatSection] = useState('tout'); // onglet Catalogue: tout | interne | fournisseurs
+  const [catSection, setCatSection] = useState(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'econ' ? 'fournisseurs' : 'tout')); // onglet Catalogue: tout | interne | fournisseurs
   const supplierRows = useAllSupplierItems(pendingReview.length > 0 || tab === 'catalog'); // catalogue fournisseurs (propositions pour les items à confirmer)
   const [categoryMargins, setCategoryMargins] = useState(() => {
     try { return JSON.parse(localStorage.getItem('categoryMargins') || 'null') || { ...DEFAULT_MARGINS }; } catch(e) { return { ...DEFAULT_MARGINS }; }

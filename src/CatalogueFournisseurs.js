@@ -2,6 +2,7 @@ import { sizeOk, leadSizes } from "./sizeGuard";
 import { useEffect, useMemo, useState } from "react";
 import { EmailPdfs } from "./PdfPages";
 import { AddToCatalogModal } from "./SupplierToCatalog";
+import { findSavings, SAV_PCT } from "./savings";
 
 // Retire les faux liens au catalogue (diamètre différent) en attendant le nettoyage automatique
 const cleanItems = (arr, catalog) => arr.map((it) => (it.sc && catalog[String(it.sc)] && !sizeOk(it.d, catalog[String(it.sc)]) ? { ...it, sc: null, s: null, sd: "" } : it));
@@ -25,7 +26,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, o
   const [open, setOpen] = useState("");
   const [byInvoice, setByInvoice] = useState({});
   const [viewId, setViewId] = useState("");
-  const [mode, setMode] = useState("fournisseur");
+  const [mode, setMode] = useState(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode") === "econ" ? "econ" : "fournisseur"));
   const [allItems, setAllItems] = useState(null);
   const [addFor, setAddFor] = useState(null); // { it, sl } item fournisseur à ajouter au catalogue interne
   const [applied, setApplied] = useState({});
@@ -155,6 +156,33 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, o
     return out.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)).slice(0, 200);
   }, [allItems, catalog]);
 
+  // Économies possibles: achats récents plus chers (≥ 10 %) que chez un autre fournisseur ou que le coût du catalogue
+  const savings = useMemo(() => {
+    if (!allItems || !suppliers) return null;
+    return findSavings(allItems.map((it) => ({ ...it, _name: (suppliers[it._sl] || {}).name || it._sl })), catalog);
+  }, [allItems, suppliers, catalog]);
+
+  const savCard = (r) => (
+    <div key={r.code + "|" + r.sl} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", marginBottom: 6 }}>
+      <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{r.name} {r.cat ? <span style={{ fontSize: 11, color: C.textMuted }}>· {r.cat}</span> : null}</div>
+      <div style={{ fontSize: 13, color: C.text, margin: "4px 0 2px" }}>
+        Payé <b>{money(r.it.p)}</b> chez {r.supName} le {r.it.dt}{r.qty ? " (qté " + r.qty + ")" : ""}
+      </div>
+      {r.best && (
+        <div style={{ fontSize: 12, color: C.textMuted }}>
+          Chez {r.best._name}: <b style={{ color: C.text }}>{money(r.best.p)}</b> ({r.best.dt}) <span style={{ color: "#dc2626", fontWeight: 700 }}>+{Math.round(r.vsSup * 100)} %</span>
+        </div>
+      )}
+      {r.vsCat != null && (
+        <div style={{ fontSize: 12, color: C.textMuted }}>
+          Coût du catalogue: <b style={{ color: C.text }}>{money(r.cost)}</b> <span style={{ color: "#dc2626", fontWeight: 700 }}>+{Math.round(r.vsCat * 100)} %</span>
+        </div>
+      )}
+      {r.save > 0 && !r.suspect && <div style={{ fontSize: 12, color: "#16a34a", fontWeight: 700, marginTop: 2 }}>≈ {money(r.save)} d'économie sur cet achat</div>}
+      {r.suspect && <div style={{ fontSize: 12, color: "#d97706", marginTop: 2 }}>⚠️ Écart énorme: vérifie l'unité (pièce, boîte, pied) ou le lien avec le catalogue.</div>}
+    </div>
+  );
+
   // Home Depot: tes vrais prix payés chez eux, comparés au coût de ton catalogue quand l'item est reconnu
   const hdItems = useMemo(() => {
     if (!allItems || !suppliers) return null;
@@ -237,9 +265,9 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, o
 
   return (
     <div>
-      <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-        {[["fournisseur", "Par fournisseur"], ["tous", "Comparer"], ["hausses", "📈 Prix"], ["couts", "💲 Coûts"], ["hd", "🏠 Home Depot"]].map(([id, label]) => (
-          <button key={id} onClick={() => setMode(id)} style={{ ...chip(mode === id), flex: 1, padding: "8px 6px", fontSize: 12 }}>{label}</button>
+      <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+        {[["fournisseur", "Par fournisseur"], ["tous", "Comparer"], ["econ", "💸 Économies"], ["hausses", "📈 Prix"], ["couts", "💲 Coûts"], ["hd", "🏠 Home Depot"]].map(([id, label]) => (
+          <button key={id} onClick={() => setMode(id)} style={{ ...chip(mode === id), flex: "1 1 30%", padding: "8px 6px", fontSize: 12 }}>{label}</button>
         ))}
       </div>
       {mode === "fournisseur" && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
@@ -389,6 +417,23 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, o
       ))}
       {mode === "hausses" && changes && <div style={{ fontSize: 11, color: C.textMuted, marginTop: 6 }}>Dernier prix payé comparé à la moyenne des 3 achats précédents. Vérifie l'unité (pièce, boîte, pied) avant de t'inquiéter.</div>}
 
+      {mode === "econ" && savings === null && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Chargement…</div>}
+      {mode === "econ" && savings && !savings.length && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Aucun achat des 6 derniers mois n'est {Math.round(SAV_PCT * 100)} % ou plus plus cher qu'ailleurs ou que ton catalogue (ou la normalisation des noms n'est pas terminée).</div>}
+      {mode === "econ" && savings && savings.length > 0 && (() => {
+        const ok = savings.filter((r) => !r.suspect), odd = savings.filter((r) => r.suspect);
+        const total = ok.reduce((a, r) => a + r.save, 0);
+        return (
+          <div>
+            <div style={{ background: "rgba(22,163,74,0.12)", border: "1px solid #16a34a", borderRadius: 10, padding: "8px 12px", marginBottom: 10, fontSize: 13, color: C.text }}>
+              💸 <b>{ok.length}</b> achat(s) trop cher(s) dans les 6 derniers mois{total > 0 ? <> · économie possible ≈ <b>{money(total)}</b></> : null}
+            </div>
+            {ok.map(savCard)}
+            {odd.length > 0 && <div style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: "12px 0 6px" }}>À vérifier ({odd.length})</div>}
+            {odd.map(savCard)}
+            <div style={{ fontSize: 11, color: C.textMuted, marginTop: 6 }}>Compare le dernier achat de chaque fournisseur (12 mois) pour un même produit du catalogue. L'estimation = écart × quantité du dernier achat. Une notification est envoyée chaque matin quand un nouvel écart apparaît (autres fournisseurs seulement).</div>
+          </div>
+        );
+      })()}
       {mode === "couts" && costDiffs === null && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Chargement…</div>}
       {mode === "couts" && costDiffs && !costDiffs.length && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Aucun écart de 5 % ou plus entre ton catalogue et les derniers prix payés (ou la normalisation des noms n'est pas terminée).</div>}
       {mode === "couts" && costDiffs && costDiffs.length > 0 && [
