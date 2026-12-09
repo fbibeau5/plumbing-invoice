@@ -1,4 +1,5 @@
 import { EmailPdfs } from "./PdfPages";
+import InvoiceItems from "./InvoiceItems";
 import { EventSelect, refreshJobCosts } from "./JobCosts";
 import Taxes from "./Taxes";
 import APayer from "./APayer";
@@ -811,6 +812,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost, onCreatePro
           receipt={detail}
           C={C}
           events={events}
+          catalog={catalog}
           onClose={() => setDetail(null)}
           onSave={updateReceipt}
           onDelete={deleteReceipt}
@@ -822,7 +824,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost, onCreatePro
 }
 
 // ── Détail d'un reçu: photo + modification + suppression ─────────────────────
-function ReceiptDetail({ receipt, C, events, onClose, onSave, onDelete }) {
+function ReceiptDetail({ receipt, C, events, catalog, onClose, onSave, onDelete }) {
   const { btn } = makeStyles(C);
   const [photo, setPhoto] = useState(null);
   const [photoState, setPhotoState] = useState("loading");
@@ -898,6 +900,7 @@ function ReceiptDetail({ receipt, C, events, onClose, onSave, onDelete }) {
             <a href={"https://mail.google.com/mail/#all/" + receipt.gmailMessageId} target="_blank" rel="noreferrer" style={{ color: C.accent }}>Ouvrir le courriel dans Gmail</a>
           </div>
         )}
+        {receipt.source === "email" && <InvoiceItems C={C} receipt={receipt} catalog={catalog} />}
         {photoState === "none" && receipt.source !== "email" && <div style={{ color: C.textMuted, fontSize: 13, marginBottom: 12 }}>Aucune photo disponible.</div>}
         <Fields C={C} data={data} events={events} onChange={(f, v) => setData((p) => ({ ...p, [f]: v }))} />
         <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
