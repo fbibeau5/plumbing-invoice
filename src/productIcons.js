@@ -38,12 +38,24 @@ export function materialOf(name, category) {
   return "def";
 }
 
+// Alimentation d'eau (pression: PEX, UPONOR, PROPRESS/cuivre, laiton, ½" et ¾") = raccords plus petits et tuyaux plus minces que le drainage
+export function isSupply(name, category, dim) {
+  const n = norm(name);
+  if (/\babs\b|pvc|fonte|xfr|bnq|clean-?out|regard|p-?trap|drain/.test(n)) return false;
+  const mat = materialOf(name, category);
+  if (mat === "pex" || mat === "uponor" || mat === "copper" || mat === "brass") return true;
+  if (/^(demi|trois-quart|pouce)$/i.test(String(dim || "").trim()) || /^(1\/2|3\/4)$/.test(String(dim || "").trim())) return true;
+  return /(^|\s)(1\/2|3\/4|1\/4|3\/8)(\s|$|")|antibelier|flexible|speed ?way/.test(n);
+}
+
 // ── Type d'item (famille) ───────────────────────────────────────────────────────────────────────
 const RULES = [
   ["flange", /beigne|cire.*toilette/],
   ["glue", /\bcolle\b|silicone|ciment|\bdap\b|cire|urethane|\bcanne\b/],
   ["hose", /flexible|\bhose\b|speed ?way|^(toilette|lavabo|frigo|lave ?vaiselle)\s*\d|tuyau evacuation/],
   ["heater", /^(?!.*adapt).*(chauffe-?eau|panne chauffe)/],
+  ["check", /clapet|antiretour|check valve/],
+  ["arrestor", /^(?!valve).*antibelier/],
   ["pump", /pompe|sump pump/],
   ["bucket", /bassin|frost pit|couvercle/],
   ["cleanout", /clean-?out|regard/],
@@ -53,7 +65,7 @@ const RULES = [
   ["elbow45", /coude.*45|(^|\s)45 fit/],
   ["elbow", /coude|oreille|elbow/],
   ["box", /boite|sortie/],
-  ["valve", /valve|robinet|clapet|antibelier/],
+  ["valve", /valve|robinet|antibelier/],
   ["adapter", /adapt|tail-?piece|mammelon|extension/],
   ["ptrap", /p-?trap|p trap|siphon|trap adapt/],
   ["reducer", /reduit|bushing|bushin|reducteur|\d\s*x\s*\d.*(bushin|fit)|^\d+x\d+$/],
@@ -70,13 +82,16 @@ export function familyOf(name, category, dim) {
 }
 
 // ── Dessins (viewBox 64 × 64) ──────────────────────────────────────────────────────────────────
-const S = ({ d, w, c, o, cap = "butt" }) => (
-  <g fill="none" strokeLinejoin="round">
-    <path d={d} stroke={o} strokeWidth={w + 4} strokeLinecap={cap} />
-    <path d={d} stroke={c} strokeWidth={w} strokeLinecap={cap} />
-  </g>
-);
-const Ring = ({ d, w = 20, c, o }) => <S d={d} w={w} c={c} o={o} />; // bague (bout évasé d'un raccord)
+const S = ({ d, w, c, o, cap = "butt", thin }) => {
+  const ww = thin ? Math.round(w * 0.6) : w; // tuyau d'alimentation: plus mince
+  return (
+    <g fill="none" strokeLinejoin="round">
+      <path d={d} stroke={o} strokeWidth={ww + (thin ? 3 : 4)} strokeLinecap={cap} />
+      <path d={d} stroke={c} strokeWidth={ww} strokeLinecap={cap} />
+    </g>
+  );
+};
+const Ring = ({ d, w = 20, c, o, thin }) => <S d={d} w={w} c={c} o={o} thin={thin} />; // bague (bout évasé d'un raccord)
 const Hub = ({ x, y, w, h, c, o, r = 2 }) => <rect x={x} y={y} width={w} height={h} rx={r} fill={c} stroke={o} strokeWidth="2" />;
 
 const ICONS = {
@@ -87,7 +102,7 @@ const ICONS = {
   wye: (m) => (<><S d="M6 46 H58" w={14} {...m} /><S d="M22 46 L46 16" w={14} {...m} /><Ring d="M8 46 H14" {...m} /><Ring d="M50 46 H56" {...m} /><Ring d="M44.2 18.4 L46.5 15.5" {...m} /></>),
   coupling: (m) => (<><S d="M4 32 H60" w={14} {...m} /><S d="M16 32 H48" w={22} {...m} /></>),
   cap: (m) => (<><S d="M6 32 H40" w={14} {...m} /><Ring d="M8 32 H14" {...m} /><circle cx="44" cy="32" r="11" fill={m.c} stroke={m.o} strokeWidth="2" /></>),
-  reducer: (m) => (<path d="M6 18 H24 L40 25 H58 V39 H40 L24 46 H6 Z" fill={m.c} stroke={m.o} strokeWidth="2.5" strokeLinejoin="round" />),
+  reducer: (m) => (<path d={m.thin ? "M6 23 H24 L38 28 H58 V36 H38 L24 41 H6 Z" : "M6 18 H24 L40 25 H58 V39 H40 L24 46 H6 Z"} fill={m.c} stroke={m.o} strokeWidth="2.5" strokeLinejoin="round" />),
   adapter: (m) => (<><S d="M6 32 H32" w={14} {...m} /><Ring d="M8 32 H14" {...m} /><Hub x={32} y={24} w={26} h={16} c={m.c} o={m.o} />{[37, 42, 47, 52].map((x) => <line key={x} x1={x} y1={25} x2={x} y2={39} stroke={m.o} strokeWidth="1.6" />)}</>),
   ptrap: (m) => (<><S d="M14 6 V36 Q14 56 32 56 Q50 56 50 36 V28 H60" w={12} {...m} /><Ring d="M14 8 V12" w={18} {...m} /></>),
   pipe: (m) => (<><S d="M4 32 H60" w={14} {...m} /><Ring d="M6 32 H12" {...m} /><Ring d="M52 32 H58" {...m} /><line x1="22" y1="26" x2="22" y2="38" stroke={m.o} strokeWidth="1.5" opacity=".5" /><line x1="42" y1="26" x2="42" y2="38" stroke={m.o} strokeWidth="1.5" opacity=".5" /></>),
@@ -95,6 +110,8 @@ const ICONS = {
   cleanout: (m) => (<><S d="M4 46 H60" w={14} {...m} /><S d="M32 46 V28" w={14} {...m} /><circle cx="32" cy="22" r="11" fill={m.c} stroke={m.o} strokeWidth="2.5" /><rect x="27" y="17" width="10" height="10" rx="1.5" fill="none" stroke={m.o} strokeWidth="2" /></>),
   drain: (m) => (<><circle cx="32" cy="32" r="26" fill={m.c} stroke={m.o} strokeWidth="2.5" /><circle cx="32" cy="32" r="19" fill="#fff" fillOpacity=".55" stroke={m.o} strokeWidth="1.5" />{[-10, -4, 2, 8].map((dy) => <line key={dy} x1="18" y1={32 + dy} x2="46" y2={32 + dy} stroke={m.o} strokeWidth="2.2" strokeLinecap="round" />)}</>),
   flange: (m) => (<><circle cx="32" cy="32" r="26" fill={m.c} stroke={m.o} strokeWidth="2.5" /><circle cx="32" cy="32" r="13" fill="#fff" fillOpacity=".7" stroke={m.o} strokeWidth="2.5" /><ellipse cx="9" cy="32" rx="3" ry="6" fill={m.o} opacity=".7" /><ellipse cx="55" cy="32" rx="3" ry="6" fill={m.o} opacity=".7" /></>),
+  check: (m) => (<><S d="M4 40 H60" w={12} {...m} /><path d="M18 40 V30 Q18 24 24 24 H40 Q46 24 46 30 V40 V50 Q46 56 40 56 H24 Q18 56 18 50 Z" fill={MAT.brass.c} stroke={MAT.brass.o} strokeWidth="2.5" strokeLinejoin="round" /><rect x="26" y="12" width="12" height="12" rx="2" fill={MAT.brass.c} stroke={MAT.brass.o} strokeWidth="2.5" /><path d="M24 40 H35 M32 33 L39 40 L32 47" fill="none" stroke="#fff" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" /><path d="M24 40 H35 M32 33 L39 40 L32 47" fill="none" stroke={MAT.brass.o} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" opacity=".6" /></>),
+  arrestor: (m) => (<><S d="M4 46 H60" w={12} {...m} /><S d="M32 46 V34" w={12} {...m} /><path d="M22 36 V16 Q22 8 32 8 Q42 8 42 16 V36 Z" fill={MAT.chrome.c} stroke={MAT.chrome.o} strokeWidth="2.5" strokeLinejoin="round" /><rect x="20" y="34" width="24" height="7" rx="2" fill={MAT.brass.c} stroke={MAT.brass.o} strokeWidth="2" /><path d="M28 18 V30" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".7" /></>),
   pump: (m) => (<><path d="M28 24 V10 H54" fill="none" stroke={m.o} strokeWidth="10" strokeLinejoin="round" /><path d="M28 24 V10 H54" fill="none" stroke={MAT.chrome.c} strokeWidth="6" strokeLinejoin="round" /><rect x="12" y="24" width="32" height="30" rx="7" fill={MAT.def.c} stroke={MAT.def.o} strokeWidth="2.5" /><ellipse cx="28" cy="56" rx="18" ry="4" fill={MAT.def.o} /><rect x="22" y="32" width="12" height="8" rx="2" fill="#fff" fillOpacity=".5" /></>),
   bucket: (m) => (<><path d="M10 14 H54 L48 58 H16 Z" fill={MAT.def.c} stroke={MAT.def.o} strokeWidth="2.5" strokeLinejoin="round" /><ellipse cx="32" cy="14" rx="22" ry="5" fill="#fff" fillOpacity=".5" stroke={MAT.def.o} strokeWidth="2" /></>),
   heater: (m) => (<><rect x="14" y="8" width="36" height="52" rx="10" fill="#eef1f4" stroke="#8b939d" strokeWidth="2.5" /><rect x="24" y="2" width="6" height="8" fill={MAT.copper.c} /><rect x="36" y="2" width="6" height="8" fill={MAT.pex.c} /><rect x="22" y="40" width="20" height="8" rx="2" fill="#cfd5dc" stroke="#8b939d" strokeWidth="1.5" /></>),
@@ -106,11 +123,12 @@ const ICONS = {
 
 export function ProdIcon({ name, category, dim, size = 40, style }) {
   const fam = familyOf(name, category, dim);
-  const m = MAT[materialOf(name, category)];
+  const supply = isSupply(name, category, dim) && !["pump", "bucket", "heater", "glue", "box", "generic", "hose", "drain", "flange"].includes(fam);
+  const m = { ...MAT[materialOf(name, category)], thin: supply };
   const draw = ICONS[fam] || ICONS.generic;
   return (
     <svg viewBox="0 0 64 64" width={size} height={size} role="img" aria-label={fam} style={{ flexShrink: 0, background: "rgba(127,127,127,.12)", borderRadius: Math.round(size / 6), ...style }}>
-      {draw(m)}
+      <g transform={supply ? "translate(32 32) scale(.78) translate(-32 -32)" : undefined}>{draw(m)}</g>
     </svg>
   );
 }
