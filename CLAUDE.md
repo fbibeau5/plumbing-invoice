@@ -431,6 +431,6 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 
 ## Import courriel: verrou et doublons (déc. 2026)
 
-- `api/email-import.js`: un **verrou Redis** `plombinvoice_import_lock_v1` (nx, 120 s) empêche deux imports en même temps (cron + bouton « Actualiser »); un 2e appel reçoit `{busy:true}` (le bouton affiche « déjà en cours »). L'écriture des reçus relit l'index et **ignore les ids déjà présents** (avant ce correctif, 15 reçus avaient été enregistrés deux fois avec le même id, nov.–déc. 2026).
+- `api/email-import.js`: un **verrou Redis** `plombinvoice_import_lock_v1` (nx, 120 s) empêche deux imports en même temps (cron + bouton « Actualiser »); un 2e appel reçoit `{busy:true}` (le bouton affiche « déjà en cours »). L'écriture des reçus relit l'index et **ignore un reçu déjà présent (même courriel + n° de facture + total)**: l'id d'un reçu courriel change à chaque lecture (fin de l'id de pièce jointe Gmail), d'où 15 reçus en double nov.–déc. 2026.
 - `api/receipts-data.js` POST `{action:'dedupe', dry?:true}`: retire les reçus à id en double (garde la 1re copie); `dry:true` = aperçu.
 - Diagnostic: `/api/email-import?diag=<mot d'expéditeur>&days=N` (session de l'app) liste les courriels trouvés, pièces jointes, « done » et reçus créés. Constat Deschênes (9 déc. 2026): leurs factures sont bien importées; les courriels « Confirmation commande » (avant la facture) et « DFL-STM » (état de compte) ne créent pas de reçu, c'est normal.

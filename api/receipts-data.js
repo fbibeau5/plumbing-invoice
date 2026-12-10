@@ -117,10 +117,21 @@ export default async function handler(req, res) {
       }
 
       if (action === 'dedupe') {
-        // Retire les reçus en double (même id): garde la première copie. dry:true = aperçu seulement.
-        const seen = new Set();
-        const next = list.filter((r) => (seen.has(r.id) ? false : seen.add(r.id)));
-        const removed = list.filter((r, i) => list.findIndex((x) => x.id === r.id) !== i).map((r) => ({ id: r.id, supplier: r.supplier, date: r.date, invoiceNumber: r.invoiceNumber, total: r.total }));
+        // Retire les reçus enregistrés deux fois (même courriel + même n° de facture + même total; sinon même id).
+        // Garde la meilleure copie (approuvée, reliée à un chantier, la plus complète). dry:true = aperçu seulement.
+        const num = (v) => (Number(v) || 0).toFixed(2);
+        const keyOf = (r) => (r.gmailMessageId ? r.gmailMessageId + '|' + String(r.invoiceNumber || '').trim() + '|' + num(r.total) : 'id:' + r.id);
+        const score = (r) => (r.status !== 'pending' ? 4 : 0) + (r.eventId ? 2 : 0) + (r.job ? 1 : 0) + (r.paid ? 1 : 0);
+        const groups = new Map();
+        list.forEach((r, i) => { const k = keyOf(r); (groups.get(k) || groups.set(k, []).get(k)).push({ r, i }); });
+        const drop = new Set();
+        const removed = [];
+        for (const g of groups.values()) {
+          if (g.length < 2) continue;
+          const best = g.slice().sort((x, y) => score(y.r) - score(x.r) || x.i - y.i)[0];
+          g.forEach((x) => { if (x !== best) { drop.add(x.i); removed.push({ id: x.r.id, kept: best.r.id, supplier: x.r.supplier, date: x.r.date, invoiceNumber: x.r.invoiceNumber, total: x.r.total, status: x.r.status }); } });
+        }
+        const next = list.filter((r, i) => !drop.has(i));
         if (!body.dry && removed.length) await redis.set(INDEX_KEY, next);
         return res.status(200).json({ ok: true, before: list.length, after: next.length, removed });
       }

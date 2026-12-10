@@ -358,8 +358,11 @@ export default async function handler(req, res) {
     let addedFinal = 0;
     if (added.length) {
       const fresh = (await redis.get(INDEX_KEY)) || [];
-      const have = new Set(fresh.map((r) => r.id));
-      const toAdd = added.filter((a) => !have.has(a.id) && have.add(a.id)); // jamais deux reçus avec le même id
+      // L'id d'un reçu courriel contient la fin de l'id de la pièce jointe, qui change à chaque lecture du courriel:
+      // la vraie clé = même courriel + même n° de facture + même total
+      const keyOf = (r) => (r.gmailMessageId ? r.gmailMessageId + '|' + String(r.invoiceNumber || '').trim() + '|' + toNum(r.total).toFixed(2) : 'id:' + r.id);
+      const have = new Set(fresh.map(keyOf));
+      const toAdd = added.filter((a) => !have.has(keyOf(a)) && have.add(keyOf(a))); // jamais deux fois le même reçu
       addedFinal = toAdd.length;
       if (toAdd.length) await redis.set(INDEX_KEY, [...toAdd, ...fresh]);
     }
