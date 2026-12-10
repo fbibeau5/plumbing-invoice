@@ -432,5 +432,12 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Import courriel: verrou et doublons (déc. 2026)
 
 - `api/email-import.js`: un **verrou Redis** `plombinvoice_import_lock_v1` (nx, 120 s) empêche deux imports en même temps (cron + bouton « Actualiser »); un 2e appel reçoit `{busy:true}` (le bouton affiche « déjà en cours »). L'écriture des reçus relit l'index et **ignore un reçu déjà présent (même courriel + n° de facture + total)**: l'id d'un reçu courriel change à chaque lecture (fin de l'id de pièce jointe Gmail), d'où 15 reçus en double nov.–déc. 2026.
-- `api/receipts-data.js` POST `{action:'dedupe', dry?:true}`: retire les reçus à id en double (garde la 1re copie); `dry:true` = aperçu.
+- `api/receipts-data.js` POST `{action:'dedupe', dry?:true}`: retire les reçus enregistrés en double (même courriel + n° de facture + total), garde la meilleure copie; `dry:true` = aperçu.
 - Diagnostic: `/api/email-import?diag=<mot d'expéditeur>&days=N` (session de l'app) liste les courriels trouvés, pièces jointes, « done » et reçus créés. Constat Deschênes (9 déc. 2026): leurs factures sont bien importées; les courriels « Confirmation commande » (avant la facture) et « DFL-STM » (état de compte) ne créent pas de reçu, c'est normal.
+
+## Liste « à commander » partagée (déc. 2026)
+
+- Carte « 🛒 À commander (N) » en haut de l'onglet Agenda (`src/OrderList.js`, sous « Aujourd'hui », mobile + bureau; repliable, état dans `localStorage.orderListOpen`). Redis `plombinvoice_order_list_v1` = `[{id, text, qty, sup, by, at, ordered, orderedBy, orderedAt, np}]`; fournisseur = texte libre avec suggestions (`SUPPLIERS` dans OrderList.js).
+- API (aucune nouvelle fonction): `api/schedule-data.js`, GET `?orders=1`; POST `orderAdd`, `orderToggle` (commandé: barre la ligne, note qui l'a fait, descend en bas), `orderEdit`, `orderDelete`, `orderClear` (vide les commandés), `orderNotify`. Le client relit la liste toutes les ~10 s (écran visible) et fait des mises à jour optimistes.
+- **Une seule notification par lot**: `orderAdd` pose `np:true` sans envoyer; le client envoie `orderNotify` 15 s après le dernier ajout (ou dès que l'app passe en arrière-plan / se ferme) → un seul push « N articles ajoutés par X: … » à l'autre personne (`notifyOrders`, auteur exclu). Filet de sécurité: `pushcheck` envoie les `np` vieux de ≥ 3 min. Clic → `/?tab=schedule&orders=1`.
+

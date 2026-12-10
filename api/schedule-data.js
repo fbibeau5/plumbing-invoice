@@ -16,6 +16,7 @@ const PUSH_SUBS_KEY = 'plombinvoice_push_subs_v1';
 const CLIENT_REM_KEY = 'plombinvoice_client_reminders_sent_v1'; // « id:date » des rappels clients déjà envoyés
 const PUSH_SENT_KEY = 'plombinvoice_push_sent_v1'; // ids de rendez-vous déjà notifiés
 const LOG_KEY = 'plombinvoice_schedule_log_v1'; // journal des modifications de l'horaire (300 max, le plus récent d'abord)
+const ORDERS_KEY = 'plombinvoice_order_list_v1'; // liste « à commander » partagée: [{id,text,qty,sup,by,at,ordered,orderedBy,orderedAt}]
 const DEFAULT_REM = ['eve']; // rappels par défaut d'un rendez-vous: la veille à 17 h
 const LEAD_MIN = 15; // on prévient jusqu'à 15 min avant le début
 
@@ -65,6 +66,24 @@ async function recordChange({ type, by, ev, changes = [], overlaps = [] }) {
     await redis.set(LOG_KEY, log.slice(0, 300));
     await sendAll({ title, body, tag: 'chg-' + ev.id, url: type === 'delete' ? '/' : '/?open=' + encodeURIComponent(ev.id) }, by);
   } catch (e) { console.error('schedule change notify error:', e); }
+}
+// UNE seule notification pour tous les articles ajoutés depuis la dernière (même si la liste est longue)
+async function notifyOrders(list, olderThanMs = 0) {
+  const now = Date.now();
+  const fresh = list.filter((x) => x.np && !x.ordered && now - new Date(x.at).getTime() >= olderThanMs);
+  if (!fresh.length) return list;
+  const next = list.map((x) => (x.np && fresh.includes(x) ? { ...x, np: false } : x));
+  await redis.set(ORDERS_KEY, next);
+  try {
+    const left = next.filter((x) => !x.ordered).length;
+    const one = (x) => (x.qty ? x.qty + ' × ' : '') + x.text;
+    const by = fresh[0].by || '';
+    const body = fresh.length === 1
+      ? one(fresh[0]) + (fresh[0].sup ? ' (' + fresh[0].sup + ')' : '') + (by ? ' — ajouté par ' + by : '')
+      : fresh.length + ' articles ajoutés' + (by ? ' par ' + by : '') + ': ' + fresh.slice(0, 3).map(one).join(', ') + (fresh.length > 3 ? '…' : '') + ' · ' + left + ' à commander';
+    await sendAll({ title: '🛒 À commander', body, tag: 'order-add', url: '/?tab=schedule&orders=1' }, by);
+  } catch (e) { console.error('order push error:', e); }
+  return next;
 }
 const cleanBy = (v) => String(v || '').trim().slice(0, 40);
 
@@ -176,7 +195,10 @@ export default async function handler(req, res) {
           // Prix fournisseurs à vérifier (une fois par jour, dès 8 h)
           let savAlert = false;
           try { savAlert = await savingsAlert(redis, sendAll, date, min); } catch (err) { console.error('savings alert error:', err); }
-          return res.status(200).json({ ok: true, date, min, finReminder, savAlert, checked: events.length, notified: results.length, leaveNotified, remNotified, devices: results.length ? results[0].devices : undefined, clientReminders, clientErrors });
+          // Filet de sécurité: articles ajoutés il y a ≥ 3 min dont la notification n'est jamais partie (app fermée pendant l'attente)
+          let orderPush = false;
+          try { const ol = (await redis.get(ORDERS_KEY)) || []; if (ol.some((x) => x.np)) { const after = await notifyOrders(ol, 3 * 60 * 1000); orderPush = after !== ol; } } catch (err) { console.error('order backstop error:', err); }
+          return res.status(200).json({ ok: true, date, min, finReminder, savAlert, orderPush, checked: events.length, notified: results.length, leaveNotified, remNotified, devices: results.length ? results[0].devices : undefined, clientReminders, clientErrors });
 
     } catch (e) { console.error('pushcheck error:', e); return res.status(500).json({ error: e.message }); }
   }
@@ -186,6 +208,7 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       if (req.query && req.query.log) return res.status(200).json((await redis.get(LOG_KEY)) || []);
+      if (req.query && req.query.orders) return res.status(200).json((await redis.get(ORDERS_KEY)) || []);
       if (req.query && req.query.vapid) { const k = await vapid(); return res.status(200).json({ publicKey: k.publicKey }); }
       const data = (await redis.get(SCHEDULE_KEY)) || [];
       return res.status(200).json(data);
@@ -195,6 +218,42 @@ export default async function handler(req, res) {
       let body = req.body;
       if (typeof body === 'string') body = JSON.parse(body);
       const { action, event, id, fields } = body || {};
+      // ── Liste « à commander » (partagée, sans lien avec les rendez-vous) ──
+      if (typeof action === 'string' && action.startsWith('order')) {
+        const clip = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+        const list = (await redis.get(ORDERS_KEY)) || [];
+        const by = cleanBy(body.by);
+        let next = list;
+        if (action === 'orderAdd') {
+          const text = clip(body.text, 200);
+          if (!text) return res.status(400).json({ error: 'Texte manquant' });
+          const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, qty: clip(body.qty, 20), sup: clip(body.sup, 60), by, at: new Date().toISOString(), ordered: false };
+          item.np = true; // notification en attente: envoyée une seule fois pour le lot (action orderNotify, ou filet de sécurité dans pushcheck)
+          next = [...list, item];
+          await redis.set(ORDERS_KEY, next);
+          return res.status(200).json({ ok: true, items: next });
+        }
+        if (action === 'orderNotify') {
+          next = await notifyOrders(list);
+          return res.status(200).json({ ok: true, items: next });
+        }
+        if (action === 'orderToggle') {
+          next = list.map((x) => x.id !== body.id ? x : (x.ordered
+            ? { ...x, ordered: false, orderedBy: '', orderedAt: '' }
+            : { ...x, ordered: true, orderedBy: by, orderedAt: new Date().toISOString() }));
+        } else if (action === 'orderEdit') {
+          next = list.map((x) => x.id !== body.id ? x : { ...x, text: clip(body.text, 200) || x.text, qty: clip(body.qty, 20), sup: clip(body.sup, 60) });
+        } else if (action === 'orderDelete') {
+          next = list.filter((x) => x.id !== body.id);
+        } else if (action === 'orderClear') {
+          next = list.filter((x) => !x.ordered);
+        } else {
+          return res.status(400).json({ error: 'Action invalide' });
+        }
+        await redis.set(ORDERS_KEY, next);
+        return res.status(200).json({ ok: true, items: next });
+      }
+
       const existing = (await redis.get(SCHEDULE_KEY)) || [];
 
       const sortByDate = arr =>

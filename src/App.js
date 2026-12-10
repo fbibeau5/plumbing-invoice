@@ -5,6 +5,7 @@ import { SupplierSuggest, useAllSupplierItems } from './SupplierToCatalog';
 import LinkToEvent from './LinkToEvent';
 import ToInvoice from "./ToInvoice";
 import TodayCard from "./TodayCard";
+import OrderList from "./OrderList";
 import AddressInput from "./AddressInput";
 import { eventDays, dayLabel, isMultiDay, multiDaySlots, multiDayBars } from "./multiDay";
 import TimeClock from "./TimeClock";
@@ -232,7 +233,7 @@ function SigningPage({ token }) {
   );
 }
 export default function App() {
-  const [tab, setTab] = useState(() => { const t = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : ""; return t === "finances" ? "finances" : t === "catalog" ? "catalog" : "parse"; });
+  const [tab, setTab] = useState(() => { const t = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("tab") : ""; return t === "finances" ? "finances" : t === "catalog" ? "catalog" : t === "schedule" ? "schedule" : "parse"; });
   const [categoryOverrides, setCategoryOverrides] = useState(() => { try { return JSON.parse(localStorage.getItem('catOverrides') || '{}'); } catch(e) { return {}; } });
   const [customCategories, setCustomCategories] = useState(() => { try { return JSON.parse(localStorage.getItem('customCats') || '[]'); } catch(e) { return []; } });
   const [editingCategoryFor, setEditingCategoryFor] = useState(null);
@@ -1685,6 +1686,7 @@ export default function App() {
                 </div>
 {/* Vue */}
                 <TodayCard C={C} events={listSchedule} today={today} onOpen={openEventDay} onGoStock={() => setTab('stock')} />
+                <OrderList C={C} />
                 <ToInvoice C={C} events={listSchedule} today={today} history={listHistory} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
                   {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ flex:1, padding:'8px 4px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
@@ -2375,6 +2377,7 @@ export default function App() {
                   <button onClick={() => { let m=calMonth+1,y=calYear; if(m>11){m=0;y++;} setCalMonth(m);setCalYear(y);setSelectedDay(null); }} style={{ padding:'8px 16px', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, color:C.text, fontSize:20, cursor:'pointer' }}>›</button>
                 </div>
                 <TodayCard C={C} events={listSchedule} today={today} onOpen={openEventDay} onGoStock={() => setTab('stock')} />
+                <OrderList C={C} />
                 <ToInvoice C={C} events={listSchedule} today={today} history={listHistory} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
                   {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ padding:'8px 16px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
