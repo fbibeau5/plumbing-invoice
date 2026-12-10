@@ -16,6 +16,7 @@ const redis = new Redis({
 });
 
 const INDEX_KEY = 'plombinvoice_receipts_v1';
+const IMPORT_LOCK_KEY = 'plombinvoice_import_lock_v1';
 const TOKEN_KEY = 'google_gmail_refresh_token';
 const DONE_KEY = 'email_import_done_v1';
 const ITEMS_DONE_KEY = 'supplier_items_done_v1';
@@ -247,7 +248,11 @@ export default async function handler(req, res) {
     } catch (e) { return res.status(500).json({ error: e.message }); }
   }
 
+  let lockHeld = false;
   try {
+    // Un seul import à la fois (cron + bouton « Actualiser » en même temps = factures en double)
+    lockHeld = !!(await redis.set(IMPORT_LOCK_KEY, String(started), { nx: true, ex: 120 }));
+    if (!lockHeld) return res.status(200).json({ ...summary, busy: true });
     const token = await getAccessToken();
     const since = req.query && /^\d{4}\/\d{2}\/\d{2}$/.test(req.query.since || '') ? req.query.since : '';
     const days = Math.min(90, Math.max(1, parseInt(req.query && req.query.days, 10) || 7));
@@ -350,9 +355,13 @@ export default async function handler(req, res) {
     };
     await Promise.all((req.query && req.query.slow ? [worker()] : [worker(), worker(), worker(), worker(), worker()]));
 
+    let addedFinal = 0;
     if (added.length) {
       const fresh = (await redis.get(INDEX_KEY)) || [];
-      await redis.set(INDEX_KEY, [...added, ...fresh]);
+      const have = new Set(fresh.map((r) => r.id));
+      const toAdd = added.filter((a) => !have.has(a.id) && have.add(a.id)); // jamais deux reçus avec le même id
+      addedFinal = toAdd.length;
+      if (toAdd.length) await redis.set(INDEX_KEY, [...toAdd, ...fresh]);
     }
     if (itemBatches.length) await saveItems(itemBatches);
     if (finished.length) {
@@ -360,7 +369,7 @@ export default async function handler(req, res) {
       await redis.sadd(ITEMS_DONE_KEY, ...finished);
     }
 
-    summary.added = added.length;
+    summary.added = addedFinal;
     summary.leftover = queue.length;
     if (req.query && req.query.auto) {
       // Page qui se recharge toute seule tant qu'il reste des factures (max 40 passages)
@@ -388,5 +397,7 @@ export default async function handler(req, res) {
   } catch (e) {
     console.error('email-import error:', e);
     return res.status(500).json({ error: e.message, ...summary });
+  } finally {
+    if (lockHeld) { try { await redis.del(IMPORT_LOCK_KEY); } catch (e) { /* expire seul après 2 min */ } }
   }
 }

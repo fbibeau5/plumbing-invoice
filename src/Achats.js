@@ -269,6 +269,7 @@ export default function Achats({ C, isMobile, catalog, onUpdateCost, onCreatePro
         const r = await fetch("/api/email-import?days=14");
         const j = await r.json().catch(() => ({}));
         if (!r.ok) { err = j.error || "Erreur " + r.status; break; }
+        if (j.busy) { err = "Une lecture des courriels est déjà en cours: réessaie dans une minute."; break; }
         added += j.added || 0;
         const bill = (j.errors || []).find((e) => /credit balance|billing/i.test(e));
         if (bill) { err = "Crédits Anthropic épuisés (Console Anthropic → Billing)."; break; }

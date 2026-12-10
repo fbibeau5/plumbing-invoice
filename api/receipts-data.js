@@ -116,6 +116,15 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, count: next.length });
       }
 
+      if (action === 'dedupe') {
+        // Retire les reçus en double (même id): garde la première copie. dry:true = aperçu seulement.
+        const seen = new Set();
+        const next = list.filter((r) => (seen.has(r.id) ? false : seen.add(r.id)));
+        const removed = list.filter((r, i) => list.findIndex((x) => x.id === r.id) !== i).map((r) => ({ id: r.id, supplier: r.supplier, date: r.date, invoiceNumber: r.invoiceNumber, total: r.total }));
+        if (!body.dry && removed.length) await redis.set(INDEX_KEY, next);
+        return res.status(200).json({ ok: true, before: list.length, after: next.length, removed });
+      }
+
       if (action === 'update') {
         if (!id) return res.status(400).json({ error: 'ID manquant' });
         const next = list.map((r) => (r.id === id ? { ...r, ...fields, id } : r));

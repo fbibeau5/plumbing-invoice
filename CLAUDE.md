@@ -428,3 +428,9 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Items d'une facture avec comparaison de prix (déc. 2026)
 
 - Achats → fiche d'un reçu (factures courriel seulement): bloc « 🏭 Items de la facture (N) » (`src/InvoiceItems.js`, liste défilante 380 px). Les lignes viennent du catalogue fournisseur: items du même fournisseur dont l'historique `it.h` contient le **n° de facture** du reçu (`h[3]`; `h` garde 10 achats max, donc une vieille facture peut manquer des lignes). Par ligne: prix payé × qté, variation vs achat précédent (≥ 3 %), coût du catalogue, dernier prix de chaque autre fournisseur (12 mois, même `sc`, mêmes garde-fous diamètre/Q&E). ⚠️ si ≥ 10 % plus cher (`SAV_PCT`), ✅ si ≥ 10 % moins cher. Aucun changement d'API; cache de 2 min des fichiers fournisseurs. `catalog` est passé de `Achats` à `ReceiptDetail`.
+
+## Import courriel: verrou et doublons (déc. 2026)
+
+- `api/email-import.js`: un **verrou Redis** `plombinvoice_import_lock_v1` (nx, 120 s) empêche deux imports en même temps (cron + bouton « Actualiser »); un 2e appel reçoit `{busy:true}` (le bouton affiche « déjà en cours »). L'écriture des reçus relit l'index et **ignore les ids déjà présents** (avant ce correctif, 15 reçus avaient été enregistrés deux fois avec le même id, nov.–déc. 2026).
+- `api/receipts-data.js` POST `{action:'dedupe', dry?:true}`: retire les reçus à id en double (garde la 1re copie); `dry:true` = aperçu.
+- Diagnostic: `/api/email-import?diag=<mot d'expéditeur>&days=N` (session de l'app) liste les courriels trouvés, pièces jointes, « done » et reçus créés. Constat Deschênes (9 déc. 2026): leurs factures sont bien importées; les courriels « Confirmation commande » (avant la facture) et « DFL-STM » (état de compte) ne créent pas de reçu, c'est normal.
