@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { EmailPdfs } from "./PdfPages";
 import { AddToCatalogModal } from "./SupplierToCatalog";
 import { findSavings, SAV_PCT } from "./savings";
+import { ProdIcon } from "./productIcons";
+import { openProductSheet, openSupplierSheet } from "./sheetBus";
 
 // Retire les faux liens au catalogue (diamètre différent) en attendant le nettoyage automatique
 const cleanItems = (arr, catalog) => arr.map((it) => (it.sc && catalog[String(it.sc)] && !sizeOk(it.d, catalog[String(it.sc)]) ? { ...it, sc: null, s: null, sd: "" } : it));
@@ -313,7 +315,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, o
         <div key={it.k} onClick={() => setOpen(open === it.k ? "" : it.k)} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", marginBottom: 6, cursor: "pointer" }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{title(it)}</div>
+              <div onClick={(e) => { e.stopPropagation(); openSupplierSheet(slug, it, (suppliers[slug] || {}).name); }} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, fontWeight: 600, color: C.text }}><ProdIcon name={it.s || it.d} category={it.sg} size={32} /><span style={{ textDecoration: "underline dotted" }}>{title(it)}</span></div>
               {it.d && <div style={{ fontSize: 12, color: C.textMuted }}>Nom chez {((suppliers[slug] || {}).name || "").toUpperCase()} : {it.d}{it.c ? " (code " + it.c + ")" : ""}</div>}
               {it.sd && <div style={{ fontSize: 12, color: C.textMuted, fontStyle: "italic" }}>{it.sd}</div>}
               <div style={{ fontSize: 12, color: C.textMuted }}>
@@ -351,7 +353,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, o
       {mode === "tous" && grouped && !grouped.length && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Aucun produit.</div>}
       {mode === "tous" && grouped && grouped.map((g) => (
         <div key={g.key} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", marginBottom: 6 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{g.name}</div>
+          <div onClick={() => (g.key[0] === "c" ? openProductSheet(g.key.slice(1)) : g.rows[0] && openSupplierSheet(g.rows[0]._sl, g.rows[0], (suppliers[g.rows[0]._sl] || {}).name))} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, fontWeight: 700, color: C.text, cursor: "pointer" }}><ProdIcon name={g.name} category={g.rows[0] && g.rows[0].sg} size={32} /><span style={{ textDecoration: "underline dotted" }}>{g.name}</span></div>
           {g.desc && <div style={{ fontSize: 12, color: C.textMuted, fontStyle: "italic" }}>{g.desc}</div>}
           {g.key[0] === "c" && <div style={{ fontSize: 11, color: C.accent }}>Dans ton catalogue Plomberie Révolution</div>}
           <div style={{ marginTop: 6 }}>

@@ -6,6 +6,9 @@ import LinkToEvent from './LinkToEvent';
 import ToInvoice from "./ToInvoice";
 import TodayCard from "./TodayCard";
 import OrderList from "./OrderList";
+import SheetHost from "./ProductSheet";
+import { ProdIcon } from "./productIcons";
+import { openProductSheet } from "./sheetBus";
 import AddressInput from "./AddressInput";
 import { eventDays, dayLabel, isMultiDay, multiDaySlots, multiDayBars } from "./multiDay";
 import TimeClock from "./TimeClock";
@@ -71,6 +74,7 @@ const CAT_COLORS = {
 const DEFAULT_MARGINS = { 'ROUGH ABS': 0.30, 'ROUGH PEX': 0.30, 'ROUGH UPONOR': 0.30, 'ROUGH PROPRESS': 0.30, 'FOND DE TERRE': 0.20, 'FONTE': 0.20,'ROUGH CUIVRE': 0.25,
   'NOUVEAUX ITEMS': 0.20, 'FINITION': 0.15 };
 const fmt = (n) => `$${n.toFixed(2)}`;
+const sheetClick = (code) => (e) => { e.stopPropagation(); openProductSheet(code); }; // touche un nom d'item → sa fiche
 
 // ── CALENDRIER ─────────────────────────────────────────────────────────────
 const CAL_DAYS   = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
@@ -1374,7 +1378,7 @@ export default function App() {
                         {r.matches.slice(0, 3).map((m, idx) => (
                           <button key={m.code} onClick={() => confirmReviewItem(r.id, m.code)} style={{ padding: '12px 14px', background: idx === 0 ? C.accent + '18' : C.inputBg, border: `2px solid ${idx === 0 ? C.accent : C.border}`, borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}>
                             {idx === 0 && <div style={{ fontSize: 9, fontWeight: 700, color: C.accent, marginBottom: 3, letterSpacing: 1 }}>MEILLEUR CHOIX</div>}
-                            <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{m.product.name}</div>
+                            <div onClick={sheetClick(m.product.code)} style={{ fontSize: 14, fontWeight: 600, color: C.text, cursor: 'pointer', textDecoration: 'underline dotted' }}>{m.product.name}</div>
                             <div style={{ fontSize: 12, color: C.textMuted }}>#{m.code} · {m.product.dim} · <strong style={{ color: C.accent }}>{fmt(m.product.sell)}</strong></div>
                           </button>
                         ))}
@@ -1417,7 +1421,7 @@ export default function App() {
                   {invoiceItems.map((item, idx) => (
                     <div key={item.id} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12 }}>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.product.name}</div>
+                        <div onClick={sheetClick(item.product.code)} style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'pointer' }}>{item.product.name}</div>
                         <div style={{ fontSize: 11, color: C.textMuted }}>{item.product.dim} · <span style={{ color: CAT_COLORS[item.product.category], fontWeight: 600 }}>{item.product.category}</span></div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
@@ -1629,12 +1633,13 @@ export default function App() {
                     <div key={p.code} style={{ background: selectedItems.has(String(p.code)) ? '#0f2a4a' : C.card, border: `1px solid ${selectedItems.has(String(p.code)) ? '#3b82f6' : (isCustom ? C.accent : C.border)}`, borderRadius: 10, padding: '12px 14px', position: 'relative' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                         <div onClick={e => { e.stopPropagation(); setSelectedItems(prev => { const n = new Set(prev); n.has(String(p.code)) ? n.delete(String(p.code)) : n.add(String(p.code)); return n; }); }} style={{ width: 26, height: 26, borderRadius: 6, border: `3px solid ${selectedItems.has(String(p.code)) ? '#3b82f6' : '#94a3b8'}`, background: selectedItems.has(String(p.code)) ? '#3b82f6' : 'rgba(255,255,255,0.12)', boxShadow: selectedItems.has(String(p.code)) ? '0 0 8px rgba(59,130,246,0.5)' : 'inset 0 0 0 1px rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}>{selectedItems.has(String(p.code)) ? '✓' : ''}</div>
+                        <div onClick={() => openProductSheet(p.code)} role="button" aria-label="Voir la fiche" style={{ cursor: 'pointer', flexShrink: 0 }}><ProdIcon name={p.name} category={p.category} dim={p.dim} size={44} /></div>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 2 }}>
+                          <div onClick={() => openProductSheet(p.code)} style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 2, cursor: 'pointer' }}>
                             {p.name}
                             {isCustom && <span style={{ fontSize: 9, background: C.accent, color: 'white', borderRadius: 3, padding: '1px 5px', marginLeft: 6, fontWeight: 700 }}>CUSTOM</span>}
                           </div>
-                          <div style={{ fontSize: 11, color: C.textMuted }}>#{p.code} · {p.dim}</div>
+                          <div onClick={() => openProductSheet(p.code)} style={{ fontSize: 11, color: C.textMuted, cursor: 'pointer' }}>#{p.code} · {p.dim}</div>
                           <div style={{ marginTop: 4, position: 'relative' }}>
                             <span onClick={() => setEditingCategoryFor(editingCategoryFor === p.code ? null : p.code)} style={{ cursor: 'pointer', color: 'white', fontSize: 10, fontWeight: 700, padding: '3px 10px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.3)', background: CAT_COLORS[categoryOverrides[p.code] || p.category] || '#7c3aed', whiteSpace: 'nowrap' }}>
                               {categoryOverrides[p.code] || p.category}
@@ -1940,6 +1945,7 @@ export default function App() {
         {/* MODALS HORAIRE - mobile */}
         {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
         <WhoPrompt C={C} />
+        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onAdd={(code) => { addProduct(code, 1); setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
 
@@ -2193,7 +2199,7 @@ export default function App() {
                             transition: "all 0.1s"
                           }}>
                             {idx === 0 && <div style={{ fontSize: 9, fontWeight: 700, color: C.accent, marginBottom: 4, letterSpacing: 1 }}>MEILLEUR CHOIX</div>}
-                            <div style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 3 }}>{m.product.name}</div>
+                            <div onClick={sheetClick(m.product.code)} style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 3, cursor: 'pointer', textDecoration: 'underline dotted' }}>{m.product.name}</div>
                             <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 4 }}>#{m.code} · {m.product.dim}</div>
                             <div style={{ fontSize: 11, padding: "1px 6px", borderRadius: 3, display: "inline-block", background: (CAT_COLORS[m.product.category] || C.accent) + "22", color: CAT_COLORS[m.product.category] || C.accent, fontWeight: 600 }}>{m.product.category}</div>
                             <div style={{ fontSize: 13, fontWeight: 700, color: C.accent, marginTop: 4 }}>{fmt(m.product.sell)}</div>
@@ -2262,7 +2268,7 @@ export default function App() {
                       <tr key={item.id} style={{ borderBottom: `1px solid ${C.rowBorder}`, background: idx % 2 === 0 ? C.card : C.rowAlt }}>
                         <td style={{ padding: "10px 16px", fontSize: 12, color: C.textLight }}>{item.product.code}</td>
                         <td style={{ padding: "10px 16px", fontSize: 12, color: C.textMuted }}>{item.product.dim}</td>
-                        <td style={{ padding: "10px 16px", fontSize: 13, color: C.text, fontWeight: 500 }}>{item.product.name}</td>
+                        <td onClick={sheetClick(item.product.code)} style={{ padding: "10px 16px", fontSize: 13, color: C.text, fontWeight: 500, cursor: "pointer" }}>{item.product.name}</td>
                         <td style={{ padding: "10px 16px" }}>
                           <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 4, background: CAT_COLORS[item.product.category] + "22", color: CAT_COLORS[item.product.category] }}>
                             {item.product.category}
@@ -2755,8 +2761,10 @@ export default function App() {
                     padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, position: "relative", minWidth: 0,
                     boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
                   }}>
-                    <div style={{ minWidth: 0, paddingRight: 78 }}>
-                      <div style={{ fontSize: 13, fontWeight: 500, marginBottom: 3, color: C.text }}>
+                    <div style={{ minWidth: 0, paddingRight: 78, display: "flex", gap: 8, alignItems: "flex-start" }}>
+                      <div onClick={() => openProductSheet(p.code)} role="button" aria-label="Voir la fiche" style={{ cursor: "pointer", flexShrink: 0 }}><ProdIcon name={p.name} category={p.category} dim={p.dim} size={40} /></div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                      <div onClick={() => openProductSheet(p.code)} style={{ fontSize: 13, fontWeight: 500, marginBottom: 3, color: C.text, cursor: "pointer" }}>
                         {p.name}
                         {isCustom && <span style={{ fontSize: 9, background: C.accent, color: "white", borderRadius: 3, padding: "1px 5px", marginLeft: 6, fontWeight: 700 }}>CUSTOM</span>}
                       </div>
@@ -2791,6 +2799,7 @@ export default function App() {
                     </div>
                   )}
                 </div>
+                      </div>
                       </div>
                     </div>
                     <div style={{ position: "absolute", top: 12, right: 14, textAlign: "right" }}>
@@ -2981,6 +2990,7 @@ export default function App() {
       {/* MODALS HORAIRE - desktop */}
       {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
       <WhoPrompt C={C} />
+        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onAdd={(code) => { addProduct(code, 1); setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
     </div>

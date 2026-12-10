@@ -1,0 +1,151 @@
+import React, { useEffect, useState } from "react";
+import { ProdIcon } from "./productIcons";
+import { useSupplierIndex } from "./SupplierRefs";
+import { SHEET_EVENT, openProductSheet } from "./sheetBus";
+
+const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
+const pct = (n) => (n >= 0 ? "+" : "−") + Math.abs(n * 100).toFixed(0) + " %";
+
+function Shell({ C, onClose, children }) {
+  useEffect(() => {
+    const k = (e) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", k);
+    return () => document.removeEventListener("keydown", k);
+  }, [onClose]);
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.55)", zIndex: 300, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" style={{ background: C.card, color: C.text, width: "100%", maxWidth: 520, maxHeight: "88vh", overflowY: "auto", borderRadius: "16px 16px 0 0", padding: "16px 16px 22px", boxSizing: "border-box", border: `1px solid ${C.border}` }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+const Head = ({ C, name, category, dim, sub, onClose }) => (
+  <div style={{ display: "flex", gap: 14, alignItems: "flex-start", marginBottom: 12 }}>
+    <ProdIcon name={name} category={category} dim={dim} size={96} />
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ fontSize: 18, fontWeight: 700, color: C.text, overflowWrap: "anywhere", lineHeight: 1.25 }}>{name}</div>
+      {sub && <div style={{ fontSize: 13, color: C.textMuted, marginTop: 3, overflowWrap: "anywhere" }}>{sub}</div>}
+      {category && <span style={{ display: "inline-block", marginTop: 6, fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 10, background: C.inputBg, border: `1px solid ${C.border}`, color: C.textMuted }}>{category}</span>}
+    </div>
+    <button onClick={onClose} aria-label="Fermer" style={{ background: "transparent", border: "none", color: C.textMuted, fontSize: 22, cursor: "pointer", padding: "0 4px", lineHeight: 1 }}>✕</button>
+  </div>
+);
+const Tile = ({ C, label, value, color }) => (
+  <div style={{ flex: 1, background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "8px 6px", textAlign: "center", minWidth: 0 }}>
+    <div style={{ fontSize: 11, color: C.textMuted }}>{label}</div>
+    <div style={{ fontSize: 16, fontWeight: 700, color: color || C.text }}>{value}</div>
+  </div>
+);
+const Hist = ({ C, h }) => {
+  const rows = (Array.isArray(h) ? h : []).slice(0, 5);
+  if (!rows.length) return null;
+  return <div style={{ fontSize: 11, color: C.textMuted, marginTop: 3 }}>{rows.map((r, i) => <span key={i}>{i ? " · " : ""}{String(r[0] || "").slice(0, 10)} {money(r[1])}{r[2] > 1 ? " ×" + r[2] : ""}</span>)}</div>;
+};
+
+function ProductBody({ C, product, index, onClose, onAdd }) {
+  const refs = index ? index[String(product.code)] || [] : null;
+  const margin = product.sell > 0 ? (product.sell - product.cost) / product.sell : 0;
+  return (
+    <>
+      <Head C={C} name={product.name} category={product.category} dim={product.dim} sub={`#${product.code}${product.dim ? " · " + product.dim : ""}`} onClose={onClose} />
+      <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+        <Tile C={C} label="Coût" value={money(product.cost)} />
+        <Tile C={C} label="Prix de vente" value={money(product.sell)} color={C.accent} />
+        <Tile C={C} label="Marge" value={(margin * 100).toFixed(0) + " %"} />
+      </div>
+      <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 6 }}>🏭 Prix fournisseurs</div>
+      {refs === null && <div style={{ fontSize: 12, color: C.textMuted }}>Chargement…</div>}
+      {refs && !refs.length && <div style={{ fontSize: 12, color: C.textMuted }}>Aucun achat fournisseur relié à cet item pour l'instant.</div>}
+      {refs && refs.map((r) => {
+        const d = product.cost > 0 ? (r.it.p - product.cost) / product.cost : null;
+        return (
+          <div key={r.sl} style={{ padding: "8px 0", borderTop: `1px solid ${C.border}` }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{r.name}</div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>{money(r.it.p)}</div>
+            </div>
+            <div style={{ fontSize: 11, color: C.textMuted, overflowWrap: "anywhere" }}>
+              {r.it.d}{r.it.dt ? " · dernier achat " + String(r.it.dt).slice(0, 10) : ""}
+              {d != null && Math.abs(d) >= 0.03 && <b style={{ color: d > 0 ? "#dc2626" : "#16a34a" }}> · {pct(d)} vs ton coût</b>}
+            </div>
+            <Hist C={C} h={r.it.h} />
+          </div>
+        );
+      })}
+      {onAdd && (
+        <button onClick={() => { onAdd(product.code); onClose(); }} style={{ marginTop: 14, width: "100%", padding: "12px", borderRadius: 10, border: "none", background: C.accent, color: "white", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>➕ Ajouter à la liste de matériel</button>
+      )}
+    </>
+  );
+}
+
+function SupplierBody({ C, sup, products, onClose }) {
+  const it = sup.it;
+  const linked = it.sc ? products[String(it.sc)] : null;
+  const name = it.s || it.d || "Item";
+  return (
+    <>
+      <Head C={C} name={name} category={it.sg} sub={`${sup.name}${it.c ? " · code " + it.c : ""}`} onClose={onClose} />
+      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+        <Tile C={C} label="Dernier prix payé" value={it.p > 0 ? money(it.p) : "—"} color={C.accent} />
+        <Tile C={C} label="Unité" value={it.u || "—"} />
+        <Tile C={C} label="Dernier achat" value={it.dt ? String(it.dt).slice(0, 10) : "—"} />
+      </div>
+      {it.s && it.d && it.s !== it.d && <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8, overflowWrap: "anywhere" }}>Description du fournisseur: {it.d}</div>}
+      {linked ? (
+        <div onClick={() => openProductSheet(linked.code)} role="button" style={{ padding: "10px 12px", borderRadius: 10, border: `1px solid ${C.accent}`, cursor: "pointer", marginBottom: 12 }}>
+          <div style={{ fontSize: 11, color: C.textMuted }}>Relié à mon catalogue</div>
+          <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{linked.name} <span style={{ color: C.textMuted, fontWeight: 400 }}>#{linked.code} · {linked.dim}</span></div>
+          <div style={{ fontSize: 12, color: C.textMuted }}>Coût {money(linked.cost)} · vente {money(linked.sell)} — toucher pour ouvrir la fiche</div>
+        </div>
+      ) : (
+        <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 12 }}>Pas relié à un produit de ton catalogue.</div>
+      )}
+      {Array.isArray(it.h) && it.h.length > 0 && (
+        <>
+          <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 4 }}>Historique des achats</div>
+          {it.h.slice(0, 10).map((r, i) => (
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, padding: "5px 0", borderTop: `1px solid ${C.border}`, color: C.text }}>
+              <span>{String(r[0] || "").slice(0, 10)}{r[3] ? <span style={{ color: C.textMuted }}> · facture {r[3]}</span> : null}</span>
+              <span><b>{money(r[1])}</b>{r[2] > 1 ? <span style={{ color: C.textMuted }}> × {r[2]}</span> : null}</span>
+            </div>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
+// Monté une seule fois (App.js): écoute « open-product-sheet » envoyé par n'importe quel item cliqué
+export default function SheetHost({ C, products, onAdd }) {
+  const [sheet, setSheet] = useState(null); // { code } | { sup }
+  const index = useSupplierIndex(!!sheet, products);
+  useEffect(() => {
+    const on = async (e) => {
+      const d = e.detail || {};
+      if (!d.supKey) { setSheet(d); return; }
+      // item fournisseur retrouvé par sa clé
+      setSheet({ loading: true });
+      try {
+        const sups = await fetch("/api/receipts-data?suppliers=1").then((r) => r.json());
+        const list = await fetch("/api/receipts-data?items=" + encodeURIComponent(d.supKey.sl)).then((r) => r.json());
+        const it = (Array.isArray(list) ? list : []).find((x) => x.k === d.supKey.k);
+        setSheet(it ? { sup: { sl: d.supKey.sl, it, name: (sups[d.supKey.sl] || {}).name || d.supKey.sl } } : { missing: true });
+      } catch (err) { setSheet({ missing: true }); }
+    };
+    window.addEventListener(SHEET_EVENT, on);
+    return () => window.removeEventListener(SHEET_EVENT, on);
+  }, []);
+  const close = () => setSheet(null);
+  if (!sheet) return null;
+  if (sheet.code) {
+    const product = products[sheet.code];
+    if (!product) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Produit introuvable (#{sheet.code}).</div></Shell>;
+    return <Shell C={C} onClose={close}><ProductBody C={C} product={product} index={index} onClose={close} onAdd={onAdd} /></Shell>;
+  }
+  if (sheet.loading) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Chargement…</div></Shell>;
+  if (sheet.missing) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Cet item fournisseur n'est plus dans le catalogue.</div></Shell>;
+  if (sheet.sup) return <Shell C={C} onClose={close}><SupplierBody C={C} sup={sheet.sup} products={products} onClose={close} /></Shell>;
+  return null;
+}

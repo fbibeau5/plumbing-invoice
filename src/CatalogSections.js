@@ -1,4 +1,5 @@
 import React from "react";
+import { openSupplierSheet } from "./sheetBus";
 
 // Recherche par mots (accents et ordre ignorés), même règle pour le catalogue interne et les fournisseurs
 export const normS = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -48,7 +49,7 @@ export function SupplierGroup({ C, matches, loading, onSeeAll }) {
       {matches.slice(0, MAX).map((r, i) => {
         const it = r.it;
         return (
-          <div key={r.sl + "|" + (it.k || it.c || i)} style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "8px 10px", marginBottom: 6 }}>
+          <div key={r.sl + "|" + (it.k || it.c || i)} onClick={() => openSupplierSheet(r.sl, it, r.name)} role="button" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: "8px 10px", marginBottom: 6, cursor: "pointer" }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
               <div style={{ fontSize: 13, fontWeight: 600, color: C.text, overflowWrap: "anywhere", minWidth: 0 }}>{it.s || it.d || it.c}</div>
               <div style={{ fontSize: 14, fontWeight: 700, color: C.text, whiteSpace: "nowrap" }}>{money(it.p)}</div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSupplierIndex } from "./SupplierRefs";
+import { openStockSheet } from "./sheetBus";
 
 // Inventaire (un seul stock global). Données: /api/catalog-data?stock=1
 // Chaque ligne: produit du catalogue Révolution (code), item fournisseur (sup) ou ligne libre (text).
@@ -567,7 +568,7 @@ export default function Stock({ C, catalog }) {
               {reorder.map((it) => (
                 <div key={it.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12, color: C.text, padding: "4px 0", borderTop: `1px solid ${C.border}` }}>
                   <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-                    <div style={{ fontWeight: 600 }}>{labelOf(it).name}</div>
+                    <div onClick={() => openStockSheet(it)} style={{ fontWeight: 600, cursor: "pointer" }}>{labelOf(it).name}</div>
                     {supplierHint(it) && <div style={{ color: C.textMuted }}>{supplierHint(it)}</div>}
                   </div>
                   <div style={{ whiteSpace: "nowrap", textAlign: "right" }}><b>{Number(it.qty) || 0}</b> / min {it.min}</div>
@@ -585,7 +586,7 @@ export default function Stock({ C, catalog }) {
               {list.map(({ it, name, linked }) => (
                 <div key={it.id} style={{ background: C.card, border: `1px solid ${isLow(it) ? "#c0392b" : linked ? C.border : "#d97706"}`, borderRadius: 10, padding: "8px 10px", marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>
                   <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-                    <div style={{ fontSize: 13, color: C.text, fontWeight: 600 }}>{name}</div>
+                    <div onClick={() => openStockSheet(it)} style={{ fontSize: 13, color: C.text, fontWeight: 600, cursor: linked ? "pointer" : "default", textDecoration: linked ? "underline dotted" : "none" }}>{name}</div>
                     <label style={{ fontSize: 11, color: isLow(it) ? "#c0392b" : C.textMuted, display: "inline-flex", alignItems: "center", gap: 4 }}>
                       {isLow(it) ? "⚠️ sous le min" : "min"}
                       <input key={it.id + ":min:" + (it.min ?? "")} type="number" inputMode="decimal" defaultValue={it.min ?? ""} placeholder="—" onBlur={(e) => { if (e.target.value !== String(it.min ?? "")) setMin(it, e.target.value); }} style={{ ...inputS, width: 44, height: 22, textAlign: "center", fontSize: 12 }} />
