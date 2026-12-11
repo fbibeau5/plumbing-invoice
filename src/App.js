@@ -6,6 +6,7 @@ import LinkToEvent from './LinkToEvent';
 import ToInvoice from "./ToInvoice";
 import TodayCard from "./TodayCard";
 import OrderList from "./OrderList";
+import BottomNav, { NavIcon } from "./BottomNav";
 import SheetHost from "./ProductSheet";
 import { ProdIcon } from "./productIcons";
 import { openProductSheet } from "./sheetBus";
@@ -1306,7 +1307,7 @@ export default function App() {
   if (isMobile && mobileView === 'mobile') {
     const mTabs = [
       { id: 'parse',    icon: '📋', label: 'Notes' },
-      { id: 'invoice',  icon: '📦', label: `Liste (${invoiceItems.length})` },
+      { id: 'invoice',  icon: '📦', label: 'Liste' },
       { id: 'schedule', icon: '📅', label: 'Horaire' },
       { id: 'catalog',  icon: '🗂️', label: 'Catalogue' },
       { id: 'history',  icon: '🕐', label: 'Historique' },
@@ -1319,20 +1320,17 @@ export default function App() {
   const _signToken = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('sign') : null;
   if (_signToken) return React.createElement(SigningPage, { token: _signToken });
     return (
-      <div style={{ minHeight: '100vh', background: C.bg, fontFamily: 'system-ui,-apple-system,sans-serif', color: C.text, paddingBottom: 'calc(72px + env(safe-area-inset-bottom))' }}>
-        <img src={process.env.PUBLIC_URL + '/bg-pipes.svg'} aria-hidden="true" alt="" style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', objectFit: 'cover', opacity: 0.38, pointerEvents: 'none', zIndex: 0, userSelect: 'none' }} />
-        <img src={process.env.PUBLIC_URL + '/logo.svg'} aria-hidden="true" alt="" style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: '90vw', maxWidth: 420, opacity: 0.40, pointerEvents: 'none', zIndex: 0, userSelect: 'none', filter: 'brightness(0) invert(1)' }} />
-        <img className="punch-bg" src={process.env.PUBLIC_URL + '/punch.jpg'} alt="" aria-hidden="true" style={{ position: 'fixed', bottom: 90, right: 12, width: 130, height: 130, borderRadius: '50%', objectFit: 'cover', opacity: 0.42, pointerEvents: 'none', zIndex: 0 }} />
+      <div style={{ minHeight: '100dvh', background: C.bg, fontFamily: 'system-ui,-apple-system,sans-serif', color: C.text, paddingBottom: 'calc(84px + env(safe-area-inset-bottom))' }}>
         {/* Mobile Header */}
-        <div style={{ background: C.header, padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: 0, zIndex: 50, boxShadow: '0 2px 8px rgba(0,0,0,0.2)' }}>
-          <img src={process.env.PUBLIC_URL + '/logo.svg'} alt="Révolution Plomberie" style={{ height: 108, filter: 'brightness(0) invert(1)', display: 'block' }} />
-          <div className="no-print" style={{ display: 'flex', gap: 8 }}>
-            <button onClick={() => setShowThemes(p => !p)} style={{ padding: '6px 10px', background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 6, color: 'white', cursor: 'pointer', fontSize: 16 }}>🎨</button>
-            <button onClick={() => setMobileView('desktop')} style={{ padding: '6px 10px', background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 6, color: 'white', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>🖥️</button>
-            <button onClick={doLogout} style={{ padding: '6px 10px', background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 6, color: 'white', cursor: 'pointer', fontSize: 12 }}>🔒</button>
+        <div style={{ background: C.header, padding: 'calc(8px + env(safe-area-inset-top)) 14px 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: 0, zIndex: 50, boxShadow: '0 1px 0 rgba(255,255,255,0.08), 0 4px 14px rgba(0,0,0,0.14)' }}>
+          <img src={process.env.PUBLIC_URL + '/logo-wide.svg'} alt="Révolution Plomberie" style={{ height: 34, filter: 'brightness(0) invert(1)', display: 'block' }} />
+          <div className="no-print" style={{ display: 'flex', gap: 6 }}>
+            {[[() => setShowThemes(p => !p), '🎨', 'Thème'], [() => setMobileView('desktop'), '🖥️', 'Version bureau'], [doLogout, '🔒', 'Se déconnecter']].map(([fn, ic, lb]) => (
+              <button key={lb} aria-label={lb} onClick={fn} style={{ width: 36, height: 36, padding: 0, background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: 10, color: 'white', cursor: 'pointer', fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', WebkitTapHighlightColor: 'transparent' }}>{ic}</button>
+            ))}
           </div>
           {showThemes && (
-            <div className="no-print" style={{ position: 'absolute', right: 12, top: 56, background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: 8, zIndex: 100, minWidth: 140, boxShadow: '0 4px 16px rgba(0,0,0,0.2)' }}>
+            <div className="no-print" style={{ position: 'absolute', right: 12, top: 'calc(52px + env(safe-area-inset-top))', background: C.card, border: `1px solid ${C.border}`, borderRadius: 10, padding: 8, zIndex: 100, minWidth: 140, boxShadow: '0 4px 16px rgba(0,0,0,0.2)' }}>
               {Object.entries(THEMES).map(([key, t]) => (
                 <button key={key} onClick={() => { setThemeName(key); setShowThemes(false); }} style={{ display: 'block', width: '100%', padding: '10px 12px', background: themeName === key ? C.accent : 'transparent', border: 'none', borderRadius: 6, color: themeName === key ? 'white' : C.text, cursor: 'pointer', fontSize: 14, fontFamily: 'inherit', textAlign: 'left', fontWeight: themeName === key ? 700 : 400 }}>{t.name}</button>
               ))}
@@ -2053,14 +2051,8 @@ export default function App() {
 
 
         {/* Bottom Nav */}
-        <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: C.header, borderTop: '1px solid rgba(255,255,255,0.1)', display: 'flex', zIndex: 50, paddingBottom: 'env(safe-area-inset-bottom)' }}>
-          {mTabs.map(({ id, icon, label }) => (
-            <button key={id} onClick={() => { setTab(id); if (id === 'history') syncHistory(); if (id === 'catalog') syncCatalog(); if (id === 'schedule') syncSchedule(); }} style={{ flex: 1, padding: '10px 4px 12px', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, WebkitTapHighlightColor: 'transparent', touchAction: 'manipulation' }}>
-              <span style={{ fontSize: 22 }}>{icon}</span>
-              <span style={{ fontSize: 10, color: tab === id ? C.accent : 'rgba(255,255,255,0.5)', fontWeight: tab === id ? 700 : 400 }}>{label}</span>
-            </button>
-          ))}
-        </div>
+        <BottomNav C={C} tab={tab} tabs={mTabs} mainIds={['parse', 'invoice', 'schedule', 'catalog']} badges={{ invoice: invoiceItems.length }}
+          onSelect={(id) => { setTab(id); if (id === 'history') syncHistory(); if (id === 'catalog') syncCatalog(); if (id === 'schedule') syncSchedule(); }} />
       </div>
     );
   }
@@ -2068,19 +2060,16 @@ export default function App() {
   // ── DESKTOP LAYOUT ────────────────────────────────────────────────────────
   return (
     <div style={{ minHeight: "100vh", background: C.bg, fontFamily: "system-ui, -apple-system, sans-serif", color: C.text }}>
-      <img src={process.env.PUBLIC_URL + '/bg-pipes.svg'} aria-hidden="true" alt="" style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', objectFit: 'cover', opacity: 0.38, pointerEvents: 'none', zIndex: 0, userSelect: 'none' }} />
-      <img src={process.env.PUBLIC_URL + '/logo.svg'} aria-hidden="true" alt="" style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: '45vw', maxWidth: 600, opacity: 0.40, pointerEvents: 'none', zIndex: 0, userSelect: 'none', filter: 'brightness(0) invert(1)' }} />
-      <img className="punch-bg" src={process.env.PUBLIC_URL + '/punch.jpg'} alt="" aria-hidden="true" style={{ position: 'fixed', bottom: 24, right: 24, width: 160, height: 160, borderRadius: '50%', objectFit: 'cover', opacity: 0.42, pointerEvents: 'none', zIndex: 0 }} />
       {/* Header */}
       <div style={{ background: C.header, padding: "0 24px", boxShadow: "0 2px 8px rgba(0,0,0,0.15)" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", height: 64 }}>
-          <img src={process.env.PUBLIC_URL + '/logo.svg'} alt="Révolution Plomberie" style={{ height: 132, filter: 'brightness(0) invert(1)', display: 'block' }} />
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div style={{ maxWidth: 1360, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, height: 60 }}>
+          <img src={process.env.PUBLIC_URL + '/logo-wide.svg'} alt="Révolution Plomberie" style={{ height: 40, filter: 'brightness(0) invert(1)', display: 'block' }} />
+          <div style={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "nowrap" }}>
             {[["parse", "📋 Notes"], ["invoice", `📦 Liste matériel (${invoiceItems.length})`], ["schedule", `📅 Horaire (${listSchedule.length})`], ["catalog", "🗂️ Catalogue"], ["history", `🕐 Historique (${listHistory.length})`], ["achats", "🧾 Achats"], ["stock", "🗃️ Stock"], ["finances", "💰 Finances"], ["margins", "📊 Marges"], ["rapport", "📋 Rapport"]].map(([id, label]) => (
               <button key={id} onClick={() => { setTab(id); if (id === 'history') syncHistory(); if (id === 'catalog') syncCatalog(); if (id === 'schedule') syncSchedule(); }} style={{
-                padding: "8px 18px", background: tab === id ? C.accent : "rgba(255,255,255,0.1)",
-                border: `1px solid ${tab === id ? C.accent : "rgba(255,255,255,0.2)"}`,
-                borderRadius: 6, color: "white",
+                padding: "8px 11px", whiteSpace: "nowrap", background: tab === id ? C.accent : "transparent",
+                border: "none",
+                borderRadius: 8, color: tab === id ? "white" : "rgba(255,255,255,0.82)",
                 cursor: "pointer", fontSize: 13, fontFamily: "inherit", fontWeight: tab === id ? 600 : 400
               }}>{label}</button>
             ))}

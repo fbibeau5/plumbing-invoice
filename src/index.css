@@ -20,6 +20,15 @@ html, body {
   overflow-x: hidden;
 }
 
+/* Rafraîchissement: retour tactile, focus net, défilement doux */
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+button { transition: transform .12s ease, filter .12s ease, background-color .15s ease, opacity .15s ease; }
+button:not(:disabled):active { transform: scale(0.97); filter: brightness(0.94); }
+input:focus, textarea:focus, select:focus { outline: 2px solid rgba(74,144,217,.55); outline-offset: 1px; }
+input:not([type=checkbox]):not([type=radio]), textarea, select { border-radius: 10px; }
+* { scrollbar-width: thin; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } button { transition: none; } }
+
 @media print {
   .punch-bg { display: none !important; }
   .no-print { display: none !important; }
