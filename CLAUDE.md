@@ -438,7 +438,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Liste « à commander » partagée (déc. 2026)
 
 - Carte « 🛒 À commander (N) » en haut de l'onglet Agenda (`src/OrderList.js`, sous « Aujourd'hui », mobile + bureau; repliable, état dans `localStorage.orderListOpen`). Redis `plombinvoice_order_list_v1` = `[{id, text, qty, sup, by, at, ordered, orderedBy, orderedAt, np}]`; fournisseur = texte libre avec suggestions (`SUPPLIERS` dans OrderList.js).
-- API (aucune nouvelle fonction): `api/schedule-data.js`, GET `?orders=1`; POST `orderAdd`, `orderToggle` (commandé: barre la ligne, note qui l'a fait, descend en bas), `orderEdit`, `orderDelete`, `orderClear` (vide les commandés), `orderNotify`. Le client relit la liste toutes les ~10 s (écran visible) et fait des mises à jour optimistes.
+- API (aucune nouvelle fonction): `api/schedule-data.js`, GET `?orders=1`; POST `orderAdd`, `orderToggle` (commandé: barre la ligne, note qui l'a fait, descend en bas), `orderEdit` (bouton ✏️ sur chaque ligne: qté, item, fournisseur modifiables sur place), `orderDelete`, `orderClear` (vide les commandés), `orderNotify`. Le client relit la liste toutes les ~10 s (écran visible) et fait des mises à jour optimistes.
 - **Une seule notification par lot**: `orderAdd` pose `np:true` sans envoyer; le client envoie `orderNotify` 15 s après le dernier ajout (ou dès que l'app passe en arrière-plan / se ferme) → un seul push « N articles ajoutés par X: … » à l'autre personne (`notifyOrders`, auteur exclu). Filet de sécurité: `pushcheck` envoie les `np` vieux de ≥ 3 min. Clic → `/?tab=schedule&orders=1`.
 
 

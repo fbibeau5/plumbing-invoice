@@ -21,6 +21,7 @@ export default function OrderList({ C }) {
   const [sup, setSup] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [edit, setEdit] = useState(null); // {id, text, qty, sup} = ligne en modification
   const notifyTimer = useRef(null); // une seule notification pour tout un lot d'ajouts
   const pending = useRef(0); // actions en cours: on ne remplace pas la liste pendant qu'on écrit
 
@@ -91,6 +92,17 @@ export default function OrderList({ C }) {
   };
   const toggle = (it) => run((cur) => cur.map((x) => x.id === it.id ? (x.ordered ? { ...x, ordered: false, orderedBy: "" } : { ...x, ordered: true, orderedBy: getWho() }) : x), { action: "orderToggle", id: it.id });
   const del = (it) => { if (window.confirm("Retirer « " + it.text + " » de la liste?")) run((cur) => cur.filter((x) => x.id !== it.id), { action: "orderDelete", id: it.id }); };
+  const startEdit = (it) => setEdit({ id: it.id, text: it.text || "", qty: it.qty || "", sup: it.sup || "" });
+  const saveEdit = async (e) => {
+    e && e.preventDefault();
+    if (!edit) return;
+    const t = edit.text.trim();
+    if (!t) return;
+    const ch = { text: t, qty: edit.qty.trim(), sup: edit.sup.trim() };
+    const id = edit.id;
+    setEdit(null);
+    await run((cur) => cur.map((x) => x.id === id ? { ...x, ...ch } : x), { action: "orderEdit", id, ...ch });
+  };
   const clear = () => { if (window.confirm("Vider tous les articles déjà commandés?")) run((cur) => cur.filter((x) => !x.ordered), { action: "orderClear" }); };
 
   const list = items || [];
@@ -98,7 +110,22 @@ export default function OrderList({ C }) {
   const done = list.filter((x) => x.ordered);
   const field = { padding: "8px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.inputBg, color: C.text, fontSize: 14, fontFamily: "inherit", boxSizing: "border-box", minWidth: 0 };
 
-  const row = (it) => (
+  const btnS = (bg, fg) => ({ padding: "7px 12px", borderRadius: 8, border: bg === "transparent" ? `1px solid ${C.border}` : "none", background: bg, color: fg, fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" });
+  const editRow = (it) => (
+    <form key={it.id} onSubmit={saveEdit} style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 0", borderTop: `1px solid ${C.border}` }}>
+      <div style={{ display: "flex", gap: 6 }}>
+        <input value={edit.qty} onChange={(e) => setEdit({ ...edit, qty: e.target.value })} placeholder="Qté" inputMode="numeric" aria-label="Quantité" style={{ ...field, width: 58, flexShrink: 0 }} />
+        <input value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} placeholder="Item à commander" aria-label="Item" autoFocus style={{ ...field, flex: 1 }} />
+      </div>
+      <input value={edit.sup} onChange={(e) => setEdit({ ...edit, sup: e.target.value })} list="order-suppliers" placeholder="Fournisseur (optionnel)" aria-label="Fournisseur" style={field} />
+      <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+        <button type="button" onClick={() => setEdit(null)} style={btnS("transparent", C.textMuted)}>Annuler</button>
+        <button type="submit" disabled={!edit.text.trim()} style={{ ...btnS(C.accent, "white"), opacity: edit.text.trim() ? 1 : 0.5 }}>Enregistrer</button>
+      </div>
+    </form>
+  );
+
+  const row = (it) => edit && edit.id === it.id ? editRow(it) : (
     <div key={it.id} style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "7px 0", borderTop: `1px solid ${C.border}`, opacity: it.ordered ? 0.55 : 1 }}>
       <input type="checkbox" checked={!!it.ordered} onChange={() => toggle(it)} aria-label={"Commandé: " + it.text} style={{ width: 22, height: 22, marginTop: 1, flexShrink: 0, cursor: "pointer" }} />
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -109,6 +136,7 @@ export default function OrderList({ C }) {
           {it.sup ? "🏭 " + it.sup + " · " : ""}{it.ordered ? "✔ commandé" + (it.orderedBy ? " par " + it.orderedBy : "") : (it.by ? "ajouté par " + it.by : "")}
         </div>
       </div>
+      {!String(it.id).startsWith("tmp") && <button onClick={() => startEdit(it)} aria-label="Modifier" style={{ background: "transparent", border: "none", color: C.textMuted, fontSize: 15, cursor: "pointer", padding: "2px 4px", flexShrink: 0 }}>✏️</button>}
       <button onClick={() => del(it)} aria-label="Retirer" style={{ background: "transparent", border: "none", color: C.textMuted, fontSize: 16, cursor: "pointer", padding: "2px 6px", flexShrink: 0 }}>✕</button>
     </div>
   );
