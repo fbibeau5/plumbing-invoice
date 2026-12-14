@@ -442,6 +442,10 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - **Une seule notification par lot**: `orderAdd` pose `np:true` sans envoyer; le client envoie `orderNotify` 15 s après le dernier ajout (ou dès que l'app passe en arrière-plan / se ferme) → un seul push « N articles ajoutés par X: … » à l'autre personne (`notifyOrders`, auteur exclu). Filet de sécurité: `pushcheck` envoie les `np` vieux de ≥ 3 min. Clic → `/?tab=schedule&orders=1`.
 
 
+## Adresse des travaux: autocomplétion (déc. 2026)
+
+- `src/AddressInput.js`: Photon (photon.komoot.io) avec délai max 5 s; s'il est lent, en panne ou ne trouve rien → repli Nominatim (`formatNominatim`, boîte Montréal, 8 s). Seule la dernière recherche éteint « recherche… » (avant: la recherche annulée l'éteignait). Message « Aucune adresse trouvée » / « Recherche indisponible » au lieu de rien. Le serveur public Photon a été très lent (~40 s) vers le 9 déc. 2026.
+
 ## Fiche d'item cliquable + dessins par type (déc. 2026)
 
 - **Fiche** (`src/ProductSheet.js`, `SheetHost` monté une fois à côté de chaque `WhoPrompt` dans `App.js`): feuille du bas avec le dessin, nom, dimension, catégorie, coût / prix de vente / marge, et « 🏭 Prix fournisseurs » (dernier prix payé par fournisseur, écart vs coût, 5 derniers achats; données de `useSupplierIndex`, chargées à la première ouverture). Fiche d'un **item fournisseur** (code, unité, historique des achats, lien vers le produit du catalogue s'il est relié). Boutons: « ➕ Ajouter à la liste de matériel » (produits), Échap / toucher dehors = fermer.
