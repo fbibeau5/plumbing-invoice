@@ -106,6 +106,7 @@ through the Claude in Chrome browser tool.
    Handle all code and git operations from Claude's side.
 5. **Commit message format:** `fix:`, `feat:`, `chore:` conventional prefixes.
 6. **Always verify Vercel deployment** after any push to confirm the build passes.
+7. **Mise en ligne sans confirmation (accord de Bibe, 14 déc. 2026):** une fois un changement terminé et le build vérifié, le pousser directement sur `main` (production) sans redemander.
 
 ---
 
