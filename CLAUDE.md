@@ -477,3 +477,8 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - **En-tête**: logo recadré `public/logo-wide.svg` (même logo, viewBox rogné; l'ancien `logo.svg` avait un grand vide) → en-tête mobile ~50 px (avant ~130 px), boutons carrés 36 px; bureau: onglets sans cadre, nowrap, en-tête 60 px.
 - Filigrane (tuyaux, grand logo, photo de Punch) **retiré** des deux mises en page (fond uni); `punch.jpg` n'existait de toute façon pas dans `public/`. Page principale mobile en `100dvh`.
 - `src/index.css`: retour tactile des boutons (scale .97), anneau de focus, défilement doux.
+
+## Image de la liste de matériel (déc. 2026)
+
+- Carte « 🧾 À facturer » (`src/ToInvoice.js`): bouton « 📸 Image du matériel » (visible si du matériel est relié). `src/listImage.js` dessine un PNG (canvas, ×2): en-tête, chantier, client, date, adresse, tableau Qté / Description / Prix / Total (toutes les listes reliées au rendez-vous, mêmes produits additionnés, prix = `sell × (1 + margeBonus)`) et sous-total avant taxes.
+- iPhone: menu de partage (`navigator.share` avec fichier) → « Enregistrer dans Fichiers » (une page web ne peut pas écrire seule dans un dossier choisi; iOS repropose le dernier dossier). Le PNG est produit de façon **synchrone** (`toDataURL`) pour garder l'activation par le toucher (sinon iOS refuse le partage). Ailleurs: téléchargement `Materiel_<client>_<date>.png`.
