@@ -2,7 +2,7 @@ import { alertMark } from "./MatAlerts";
 import { evColor, typeOf } from "./evTypes";
 import { eventDays, dayLabel } from "./multiDay";
 import React from "react";
-import { workedMs, fmtDur } from "./TimeClock";
+import { workedMs, fmtDur, hasHours } from "./TimeClock";
 
 const EV_COLORS = { scheduled: "#1a6bb5", completed: "#16a34a", cancelled: "#c0392b", pending: "#d97706" };
 const EV_LABELS = { scheduled: "Planifié", completed: "Complété", cancelled: "Annulé", pending: "En attente" };
@@ -38,7 +38,7 @@ export default function AgendaList({ C, events, year, month, today, onOpen }) {
                 {ev.address && <div style={{ fontSize: 12, color: C.textMuted, ...wrap }}>📍 {ev.address}</div>}
                 {dayLabel(ev, ds) && <div style={{ fontSize: 12, color: C.accent, fontWeight: 700 }}>📆 {dayLabel(ev, ds)} · {ev.date} → {ev.endDate}</div>}
                 {ev.notes && <div style={{ fontSize: 12, color: C.textMuted, fontStyle: "italic", marginTop: 2, ...wrap }}>{ev.notes.length > 160 ? ev.notes.slice(0, 160) + "…" : ev.notes}</div>}
-                <div style={{ fontSize: 10, color: EV_COLORS[ev.status] || C.accent, marginTop: 2 }}>{typeOf(ev) ? typeOf(ev).label + "  ·  " : ""}{EV_LABELS[ev.status] || ev.status}{(ev.timeLog && ev.timeLog.length) || ev.hoursManual ? `  ·  ⏱ ${fmtDur(workedMs(ev))}` : ""}{ev.invoiced ? "  ·  🧾 Facturé" : ev.noInvoice ? "  ·  🚫 Non facturable" : ""}</div>
+                <div style={{ fontSize: 10, color: EV_COLORS[ev.status] || C.accent, marginTop: 2 }}>{typeOf(ev) ? typeOf(ev).label + "  ·  " : ""}{EV_LABELS[ev.status] || ev.status}{hasHours(ev) ? `  ·  ⏱ ${fmtDur(workedMs(ev))}` : ""}{ev.invoiced ? "  ·  🧾 Facturé" : ev.noInvoice ? "  ·  🚫 Non facturable" : ""}</div>
               </div>
             ))}
           </div>
