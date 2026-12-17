@@ -160,6 +160,19 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
       setNotice("✅ Prix corrigé : « " + g.last.d + " » = " + money(r.p) + " par unité (facture ÷ " + div + ").");
     } catch (e) { window.alert("Impossible de corriger : " + e.message); }
   };
+  const perFoot = async (p, g) => {
+    const guess = (String(p.name || "").match(/(\d+)\s*(?:'|pi\b|pieds?\b)/i) || [])[1] || "12"; // « Longueur 12' » → 12
+    const v = window.prompt("Le fournisseur vend « " + g.last.d + " » au pied (" + money(g.last.p) + " / pi).\n\nLongueur de « " + p.name + " » en pieds ? Le prix sera multiplié par ce nombre, aussi pour les prochaines factures de cet item.", guess);
+    if (!v) return;
+    const mul = parseFloat(String(v).replace(",", "."));
+    if (!(mul >= 1 && mul <= 1000)) { window.alert("Entre une longueur de 1 à 1000 pieds."); return; }
+    try {
+      const r = await fetch("/api/receipts-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "unitFix", slug: g.refs[0].sl, k: g.last.k, mul }) }).then((x) => x.json());
+      if (!r.ok) throw new Error(r.error || "Erreur");
+      setFixed((f) => ({ ...f, [p.code]: r.p }));
+      setNotice("✅ Prix corrigé : « " + g.last.d + " » = " + money(r.p) + " pour " + mul + " pi (prix au pied × " + mul + ").");
+    } catch (e) { window.alert("Impossible de corriger : " + e.message); }
+  };
   const strip = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const pickResults = (q) => {
     const toks = strip(q).split(/\s+/).filter(Boolean);
@@ -224,6 +237,11 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
       {!applied[p.code] && (
         <button onClick={() => unitFix(p, g)} style={{ marginTop: 8, marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.textMuted, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
           ÷ Prix pour plusieurs unités
+        </button>
+      )}
+      {!applied[p.code] && (
+        <button onClick={() => perFoot(p, g)} style={{ marginTop: 8, marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.textMuted, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+          📏 Prix au pied
         </button>
       )}
       {menu === p.code && !applied[p.code] && !(pick && pick.code === p.code) && !(form && form.code === p.code) && (

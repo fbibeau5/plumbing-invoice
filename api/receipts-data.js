@@ -189,17 +189,21 @@ export default async function handler(req, res) {
         // « Le prix de la facture est pour N unités »: divise le prix (et l'historique) par N, et se souvient pour les prochaines factures
         const b = body || {};
         const slug = String(b.slug || '').replace(/[^a-z0-9-]/g, '');
-        const div = parseFloat(b.div);
-        if (!slug || b.k === undefined || !(div >= 1) || div > 100000) return res.status(400).json({ error: 'Paramètres invalides' });
+        // « Prix au pied »: mul = longueur (ex. 12) → le prix est multiplié (et l'historique), mémorisé dans it.pm
+        const mul = b.mul !== undefined ? parseFloat(b.mul) : null;
+        const div = mul === null ? parseFloat(b.div) : null;
+        if (!slug || b.k === undefined) return res.status(400).json({ error: 'Paramètres invalides' });
+        if (mul !== null ? !(mul >= 1 && mul <= 1000) : !(div >= 1 && div <= 100000)) return res.status(400).json({ error: 'Paramètres invalides' });
         const key = 'plombinvoice_supplier_items_v1_' + slug;
         const items = (await redis.get(key)) || [];
         let price = null;
         for (const it of items) {
           if (it.k !== b.k) continue;
-          const ratio = (it.pd || 1) / div; // pd = diviseur déjà appliqué
+          const ratio = mul !== null ? mul / (it.pm || 1) : (it.pd || 1) / div; // pm / pd = multiplicateur / diviseur déjà appliqués
           it.p = +(it.p * ratio).toFixed(4);
           it.h = (it.h || []).map((x) => [x[0], +(x[1] * ratio).toFixed(4), ...x.slice(2)]);
-          it.pd = div > 1 ? div : undefined;
+          if (mul !== null) it.pm = mul > 1 ? mul : undefined;
+          else it.pd = div > 1 ? div : undefined;
           price = it.p;
         }
         if (price === null) return res.status(404).json({ error: 'Item introuvable' });
