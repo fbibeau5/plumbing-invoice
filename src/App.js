@@ -1975,7 +1975,7 @@ export default function App() {
         {/* MODALS HORAIRE - mobile */}
         {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
         <WhoPrompt C={C} />
-        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
+        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
 
@@ -3010,7 +3010,7 @@ export default function App() {
       {/* MODALS HORAIRE - desktop */}
       {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
       <WhoPrompt C={C} />
-        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
+        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
     </div>

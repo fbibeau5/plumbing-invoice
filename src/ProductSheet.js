@@ -43,7 +43,15 @@ const Hist = ({ C, h }) => {
   return <div style={{ fontSize: 11, color: C.textMuted, marginTop: 3 }}>{rows.map((r, i) => <span key={i}>{i ? " · " : ""}{String(r[0] || "").slice(0, 10)} {money(r[1])}{r[2] > 1 ? " ×" + r[2] : ""}</span>)}</div>;
 };
 
-function ProductBody({ C, product, index, onClose, onAdd }) {
+function ProductBody({ C, product, index, onClose, onAdd, onUpdateCost }) {
+  const [done, setDone] = useState(null); // message après mise à jour du coût
+  const applyCost = (r) => {
+    const p = Math.round((Number(r.it.p) || 0) * 100) / 100;
+    if (!(p > 0) || !onUpdateCost) return;
+    if (!window.confirm(`Mettre le coût de « ${product.name} » à ${money(p)} (prix ${r.name}) ?\nLe prix de vente sera recalculé selon la marge de la catégorie.`)) return;
+    const res = onUpdateCost(product.code, p);
+    setDone(res ? `✓ Coût mis à jour: ${money(res.cost)} · vente ${money(res.sell)}` : "Mise à jour impossible");
+  };
   const refs = index ? index[String(product.code)] || [] : null;
   const margin = product.sell > 0 ? (product.sell - product.cost) / product.sell : 0;
   return (
@@ -70,9 +78,13 @@ function ProductBody({ C, product, index, onClose, onAdd }) {
               {d != null && Math.abs(d) >= 0.03 && <b style={{ color: d > 0 ? "#dc2626" : "#16a34a" }}> · {pct(d)} vs ton coût</b>}
             </div>
             <Hist C={C} h={r.it.h} />
+            {onUpdateCost && Number(r.it.p) > 0 && Math.abs(Number(r.it.p) - product.cost) >= 0.005 && (
+              <button onClick={() => applyCost(r)} style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.accent}`, background: C.card, color: C.accent, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>💲 Utiliser {money(r.it.p)} comme coût</button>
+            )}
           </div>
         );
       })}
+      {done && <div style={{ marginTop: 8, fontSize: 13, fontWeight: 700, color: "#16a34a" }}>{done}</div>}
       {onAdd && (
         <button onClick={() => { onAdd(product.code); onClose(); }} style={{ marginTop: 14, width: "100%", padding: "12px", borderRadius: 10, border: "none", background: C.accent, color: "white", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>➕ Ajouter à la liste de matériel</button>
       )}
@@ -118,7 +130,7 @@ function SupplierBody({ C, sup, products, onClose }) {
 }
 
 // Monté une seule fois (App.js): écoute « open-product-sheet » envoyé par n'importe quel item cliqué
-export default function SheetHost({ C, products, onAdd }) {
+export default function SheetHost({ C, products, onAdd, onUpdateCost }) {
   const [sheet, setSheet] = useState(null); // { code } | { sup }
   const index = useSupplierIndex(!!sheet, products);
   useEffect(() => {
@@ -142,7 +154,7 @@ export default function SheetHost({ C, products, onAdd }) {
   if (sheet.code) {
     const product = products[sheet.code];
     if (!product) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Produit introuvable (#{sheet.code}).</div></Shell>;
-    return <Shell C={C} onClose={close}><ProductBody C={C} product={product} index={index} onClose={close} onAdd={onAdd} /></Shell>;
+    return <Shell C={C} onClose={close}><ProductBody key={product.code} C={C} product={product} index={index} onClose={close} onAdd={onAdd} onUpdateCost={onUpdateCost} /></Shell>;
   }
   if (sheet.loading) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Chargement…</div></Shell>;
   if (sheet.missing) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Cet item fournisseur n'est plus dans le catalogue.</div></Shell>;
