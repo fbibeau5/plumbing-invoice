@@ -597,8 +597,17 @@ export default function App() {
         }
       });
       setInvoiceItems(merged);
-      if (uncertain.length > 0) {
-        setPendingReview(uncertain);
+      // Même note (mêmes propositions) plusieurs fois: une seule question, quantités additionnées
+      const normNote = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^\s*\d+([.,]\d+)?\s*(x|×)?\s*/, '').replace(/\s+/g, ' ').trim();
+      const uniqUncertain = [];
+      const seenU = {};
+      uncertain.forEach(u => {
+        const key = normNote(u.note) + '|' + u.matches.map(m => m.code).join(','); // même texte ET mêmes propositions
+        if (seenU[key] !== undefined) { const t = uniqUncertain[seenU[key]]; t.qty = (parseFloat(t.qty) || 0) + (parseFloat(u.qty) || 0); }
+        else { seenU[key] = uniqUncertain.length; uniqUncertain.push({ ...u }); }
+      });
+      if (uniqUncertain.length > 0) {
+        setPendingReview(uniqUncertain);
       } else if (confident.length > 0) {
         saveToHistory(confident, clientName, jobDesc, invoiceNum);
         setTab("invoice");
@@ -609,35 +618,40 @@ export default function App() {
     setParsing(false);
   };
 
-  const confirmReviewItem = (reviewId, selectedCode, newProduct) => {
-    const allProducts = { ...PRODUCTS, ...customProducts };
-    if (newProduct) allProducts[String(selectedCode)] = newProduct; // produit tout juste créé (l'état n'est pas encore à jour)
-    const item = pendingReview.find(r => r.id === reviewId);
-    if (!item || !allProducts[String(selectedCode)]) return;
-    setInvoiceItems(prev => [...prev, {
-      id: Math.random().toString(36).slice(2),
-      product: allProducts[String(selectedCode)],
-      qty: item.qty,
-      note: item.note,
-    }]);
-    const remaining = pendingReview.filter(r => r.id !== reviewId);
+  // Refs toujours à jour: une confirmation qui arrive après une attente (création de produit) ne doit pas
+  // repartir d'une vieille copie de la liste (sinon l'item confirmé réapparaît ou un autre revient)
+  const pendingReviewRef = useRef(pendingReview); pendingReviewRef.current = pendingReview;
+  const invoiceItemsRef = useRef(invoiceItems); invoiceItemsRef.current = invoiceItems;
+  const finishReview = (remaining, items) => {
+    pendingReviewRef.current = remaining;
     setPendingReview(remaining);
-    if (remaining.length === 0) {
-      const finalItems = [...invoiceItems, {
-        id: Math.random().toString(36).slice(2),
-        product: allProducts[String(selectedCode)],
-        qty: item.qty,
-        note: item.note,
-      }];
-      saveToHistory(finalItems, clientName, jobDesc, invoiceNum);
+    if (remaining.length === 0 && items.length > 0) {
+      saveToHistory(items, clientName, jobDesc, invoiceNum);
       setTab("invoice");
     }
   };
+  const confirmReviewItem = (reviewId, selectedCode, newProduct) => {
+    const allProducts = { ...PRODUCTS, ...customProducts };
+    if (newProduct) allProducts[String(selectedCode)] = newProduct; // produit tout juste créé (l'état n'est pas encore à jour)
+    const cur = pendingReviewRef.current;
+    const item = cur.find(r => r.id === reviewId);
+    const product = allProducts[String(selectedCode)];
+    if (!item || !product) return; // déjà confirmé (double clic): rien à faire
+    // Même produit déjà dans la liste: on additionne la quantité au lieu d'ajouter une 2e ligne
+    const prev = invoiceItemsRef.current;
+    const same = prev.find(i => i.product && String(i.product.code) === String(product.code));
+    const items = same
+      ? prev.map(i => i === same ? { ...i, qty: (parseFloat(i.qty) || 0) + (parseFloat(item.qty) || 0) } : i)
+      : [...prev, { id: Math.random().toString(36).slice(2), product, qty: item.qty, note: item.note }];
+    invoiceItemsRef.current = items;
+    setInvoiceItems(items);
+    finishReview(cur.filter(r => r.id !== reviewId), items);
+  };
 
   const skipReviewItem = (reviewId) => {
-    const remaining = pendingReview.filter(r => r.id !== reviewId);
-    setPendingReview(remaining);
-    if (remaining.length === 0 && invoiceItems.length > 0) setTab("invoice");
+    const cur = pendingReviewRef.current;
+    if (!cur.some(r => r.id === reviewId)) return;
+    finishReview(cur.filter(r => r.id !== reviewId), invoiceItemsRef.current);
   };
 
   const updateQty = (id, val) => {
