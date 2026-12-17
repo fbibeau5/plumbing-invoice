@@ -1,4 +1,5 @@
 import { shareListImage } from "./listImage";
+import { useSupplierIndex } from "./SupplierRefs";
 import React, { useState } from "react";
 import { workedMs, fmtDur, hasHours } from "./TimeClock";
 
@@ -40,15 +41,19 @@ const copyText = async (t) => {
   } catch (e) { return false; }
 };
 
-export default function ToInvoice({ C, events, today, onUpdate, onOpen, history }) {
+export default function ToInvoice({ C, events, today, onUpdate, onOpen, history, products }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(null);
   const copy = async (ev) => { const ok = await copyText(sageText(ev, history)); setCopied(ok ? ev.id : "err"); setTimeout(() => setCopied(null), 2500); };
   const [shot, setShot] = useState(null); // {id, msg}
-  const saveImage = async (ev) => {
+  // Image avec coûtants: les prix fournisseurs se chargent au 1er toucher; le partage se fait au 2e (iOS exige un toucher direct)
+  const [costFor, setCostFor] = useState(null);
+  const costIndex = useSupplierIndex(!!costFor, products);
+  const saveImage = async (ev, withCost) => {
+    if (withCost && !costIndex) { setCostFor(ev.id); return; }
     setShot({ id: ev.id, msg: "…" });
-    let r; try { r = await shareListImage(ev, history); } catch (e) { r = "err"; }
-    setShot({ id: ev.id, msg: r === "shared" ? "✓ Prête" : r === "downloaded" ? "✓ Téléchargée" : r === "empty" ? "Aucun item" : r === "cancel" ? null : "Erreur" });
+    let r; try { r = await shareListImage(ev, history, withCost ? costIndex : undefined); } catch (e) { r = "err"; }
+    setShot({ id: ev.id, cost: !!withCost, msg: r === "shared" ? "✓ Prête" : r === "downloaded" ? "✓ Téléchargée" : r === "empty" ? "Aucun item" : r === "cancel" ? null : "Erreur" });
     setTimeout(() => setShot(null), 2500);
   };
   const [view, setView] = useState("todo"); // todo | done
@@ -82,7 +87,8 @@ export default function ToInvoice({ C, events, today, onUpdate, onOpen, history 
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 <button onClick={() => copy(ev)} style={{ padding: "8px 10px", fontSize: 12, fontFamily: "inherit", fontWeight: 700, background: copied === ev.id ? "#16a34a" : C.accent, color: "white", border: "none", borderRadius: 8, cursor: "pointer", whiteSpace: "nowrap" }}>{copied === ev.id ? "✓ Copié" : copied === "err" ? "Copie impossible" : "📋 Copier pour Sage"}</button>
-                {materialOf(ev, history) > 0 && <button onClick={() => saveImage(ev)} style={{ padding: "8px 10px", fontSize: 12, fontFamily: "inherit", fontWeight: 700, background: "#7c3aed", color: "white", border: "none", borderRadius: 8, cursor: "pointer", whiteSpace: "nowrap" }}>{shot && shot.id === ev.id && shot.msg ? shot.msg : "📸 Image du matériel"}</button>}
+                {materialOf(ev, history) > 0 && <button onClick={() => saveImage(ev)} style={{ padding: "8px 10px", fontSize: 12, fontFamily: "inherit", fontWeight: 700, background: "#7c3aed", color: "white", border: "none", borderRadius: 8, cursor: "pointer", whiteSpace: "nowrap" }}>{shot && shot.id === ev.id && !shot.cost && shot.msg ? shot.msg : "📸 Image du matériel"}</button>}
+                {materialOf(ev, history) > 0 && <button onClick={() => saveImage(ev, true)} style={{ padding: "6px 10px", fontSize: 11, fontFamily: "inherit", fontWeight: 600, background: C.card, color: "#7c3aed", border: "1px solid #7c3aed", borderRadius: 8, cursor: "pointer", whiteSpace: "nowrap" }}>{shot && shot.id === ev.id && shot.cost && shot.msg ? shot.msg : costFor === ev.id && !costIndex ? "Chargement des prix…" : costFor === ev.id ? "📸 Prête: toucher pour partager" : "🏭 Image avec coûtants"}</button>}
                 {view === "done" ? (
                   <button onClick={() => { if (window.confirm(`Remettre « ${ev.title} » dans À facturer ?`)) onUpdate(ev.id, { invoiced: false, invoicedAt: null }); }} style={{ padding: "6px 10px", fontSize: 11, fontFamily: "inherit", background: C.inputBg, color: C.textMuted, border: `1px solid ${C.border}`, borderRadius: 8, cursor: "pointer", whiteSpace: "nowrap" }}>↩ Remettre à facturer</button>
                 ) : (<>

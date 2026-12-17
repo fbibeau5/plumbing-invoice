@@ -1725,7 +1725,7 @@ export default function App() {
 {/* Vue */}
                 <TodayCard C={C} events={listSchedule} today={today} onOpen={openEventDay} onGoStock={() => setTab('stock')} />
                 <OrderList C={C} />
-                <ToInvoice C={C} events={listSchedule} today={today} history={listHistory} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
+                <ToInvoice C={C} events={listSchedule} today={today} history={listHistory} products={{ ...PRODUCTS, ...customProducts }} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
                   {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ flex:1, padding:'8px 4px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
                 </div>
@@ -2407,7 +2407,7 @@ export default function App() {
                 </div>
                 <TodayCard C={C} events={listSchedule} today={today} onOpen={openEventDay} onGoStock={() => setTab('stock')} />
                 <OrderList C={C} />
-                <ToInvoice C={C} events={listSchedule} today={today} history={listHistory} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
+                <ToInvoice C={C} events={listSchedule} today={today} history={listHistory} products={{ ...PRODUCTS, ...customProducts }} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
                   {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ padding:'8px 16px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
                 </div>
