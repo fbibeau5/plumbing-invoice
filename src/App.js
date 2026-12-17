@@ -339,9 +339,74 @@ export default function App() {
     return parseFloat((cost / (1 - margin)).toFixed(2));
   };
 
+  // Produits dont le prix de vente ne suit pas la marge de leur catégorie (sans marge individuelle)
+  const customProductsRef = useRef(customProducts); customProductsRef.current = customProducts;
+  const staleProducts = (margins, onlyCats) => {
+    const out = [];
+    Object.values({ ...PRODUCTS, ...customProductsRef.current }).forEach(p => {
+      if (!p || p.overrideMargin != null || !(p.cost > 0)) return;
+      if (onlyCats && !onlyCats.includes(p.category)) return;
+      const m = margins[p.category] ?? DEFAULT_MARGINS[p.category] ?? 0.30;
+      const sell = parseFloat((p.cost / (1 - m)).toFixed(2));
+      if (Math.abs(sell - (Number(p.sell) || 0)) > 0.004) out.push({ ...p, sell });
+    });
+    return out;
+  };
+  const [marginMsg, setMarginMsg] = useState('');
+  // Recalcule le prix de vente des produits touchés, dans le catalogue (cet appareil + serveur) et dans la liste ouverte
+  const applyPrices = (list) => {
+    if (!list.length) return 0;
+    const updated = { ...customProductsRef.current };
+    const byCode = {};
+    list.forEach(p => { updated[String(p.code)] = p; byCode[String(p.code)] = p; });
+    customProductsRef.current = updated;
+    setCustomProducts(updated);
+    localStorage.setItem('customProducts', JSON.stringify(updated));
+    setInvoiceItems(prev => prev.some(i => i.product && byCode[String(i.product.code)]) ? prev.map(i => (i.product && byCode[String(i.product.code)] ? { ...i, product: { ...i.product, sell: byCode[String(i.product.code)].sell } } : i)) : prev);
+    for (let i = 0; i < list.length; i += 200) {
+      fetch('/api/catalog-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'saveMany', products: list.slice(i, i + 200) }) }).catch(() => {});
+    }
+    return list.length;
+  };
+  const marginTimerRef = useRef(null);
+  const marginCatsRef = useRef(new Set());
   const saveCategoryMargins = (updated) => {
+    const changedCats = Object.keys(updated).filter(c => updated[c] !== categoryMargins[c]);
+    changedCats.forEach(c => marginCatsRef.current.add(c));
     setCategoryMargins(updated);
     localStorage.setItem('categoryMargins', JSON.stringify(updated));
+    // le curseur bouge en continu: on attend qu'il soit relâché avant de recalculer les prix
+    if (marginTimerRef.current) clearTimeout(marginTimerRef.current);
+    marginTimerRef.current = setTimeout(() => {
+      marginTimerRef.current = null;
+      const cats = [...marginCatsRef.current]; marginCatsRef.current = new Set();
+      const n = applyPrices(staleProducts(updated, cats));
+      fetch('/api/catalog-data?margins=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ margins: updated }) }).catch(() => {});
+      setMarginMsg(n ? `✓ ${n} prix de vente mis à jour dans le catalogue (${cats.join(', ')})` : '✓ Marge enregistrée (aucun prix à changer)');
+    }, 1200);
+  };
+  const applyAllMargins = () => {
+    const list = staleProducts(categoryMargins);
+    if (!list.length) { setMarginMsg('✓ Tous les prix suivent déjà les marges'); return; }
+    if (!window.confirm(`Recalculer le prix de vente de ${list.length} produit(s) selon les marges affichées?\n(Les produits avec une marge individuelle ne changent pas. Les listes déjà sauvegardées ne changent pas.)`)) return;
+    const n = applyPrices(list);
+    fetch('/api/catalog-data?margins=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ margins: categoryMargins }) }).catch(() => {});
+    setMarginMsg(`✓ ${n} prix de vente mis à jour dans le catalogue`);
+  };
+  const marginTools = () => {
+    const stale = tab === 'margins' ? staleProducts(categoryMargins) : [];
+    return (
+      <div style={{ marginBottom: 14 }}>
+        {marginMsg && <div style={{ fontSize: 13, fontWeight: 600, color: '#16a34a', marginBottom: 8 }}>{marginMsg}</div>}
+        {stale.length > 0 ? (
+          <div style={{ background: '#fff7ed', border: '1px solid #fdba74', borderRadius: 8, padding: 10, fontSize: 13, color: '#9a3412' }}>
+            ⚠️ {stale.length} produit(s) ont un prix de vente qui ne suit pas la marge affichée.
+            <button onClick={applyAllMargins} style={{ display: 'block', marginTop: 8, padding: '8px 12px', background: '#ea580c', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>🔄 Appliquer les marges à tout le catalogue</button>
+          </div>
+        ) : <div style={{ fontSize: 12, color: C.textMuted }}>✓ Tous les prix de vente du catalogue suivent ces marges (sauf marges individuelles).</div>}
+        <div style={{ fontSize: 11, color: C.textMuted, marginTop: 6 }}>Changer une marge recalcule tout de suite le prix de vente des produits de la catégorie (catalogue + liste ouverte) et la partage avec l'autre téléphone. Les listes déjà sauvegardées ne changent pas.</div>
+      </div>
+    );
   };
 
   async function sendAgreement(ev) { const email = window.prompt('Courriel du client:', ev.clientEmail || ''); if (!email) return; if (!email.includes('@')) { alert('Courriel invalide'); return; } try { const r = await fetch('/api/send-agreement', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eventId: ev.id, clientName: ev.clientName || '', address: ev.address || '', date: ev.date || '', jobDesc: ev.notes || ev.title || '', clientEmail: email }) }); const d = await r.json(); if (d.ok) { const upd = { ...agreementMap, [ev.id]: { token: d.token, status: 'pending', email, sentAt: new Date().toISOString() } }; setAgreementMap(upd); try { localStorage.setItem('agreementMap', JSON.stringify(upd)); } catch(_e) {} alert('Entente envoy\u00e9e \u00e0 ' + email); } else { alert('Erreur: ' + (d.error || 'Inconnue')); } } catch(err) { alert('Erreur r\u00e9seau: ' + err.message); } }
@@ -1040,6 +1105,14 @@ export default function App() {
   const syncCatalog = useCallback(() => {
     if (catalogRetryRef.current) { clearTimeout(catalogRetryRef.current); catalogRetryRef.current = null; }
     setCatalogSync('sync');
+    fetch('/api/catalog-data?margins=1').then(r => r.ok ? r.json() : null).then(m => {
+      if (m && typeof m === 'object' && Object.keys(m).length) {
+        if (marginTimerRef.current) return; // changement en cours sur cet appareil
+        setCategoryMargins(prev => { const next = { ...prev, ...m }; localStorage.setItem('categoryMargins', JSON.stringify(next)); return next; });
+      } else if (m === null) {
+        try { const local = JSON.parse(localStorage.getItem('categoryMargins') || 'null'); if (local) fetch('/api/catalog-data?margins=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ margins: local }) }).catch(() => {}); } catch (e) {}
+      }
+    }).catch(() => {});
     fetch('/api/catalog-data')
       .then(r => r.ok ? r.json() : null)
       .then(serverCatalog => {
@@ -1953,7 +2026,8 @@ export default function App() {
             const cats = Object.keys(CAT_COLORS); // toutes les catégories (ROUGH UPONOR, PROPRESS, FONTE, CUIVRE, NOUVEAUX ITEMS inclus)
             return (
               <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 16 }}>Marges par catégorie</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 8 }}>Marges par catégorie</div>
+                {marginTools()}
                 {cats.map(cat => {
                   const current = categoryMargins[cat] ?? DEFAULT_MARGINS[cat];
                   return (
@@ -1963,7 +2037,7 @@ export default function App() {
                           <span style={{ width: 10, height: 10, borderRadius: '50%', background: CAT_COLORS[cat], display: 'inline-block' }} />
                           <span style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{cat}</span>
                         </div>
-                        <span style={{ fontSize: 20, fontWeight: 700, color: CAT_COLORS[cat] }}>{Math.round(current * 100)}%</span>
+                        <span style={{ textAlign: 'right' }}><span style={{ fontSize: 20, fontWeight: 700, color: CAT_COLORS[cat] }}>{Math.round(current * 100)}%</span><span style={{ display: 'block', fontSize: 11, color: C.textMuted }}>= coût + {Math.round((1 / (1 - current) - 1) * 100)} %</span></span>
                       </div>
                       <input type="range" min="1" max="60" value={Math.round(current * 100)} onChange={e => saveCategoryMargins({ ...categoryMargins, [cat]: parseFloat(e.target.value) / 100 })} style={{ width: '100%', accentColor: CAT_COLORS[cat], cursor: 'pointer' }} />
                     </div>
@@ -2860,6 +2934,7 @@ export default function App() {
               <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`, padding: 24, marginBottom: 20, boxShadow: "0 2px 8px rgba(0,0,0,0.07)" }}>
                 <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 4 }}>Marges par catégorie</div>
                 <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 20 }}>Ces marges s'appliquent à tous les produits de la catégorie, sauf si une marge individuelle est définie.</div>
+                {marginTools()}
                 <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                   {cats.map(cat => {
                     const current = categoryMargins[cat] ?? DEFAULT_MARGINS[cat];
@@ -2885,7 +2960,7 @@ export default function App() {
                           />
                         </div>
                         <div style={{ fontSize: 11, color: C.textMuted, textAlign: "center" }}>
-                          % marge <span style={{ color: CAT_COLORS[cat], fontWeight: 700 }}>{Math.round(current * 100)}%</span>
+                          % marge <span style={{ color: CAT_COLORS[cat], fontWeight: 700 }}>{Math.round(current * 100)}%</span><div>= coût + {Math.round((1 / (1 - current) - 1) * 100)} %</div>
                         </div>
                       </div>
                     );
