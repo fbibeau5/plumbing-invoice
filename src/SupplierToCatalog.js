@@ -75,7 +75,10 @@ export function SupplierSuggest({ C, note, rows, products, categories, onCreateP
   const choose = async (r) => {
     const it = r.it;
     const existing = it.sc && products[String(it.sc)];
-    if (existing) { onPick(String(it.sc)); return; } // déjà dans ton catalogue
+    if (existing) { // déjà dans ton catalogue: une seule confirmation (la proposition vient d'un fournisseur)
+      if (!window.confirm("Ajouter « " + (existing.name || it.s || it.d) + " » (#" + it.sc + ") à la facture ?")) return;
+      onPick(String(it.sc)); return;
+    }
     const category = suggestCategory(it, categories);
     const name = String(it.s || it.d || "").trim();
     if (!window.confirm("Ajouter « " + name + " » à ton catalogue (coût " + money(it.p) + ", catégorie " + category + ") et à la facture ?")) return;

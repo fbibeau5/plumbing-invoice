@@ -282,7 +282,7 @@ export default function App() {
   // Tant qu'il reste des items à confirmer après l'analyse, on reste sur l'écran des notes (même si on touche l'onglet Liste)
   const [reviewNag, setReviewNag] = useState(false);
   useEffect(() => {
-    if (tab === 'invoice' && pendingReview.length > 0) { setTab('parse'); setReviewNag(true); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { /* ignore */ } }
+    if (tab === 'invoice' && pendingReview.length > 0) { setTab('parse'); setReviewNag(true); }
     if (pendingReview.length === 0) setReviewNag(false);
   }, [tab, pendingReview.length]);
   const supplierRows = useAllSupplierItems(pendingReview.length > 0 || tab === 'catalog'); // catalogue fournisseurs (propositions pour les items à confirmer)
@@ -1408,7 +1408,7 @@ export default function App() {
                         {r.matches.slice(0, 3).map((m, idx) => (
                           <button key={m.code} onClick={() => confirmReviewItem(r.id, m.code)} style={{ padding: '12px 14px', background: idx === 0 ? C.accent + '18' : C.inputBg, border: `2px solid ${idx === 0 ? C.accent : C.border}`, borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}>
                             {idx === 0 && <div style={{ fontSize: 9, fontWeight: 700, color: C.accent, marginBottom: 3, letterSpacing: 1 }}>MEILLEUR CHOIX</div>}
-                            <div onClick={sheetClick(m.product.code)} style={{ fontSize: 14, fontWeight: 600, color: C.text, cursor: 'pointer', textDecoration: 'underline dotted' }}>{m.product.name}</div>
+                            <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{m.product.name}</div>
                             <div style={{ fontSize: 12, color: C.textMuted }}>#{m.code} · {m.product.dim} · <strong style={{ color: C.accent }}>{fmt(m.product.sell)}</strong></div>
                           </button>
                         ))}
@@ -1973,7 +1973,7 @@ export default function App() {
         {/* MODALS HORAIRE - mobile */}
         {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
         <WhoPrompt C={C} />
-        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onAdd={(code) => { addProduct(code, 1); setTab('invoice'); }} />
+        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
 
@@ -2219,7 +2219,7 @@ export default function App() {
                             transition: "all 0.1s"
                           }}>
                             {idx === 0 && <div style={{ fontSize: 9, fontWeight: 700, color: C.accent, marginBottom: 4, letterSpacing: 1 }}>MEILLEUR CHOIX</div>}
-                            <div onClick={sheetClick(m.product.code)} style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 3, cursor: 'pointer', textDecoration: 'underline dotted' }}>{m.product.name}</div>
+                            <div style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 3 }}>{m.product.name}</div>
                             <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 4 }}>#{m.code} · {m.product.dim}</div>
                             <div style={{ fontSize: 11, padding: "1px 6px", borderRadius: 3, display: "inline-block", background: (CAT_COLORS[m.product.category] || C.accent) + "22", color: CAT_COLORS[m.product.category] || C.accent, fontWeight: 600 }}>{m.product.category}</div>
                             <div style={{ fontSize: 13, fontWeight: 700, color: C.accent, marginTop: 4 }}>{fmt(m.product.sell)}</div>
@@ -3008,7 +3008,7 @@ export default function App() {
       {/* MODALS HORAIRE - desktop */}
       {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
       <WhoPrompt C={C} />
-        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onAdd={(code) => { addProduct(code, 1); setTab('invoice'); }} />
+        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
     </div>
