@@ -742,6 +742,8 @@ export default function App() {
     const updated = { ...customProducts, [key]: product };
     setCustomProducts(updated);
     localStorage.setItem('customProducts', JSON.stringify(updated));
+    // la liste ouverte garde une copie du produit: on la met à jour tout de suite (nouveau coût et prix de vente)
+    setInvoiceItems(prev => prev.some(i => i.product && String(i.product.code) === key) ? prev.map(i => (i.product && String(i.product.code) === key ? { ...i, product: { ...i.product, cost, sell } } : i)) : prev);
     fetch('/api/catalog-data', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
