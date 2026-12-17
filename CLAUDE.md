@@ -393,6 +393,8 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 
 ## Palmarès des items vendus (déc. 2026)
 
+- **Marges par catégorie** (onglet Marges): curseurs pour **toutes** les catégories de `CAT_COLORS` (avant: 4 seulement, ROUGH UPONOR / PROPRESS / FONTE / CUIVRE / NOUVEAUX ITEMS manquaient). Les marges sont gardées dans `localStorage.categoryMargins` (**par appareil**) et ne recalculent **pas** les prix existants: elles s'appliquent quand un coût est modifié ou un produit créé (`getSellPrice`).
+
 - Onglet **Marges** (mobile + bureau), sous les marges par catégorie: `src/Palmares.js` (`buildPalmares`, `simGain`). Calculé dans le navigateur à partir de `listHistory` (aucune donnée dans le dépôt, aucune API): ventes avant taxes = `qty × product.sell × (1 + margeBonus)`, coût = `qty × product.cost` (coûts du catalogue au moment de la sauvegarde, pas les prix payés). Les copies identiques d'une liste (même client + chantier + items) ne comptent qu'une fois. Tri (ventes / marge $ / quantité / nb de listes), filtre catégorie, Top 10/20/50/100, simulateur « +X points de marge » (nouveau prix = coût ÷ (1 − marge), mêmes quantités). Constat du 6 déc. 2026: FINITION à 15 % vs 30 % ailleurs (la valve antibélier UPONOR 1/2 x 3/8, #1 des ventes, est en FINITION).
 
 ## Essai: identification par recherche web (déc. 2026)

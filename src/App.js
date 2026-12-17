@@ -1950,7 +1950,7 @@ export default function App() {
 
           {/* MARGINS TAB - mobile */}
           {tab === 'margins' && (() => {
-            const cats = ['ROUGH ABS', 'ROUGH PEX', 'FOND DE TERRE', 'FINITION'];
+            const cats = Object.keys(CAT_COLORS); // toutes les catégories (ROUGH UPONOR, PROPRESS, FONTE, CUIVRE, NOUVEAUX ITEMS inclus)
             return (
               <div>
                 <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 16 }}>Marges par catégorie</div>
@@ -2851,7 +2851,7 @@ export default function App() {
 
         {/* MARGINS TAB */}
         {tab === "margins" && (() => {
-          const cats = ["ROUGH ABS", "ROUGH PEX", "FOND DE TERRE", "FINITION"];
+          const cats = Object.keys(CAT_COLORS); // toutes les catégories
           return (
             <div style={{ maxWidth: 700 }}>
               <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: 1.5, color: C.accent, marginBottom: 20, textTransform: "uppercase" }}>Configuration des marges de profit</div>
