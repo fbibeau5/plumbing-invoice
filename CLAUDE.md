@@ -456,6 +456,10 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - L'app installée sur l'iPhone gardait une vieille copie (Bibe ne voyait pas 2 changements pourtant en ligne). `src/index.js` → `checkForUpdate()`: au démarrage et à chaque retour dans l'app (`visibilitychange`), relit `/index.html` (statique, `no-store`) et compare le nom `main.<hash>.js`; s'il diffère → `location.reload()` une fois par version (`sessionStorage.reloadedFor`). Aucun coût de fonction Vercel.
 - Tests faits avec Playwright sur un serveur local qui simule `/api/*` (build + fausse réponse de `/api/parse`): pratique pour vérifier le flux « items à confirmer » sans connexion.
 
+## Glisser pour changer de jour / de mois (déc. 2026)
+
+- `src/swipe.js` → `swipeProps(onNext, onPrev)` (props touch; gauche = suivant, droite = précédent; ≥ 60 px, surtout horizontal, < 0,8 s; ignoré dans les champs texte et les zones qui défilent de côté; état gardé sur l'élément `el._sw`). Branché sur la fenêtre du jour `DayModal` (jour suivant/précédent via `shiftDay`) et sur la grille mobile de l'Agenda (`shiftMonth` dans `App.js`, `touchAction: pan-y`). Bureau inchangé.
+
 ## Consommation CPU Vercel (déc. 2026)
 
 - 17 déc. 2026: courriel Vercel « 75 % du Fluid Active CPU gratuit (4 h) utilisé » (forfait Hobby; au-delà, le projet est **mis en pause**). Réductions faites: les relectures de catalogue / historique / horaire (aux 60 s) et le journal ne tournent plus quand l'app est cachée (`document.visibilityState`), relecture immédiate au retour (≥ 30 s depuis la dernière); liste « À commander » relue aux 30 s (avant 10 s). Si ça ne suffit pas: regarder Vercel → Usage (par fonction), puis réduire `pushcheck` (QStash aux 10 min), la chaîne `normalize` ou passer à Pro.

@@ -18,6 +18,7 @@ import ArriveAssistant, { PushToggle, registerSW } from "./ArriveAssistant";
 import ScheduleLog from "./ScheduleLog";
 import Palmares from "./Palmares";
 import DayModal from './DayModal';
+import { swipeProps } from './swipe';
 import MatAlerts, { alertMark } from './MatAlerts';
 import { EV_TYPES, typeOf, evColor, EvLegend } from './evTypes';
 import { WhoPrompt, getWho } from "./Identity";
@@ -1189,6 +1190,7 @@ export default function App() {
   };
   const arriveAt = (ev) => updateScheduleEvent(ev.id, { timeLog: [...(ev.timeLog || []), { s: new Date().toISOString(), e: null, w: getWho() }] });
   const openEventDay = (ev) => { setTab('schedule'); setCalYear(parseInt(ev.date.slice(0,4))); setCalMonth(parseInt(ev.date.slice(5,7))-1); setSelectedDay(ev.date); setCalView('grille'); };
+  const shiftMonth = (delta) => { let m = calMonth + delta, y = calYear; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } setCalMonth(m); setCalYear(y); setSelectedDay(null); };
   const shiftDay = (delta) => { if (!selectedDay) return; const d = new Date(selectedDay + 'T12:00:00'); d.setDate(d.getDate() + delta); setSelectedDay(d.toLocaleDateString('en-CA')); setCalYear(d.getFullYear()); setCalMonth(d.getMonth()); };
   // En quittant un chantier (« Parti »): aller aux Notes pour faire la liste de matériel, sauf si elle est déjà faite pour ce client
   const leaveSite = (ev) => {
@@ -1724,8 +1726,8 @@ export default function App() {
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
                   {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ flex:1, padding:'8px 4px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
                 </div>
-                {/* Grille calendrier */}
-                <div style={{ display: calView!=='grille' ? 'none' : 'grid', gridTemplateColumns:'repeat(7,minmax(0,1fr))', gap:2, marginBottom:14 }}>
+                {/* Grille calendrier (glisser à gauche / droite = mois suivant / précédent) */}
+                <div {...swipeProps(() => shiftMonth(1), () => shiftMonth(-1))} style={{ display: calView!=='grille' ? 'none' : 'grid', gridTemplateColumns:'repeat(7,minmax(0,1fr))', gap:2, marginBottom:14, touchAction:'pan-y' }}>
                   {CAL_DAYS.map(d => <div key={d} style={{ textAlign:'center', fontSize:11, fontWeight:700, color:C.textMuted, padding:'4px 0' }}>{d}</div>)}
                   {Array(offset).fill(null).map((_,i) => <div key={'e'+i}/>)}
                   {Array(totalDays).fill(null).map((_,i) => {
