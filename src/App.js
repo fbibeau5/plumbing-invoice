@@ -669,7 +669,8 @@ export default function App() {
   const removeItem = (id) => setInvoiceItems(prev => prev.filter(i => i.id !== id));
 
   const addProduct = (code, qty = 1) => {
-    const p = PRODUCTS[String(code)] || customProducts[String(code)];
+    const k = String(code);
+    const p = (PRODUCTS[k] || customProducts[k]) ? { ...(PRODUCTS[k] || {}), ...(customProducts[k] || {}) } : null; // version modifiée du catalogue (coût/prix) en priorité
     if (!p) return;
     const existing = invoiceItems.find(i => i.product.code === p.code);
     if (existing) {
