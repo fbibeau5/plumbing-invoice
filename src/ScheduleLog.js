@@ -19,7 +19,7 @@ export default function ScheduleLog({ C, onOpenEvent, events }) {
   const load = useCallback(() => {
     fetch("/api/schedule-data?log=1").then((r) => (r.ok ? r.json() : false)).then((j) => setLog(Array.isArray(j) ? j : false)).catch(() => setLog(false));
   }, []);
-  useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000); return () => clearInterval(t); }, [load]);
 
   if (log === null) return <div style={{ textAlign: "center", color: C.textMuted, fontSize: 13, padding: "20px 0" }}>Chargement…</div>;
   if (log === false) return <div style={{ textAlign: "center", color: "#c0392b", fontSize: 13, padding: "20px 0" }}>Impossible de charger le journal. <button onClick={load} style={{ background: "none", border: "none", color: C.accent, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>Réessayer</button></div>;

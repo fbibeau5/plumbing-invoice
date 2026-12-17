@@ -1045,7 +1045,7 @@ export default function App() {
 
   useEffect(() => { syncCatalog(); }, [syncCatalog]);
   useEffect(() => {
-    const interval = setInterval(() => syncCatalog(), 60000);
+    const interval = setInterval(() => { if (document.visibilityState === 'visible') syncCatalog(); }, 60000); // pas de relecture quand l'app est cachée (économise le CPU Vercel)
     return () => { clearInterval(interval); if (catalogRetryRef.current) clearTimeout(catalogRetryRef.current); };
   }, [syncCatalog]);
 
@@ -1089,7 +1089,7 @@ export default function App() {
 
   useEffect(() => { syncHistory(); }, [syncHistory]);
   useEffect(() => {
-    const interval = setInterval(() => syncHistory(), 60000);
+    const interval = setInterval(() => { if (document.visibilityState === 'visible') syncHistory(); }, 60000); // pas de relecture quand l'app est cachée (économise le CPU Vercel)
     return () => { clearInterval(interval); if (historyRetryRef.current) clearTimeout(historyRetryRef.current); };
   }, [syncHistory]);
 
@@ -1124,8 +1124,19 @@ export default function App() {
   }, []);
 
   useEffect(() => { syncSchedule(); }, [syncSchedule]);
+  // Retour dans l'app (onglet/app redevenu visible): une relecture tout de suite si la dernière date de plus de 30 s
+  const lastBgSyncRef = useRef(0);
   useEffect(() => {
-    const interval = setInterval(() => syncSchedule(), 60000);
+    const onVis = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastBgSyncRef.current < 30000) return;
+      lastBgSyncRef.current = Date.now();
+      syncCatalog(); syncHistory(); syncSchedule();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [syncCatalog, syncHistory, syncSchedule]);
+  useEffect(() => {
+    const interval = setInterval(() => { if (document.visibilityState === 'visible') syncSchedule(); }, 60000); // pas de relecture quand l'app est cachée (économise le CPU Vercel)
     return () => { clearInterval(interval); if (scheduleRetryRef.current) clearTimeout(scheduleRetryRef.current); };
   }, [syncSchedule]);
 
