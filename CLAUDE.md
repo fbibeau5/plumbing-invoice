@@ -447,6 +447,10 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 
 - `src/AddressInput.js`: Photon (photon.komoot.io) avec délai max 5 s; s'il est lent, en panne ou ne trouve rien → repli Nominatim (`formatNominatim`, boîte Montréal, 8 s). Seule la dernière recherche éteint « recherche… » (avant: la recherche annulée l'éteignait). Message « Aucune adresse trouvée » / « Recherche indisponible » au lieu de rien. Le serveur public Photon a été très lent (~40 s) vers le 9 déc. 2026.
 
+## Analyse des notes: confirmer avant la liste (déc. 2026)
+
+- Tant que `pendingReview` (items « à confirmer » après l'analyse) n'est pas vide, on reste sur l'onglet Notes: un effet dans `App.js` renvoie `tab === 'invoice'` vers `'parse'` (onglet Liste touché, etc.) et affiche `reviewNag`. Les boutons « Voir la liste / Voir la facture → » (qui jetaient les items non confirmés) sont remplacés par un rappel. La liste s'ouvre seule quand le dernier item est confirmé ou ignoré (`confirmReviewItem` / `skipReviewItem`).
+
 ## Consommation CPU Vercel (déc. 2026)
 
 - 17 déc. 2026: courriel Vercel « 75 % du Fluid Active CPU gratuit (4 h) utilisé » (forfait Hobby; au-delà, le projet est **mis en pause**). Réductions faites: les relectures de catalogue / historique / horaire (aux 60 s) et le journal ne tournent plus quand l'app est cachée (`document.visibilityState`), relecture immédiate au retour (≥ 30 s depuis la dernière); liste « À commander » relue aux 30 s (avant 10 s). Si ça ne suffit pas: regarder Vercel → Usage (par fonction), puis réduire `pushcheck` (QStash aux 10 min), la chaîne `normalize` ou passer à Pro.

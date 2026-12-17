@@ -279,6 +279,12 @@ export default function App() {
   const [invoiceEditId, setInvoiceEditId] = useState(() => (draft0 && draft0.invoiceEditId) || null); // liste rouverte depuis un rendez-vous: « Sauvegarder » la met à jour au lieu d'en créer une autre
   const [invoiceEntryId, setInvoiceEntryId] = useState(() => (draft0 && draft0.invoiceEntryId) || null); // dernière sauvegarde (historique) de la liste en cours
   const [catSection, setCatSection] = useState(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'econ' ? 'fournisseurs' : 'tout')); // onglet Catalogue: tout | interne | fournisseurs
+  // Tant qu'il reste des items à confirmer après l'analyse, on reste sur l'écran des notes (même si on touche l'onglet Liste)
+  const [reviewNag, setReviewNag] = useState(false);
+  useEffect(() => {
+    if (tab === 'invoice' && pendingReview.length > 0) { setTab('parse'); setReviewNag(true); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { /* ignore */ } }
+    if (pendingReview.length === 0) setReviewNag(false);
+  }, [tab, pendingReview.length]);
   const supplierRows = useAllSupplierItems(pendingReview.length > 0 || tab === 'catalog'); // catalogue fournisseurs (propositions pour les items à confirmer)
   const [categoryMargins, setCategoryMargins] = useState(() => {
     try { return JSON.parse(localStorage.getItem('categoryMargins') || 'null') || { ...DEFAULT_MARGINS }; } catch(e) { return { ...DEFAULT_MARGINS }; }
@@ -1379,6 +1385,7 @@ export default function App() {
                   <div style={{ fontSize: 14, fontWeight: 700, color: '#e67e22', marginBottom: 12 }}>
                     ⚠️ {pendingReview.length} item{pendingReview.length > 1 ? 's' : ''} à confirmer
                   </div>
+                  {reviewNag && <div style={{ fontSize: 13, color: C.text, background: '#e67e2218', borderRadius: 8, padding: '8px 10px', marginBottom: 10 }}>📋 La liste s'ouvrira dès que tous les items seront confirmés (ou ignorés).</div>}
                   {pendingReview.map(r => (
                     <div key={r.id} style={{ background: C.card, border: '2px solid #e67e22', borderRadius: 12, padding: 14, marginBottom: 12 }}>
                       <div style={{ fontSize: 13, fontStyle: 'italic', color: C.text, marginBottom: 4 }}>"{r.note}"</div>
@@ -1397,11 +1404,9 @@ export default function App() {
                       </div>
                     </div>
                   ))}
-                  {invoiceItems.length > 0 && (
-                    <button onClick={() => { setPendingReview([]); setTab('invoice'); }} style={{ width: '100%', padding: 14, background: C.accent, border: 'none', borderRadius: 10, color: 'white', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 700 }}>
-                      Voir la liste ({invoiceItems.length} items) →
-                    </button>
-                  )}
+                  <div style={{ padding: 12, borderRadius: 10, background: '#e67e2218', border: '1px solid #e67e22', color: C.text, fontSize: 13, textAlign: 'center' }}>
+                    Confirme ou ignore {pendingReview.length > 1 ? `les ${pendingReview.length} items` : "l'item"} ci-dessus: la liste s'ouvrira toute seule ensuite.
+                  </div>
                 </div>
               )}
             </div>
@@ -2177,6 +2182,7 @@ export default function App() {
                   <span style={{ background: "#e67e22", color: "white", borderRadius: "50%", width: 24, height: 24, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 13 }}>{pendingReview.length}</span>
                   Item{pendingReview.length > 1 ? "s" : ""} à confirmer — L'IA n'est pas certaine, choisissez le bon produit:
                 </div>
+                {reviewNag && <div style={{ fontSize: 13, color: C.text, background: '#e67e2218', borderRadius: 8, padding: '8px 10px', marginBottom: 10 }}>📋 La liste s'ouvrira dès que tous les items seront confirmés (ou ignorés).</div>}
                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                   {pendingReview.map(r => (
                     <div key={r.id} style={{ background: C.card, border: `2px solid #e67e22`, borderRadius: 10, padding: 16, boxShadow: "0 2px 8px rgba(0,0,0,0.08)" }}>
@@ -2212,11 +2218,9 @@ export default function App() {
                     </div>
                   ))}
                 </div>
-                {invoiceItems.length > 0 && (
-                  <button onClick={() => { setPendingReview([]); setTab("invoice"); }} style={{ marginTop: 16, padding: "10px 20px", background: C.accent, border: "none", borderRadius: 6, color: "white", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700 }}>
-                    Voir la facture ({invoiceItems.length} items confirmés) →
-                  </button>
-                )}
+                <div style={{ marginTop: 16, padding: "10px 14px", borderRadius: 6, background: "#e67e2218", border: "1px solid #e67e22", color: C.text, fontSize: 13 }}>
+                  Confirme ou ignore {pendingReview.length > 1 ? `les ${pendingReview.length} items` : "l'item"} ci-dessus: la liste s'ouvrira toute seule ensuite.
+                </div>
               </div>
             )}
           </div>
