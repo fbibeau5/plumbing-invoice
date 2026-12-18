@@ -25,8 +25,10 @@ const sizesInName = (name) => {
 const isUponor = (p) => /uponor|propex/.test(plain((p && p.name) + " " + (p && p.category)));
 export const isRingProduct = (p) => !!p && isUponor(p) && /\bbague|\bring\b/.test(plain(p.name));
 
-// Diamètres des bagues nécessaires pour un produit ([] = aucune bague)
-export function ringDims(p) {
+// Diamètres des bagues nécessaires pour un produit ([] = aucune bague).
+// 3/8 = filet mâle (flexible de robinet vissé dessus): jamais de bague.
+export function ringDims(p) { return rawRingDims(p).filter((d) => d !== "3/8"); }
+function rawRingDims(p) {
   if (!p || !isUponor(p) || isRingProduct(p)) return [];
   const main = sizeKey(p.dim);
   if (p.rings != null && p.rings !== "") { const n = Math.max(0, Math.min(6, parseInt(p.rings, 10) || 0)); return Array(n).fill(main); }
