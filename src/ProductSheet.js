@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ProdIcon } from "./productIcons";
 import { useSupplierIndex } from "./SupplierRefs";
 import { SHEET_EVENT, openProductSheet } from "./sheetBus";
+import { explainTerms } from "./sizeGuard";
 import { ringInfo, ringDims, ringLabel, isRingProduct } from "./rings";
 
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
@@ -99,7 +100,7 @@ function ProductBody({ C, product, products, index, onClose, onAdd, onUpdateCost
               <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>{money(r.it.p)}</div>
             </div>
             <div style={{ fontSize: 11, color: C.textMuted, overflowWrap: "anywhere" }}>
-              {r.it.d}{r.it.dt ? " · dernier achat " + String(r.it.dt).slice(0, 10) : ""}
+              {r.it.d}{explainTerms(r.it.d) ? <strong style={{ color: C.accent }}> ({explainTerms(r.it.d)})</strong> : null}{r.it.dt ? " · dernier achat " + String(r.it.dt).slice(0, 10) : ""}
               {d != null && Math.abs(d) >= 0.03 && <b style={{ color: d > 0 ? "#dc2626" : "#16a34a" }}> · {pct(d)} vs ton coût</b>}
             </div>
             <Hist C={C} h={r.it.h} />
@@ -129,7 +130,7 @@ function SupplierBody({ C, sup, products, onClose }) {
         <Tile C={C} label="Unité" value={it.u || "—"} />
         <Tile C={C} label="Dernier achat" value={it.dt ? String(it.dt).slice(0, 10) : "—"} />
       </div>
-      {it.s && it.d && it.s !== it.d && <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8, overflowWrap: "anywhere" }}>Description du fournisseur: {it.d}</div>}
+      {it.s && it.d && it.s !== it.d && <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8, overflowWrap: "anywhere" }}>Description du fournisseur: {it.d}{explainTerms(it.d) ? ` (${explainTerms(it.d)})` : ""}</div>}
       {linked ? (
         <div onClick={() => openProductSheet(linked.code)} role="button" style={{ padding: "10px 12px", borderRadius: 10, border: `1px solid ${C.accent}`, cursor: "pointer", marginBottom: 12 }}>
           <div style={{ fontSize: 11, color: C.textMuted }}>Relié à mon catalogue</div>

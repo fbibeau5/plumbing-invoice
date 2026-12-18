@@ -46,7 +46,23 @@ export function sizeOk(supplierDesc, p) {
 
 
 // Règle Emco / Noble: un item « Q&E » est un produit UPONOR (expansion): lien refusé vers un autre produit
+
+// W/WHA = « With Water Hammer Arrestor » = AVEC antibélier (tous les fournisseurs).
+// Un item W/WHA ne peut être relié qu'à un produit avec antibélier, et une valve « avec antibélier » du catalogue
+// ne peut recevoir qu'un item qui mentionne l'antibélier.
+export const hasWHA = (d) => /(^|[^A-Z])W\s*\/?\s*WHA\b|\bWHA\b|WATER\s*HAMMER|\bARREST/i.test(String(d || ''));
+const isArrestorProduct = (p) => /antib|arrest|\bwha\b/i.test(String((p && p.name) || ''));
+export function whaOk(desc, p) {
+  if (!p) return true;
+  if (hasWHA(desc)) return isArrestorProduct(p);
+  if (isArrestorProduct(p) && /valve|angle|stop|robinet/i.test(String(p.name || ''))) return /antib|hammer|arrest|wha/i.test(String(desc || ''));
+  return true;
+}
+// Termes fournisseurs expliqués à l'écran
+export const explainTerms = (d) => (hasWHA(d) && /W\s*\/?\s*WHA|\bWHA\b/i.test(String(d || '')) ? "W/WHA = avec antibélier" : "");
+
 export function ruleOk(desc, p, slug) {
+  if (!whaOk(desc, p)) return false;
   if (!p || !/emco|noble/.test(String(slug || '')) || !/\bQ\s*(?:&|\+|AND)\s*E\b/i.test(String(desc || ''))) return true;
   return /uponor|propex|expansion/i.test(String(p.name || '')) || String(p.category || '') === 'ROUGH UPONOR';
 }

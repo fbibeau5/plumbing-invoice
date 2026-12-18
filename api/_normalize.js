@@ -73,7 +73,20 @@ export function sizeOk(supplierDesc, p) {
 // Règle Emco / Noble: un item « Q&E » est un produit UPONOR (expansion). Il ne peut être relié qu'à un produit UPONOR du catalogue.
 export const isQE = (d) => /\bQ\s*(?:&|\+|AND)\s*E\b/i.test(String(d || ''));
 const QE_SUPPLIER = /emco|noble/;
+
+// W/WHA = « With Water Hammer Arrestor » = AVEC antibélier (tous les fournisseurs).
+// Un item W/WHA ne peut être relié qu'à un produit avec antibélier, et une valve « avec antibélier » du catalogue
+// ne peut recevoir qu'un item qui mentionne l'antibélier.
+export const hasWHA = (d) => /(^|[^A-Z])W\s*\/?\s*WHA\b|\bWHA\b|WATER\s*HAMMER|\bARREST/i.test(String(d || ''));
+const isArrestorProduct = (p) => /antib|arrest|\bwha\b/i.test(String((p && p.name) || ''));
+export function whaOk(desc, p) {
+  if (!p) return true;
+  if (hasWHA(desc)) return isArrestorProduct(p);
+  if (isArrestorProduct(p) && /valve|angle|stop|robinet/i.test(String(p.name || ''))) return /antib|hammer|arrest|wha/i.test(String(desc || ''));
+  return true;
+}
 export function ruleOk(desc, p, slug) {
+  if (!whaOk(desc, p)) return false;
   if (!p || !QE_SUPPLIER.test(String(slug || '')) || !isQE(desc)) return true;
   return /uponor|propex|expansion/i.test(String(p.name || '')) || String(p.category || '') === 'ROUGH UPONOR';
 }
@@ -136,9 +149,10 @@ export async function mergeSuppliers(redis) {
 export async function loadRulesText(redis, sIndex) {
   let rules = [];
   try { rules = (await redis.get(TR_KEY)) || []; } catch (e) { /* optionnel */ }
-  if (!rules.length) return '';
+  const BUILTIN = "\n- [tous les fournisseurs] « W/WHA » ou « WHA » = With Water Hammer Arrestor = AVEC antibélier intégré (ex. valve d'angle 1/2 x 3/8 W/WHA = valve avec antibélier, PAS une valve simple).";
+  if (!rules.length) return "\n\nGLOSSAIRE DE BIBE (explications vérifiées par le plombier — PRIORITÉ sur tes suppositions):" + BUILTIN;
   const lines = rules.slice(0, 300).map((r) => `- ${r.sl === '*' ? '[tous les fournisseurs]' : '[' + ((sIndex[r.sl] || {}).name || r.sl) + ']'} « ${r.t} » = ${r.m}`);
-  return "\n\nGLOSSAIRE DE BIBE (explications vérifiées par le plombier — elles ont PRIORITÉ sur tes suppositions; une règle [Fournisseur] ne vaut que pour les items dont « f » est ce fournisseur, une règle [tous les fournisseurs] vaut partout, et un terme peut parfois s'utiliser pareil chez un autre fournisseur):\n" + lines.join('\n');
+  return "\n\nGLOSSAIRE DE BIBE (explications vérifiées par le plombier — elles ont PRIORITÉ sur tes suppositions; une règle [Fournisseur] ne vaut que pour les items dont « f » est ce fournisseur, une règle [tous les fournisseurs] vaut partout, et un terme peut parfois s'utiliser pareil chez un autre fournisseur):\n" + lines.join('\n') + BUILTIN;
 }
 
 async function askMatches(catalogText, items, glossary = '') {
@@ -276,10 +290,10 @@ async function revalidate(redis, sIndex, catalog) {
     const items = (await redis.get(supItemsKey(slug))) || [];
     let ch = false;
     for (const it of items) {
-      if (it.v >= 3 || it.man) continue; // man = lien choisi à la main; v3 = diamètre + règle Q&E vérifiés
+      if (it.v >= 4 || it.man) continue; // man = lien choisi à la main; v4 = diamètre + règles Q&E et W/WHA vérifiées
       if (it.sc && (!sizeOk(it.d, catalog[String(it.sc)]) || !ruleOk(it.d, catalog[String(it.sc)], slug))) { it.sc = null; it.s = null; it.sd = ''; it.rm = false; fixed++; }
-      else if (!it.sc && it.rm && QE_SUPPLIER.test(slug) && isQE(it.d)) it.rm = false; // Q&E non relié: on réessaie avec la nouvelle règle
-      it.v = 3; ch = true;
+      else if (!it.sc && it.rm && ((QE_SUPPLIER.test(slug) && isQE(it.d)) || hasWHA(it.d))) it.rm = false; // non relié: on réessaie avec la nouvelle règle
+      it.v = 4; ch = true;
     }
     if (ch) await redis.set(supItemsKey(slug), items);
   }
