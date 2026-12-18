@@ -27,6 +27,7 @@ import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./Sup
 import StockDeduct from "./StockDeduct";
 import EventExtras from "./EventExtras";
 import CatalogueFournisseurs from "./CatalogueFournisseurs";
+import { ringInfo, ringPrices } from "./rings";
 import { CatalogSections, SharedSearch, SupplierGroup, searchSupplierRows, wordsOf, hasAllWords } from "./CatalogSections";
 // Brouillon de la liste en cours (sauvegarde automatique sur l'appareil): restauré au démarrage, effacé par « Nouvelle facture »
 const DRAFT_KEY = 'invoiceDraft_v1';
@@ -334,21 +335,32 @@ export default function App() {
   const tvq = subtotal * TVQ;
   const total = subtotal + tps + tvq;
 
-  const getSellPrice = (cost, category, overrideMargin) => {
+  const getSellPrice = (cost, category, overrideMargin, ringCost = 0) => { // ringCost = bagues UPONOR comprises (rings.js)
     const margin = overrideMargin != null ? overrideMargin : (categoryMargins[category] ?? DEFAULT_MARGINS[category] ?? 0.30);
-    return parseFloat((cost / (1 - margin)).toFixed(2));
+    return parseFloat(((cost + (ringCost || 0)) / (1 - margin)).toFixed(2));
   };
 
   // Produits dont le prix de vente ne suit pas la marge de leur catégorie (sans marge individuelle)
   const customProductsRef = useRef(customProducts); customProductsRef.current = customProducts;
-  const staleProducts = (margins, onlyCats) => {
+  // coût des bagues UPONOR comprises dans un raccord (0 si aucune)
+  const ringOf = (p) => ringInfo(p, { ...PRODUCTS, ...customProductsRef.current }).cost;
+  const staleProducts = (margins, onlyCats, ringsOnly) => {
     const out = [];
-    Object.values({ ...PRODUCTS, ...customProductsRef.current }).forEach(p => {
-      if (!p || p.overrideMargin != null || !(p.cost > 0)) return;
+    const all = { ...PRODUCTS, ...customProductsRef.current };
+    const pr = ringPrices(all);
+    Object.values(all).forEach(p => {
+      if (!p || !(p.cost > 0)) return;
+      const rc = ringInfo(p, all, pr).cost;
+      const ringChanged = Math.abs(rc - (Number(p.ringCost) || 0)) > 0.00005;
+      if (ringsOnly ? !ringChanged : (p.overrideMargin != null && !ringChanged)) return;
       if (onlyCats && !onlyCats.includes(p.category)) return;
-      const m = margins[p.category] ?? DEFAULT_MARGINS[p.category] ?? 0.30;
-      const sell = parseFloat((p.cost / (1 - m)).toFixed(2));
-      if (Math.abs(sell - (Number(p.sell) || 0)) > 0.004) out.push({ ...p, sell });
+      const m = p.overrideMargin != null ? p.overrideMargin : (margins[p.category] ?? DEFAULT_MARGINS[p.category] ?? 0.30);
+      const sell = parseFloat(((p.cost + rc) / (1 - m)).toFixed(2));
+      if (ringChanged || Math.abs(sell - (Number(p.sell) || 0)) > 0.004) {
+        const np = { ...p, sell };
+        if (rc > 0) np.ringCost = rc; else delete np.ringCost;
+        out.push(np);
+      }
     });
     return out;
   };
@@ -362,11 +374,29 @@ export default function App() {
     customProductsRef.current = updated;
     setCustomProducts(updated);
     localStorage.setItem('customProducts', JSON.stringify(updated));
-    setInvoiceItems(prev => prev.some(i => i.product && byCode[String(i.product.code)]) ? prev.map(i => (i.product && byCode[String(i.product.code)] ? { ...i, product: { ...i.product, sell: byCode[String(i.product.code)].sell } } : i)) : prev);
+    setInvoiceItems(prev => prev.some(i => i.product && byCode[String(i.product.code)]) ? prev.map(i => { const np = i.product && byCode[String(i.product.code)]; if (!np) return i; const q = { ...i.product, sell: np.sell }; if (np.ringCost > 0) q.ringCost = np.ringCost; else delete q.ringCost; return { ...i, product: q }; }) : prev);
     for (let i = 0; i < list.length; i += 200) {
       fetch('/api/catalog-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'saveMany', products: list.slice(i, i + 200) }) }).catch(() => {});
     }
     return list.length;
+  };
+  // Bagues UPONOR: quand le prix d'une bague (ou le catalogue) change, les raccords UPONOR suivent tout seuls
+  useEffect(() => {
+    const t = setTimeout(() => { const list = staleProducts(categoryMargins, null, true); if (list.length) applyPrices(list); }, 1500);
+    return () => clearTimeout(t);
+  }, [customProducts]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nombre de bagues choisi à la main dans la fiche (null = automatique)
+  const setProductRings = (code, n) => {
+    const key = String(code);
+    const base = { ...(PRODUCTS[key] || {}), ...(customProductsRef.current[key] || {}) };
+    if (!base.name) return false;
+    const p = { ...base };
+    if (n == null || n === '') delete p.rings; else p.rings = Math.max(0, Math.min(6, parseInt(n, 10) || 0));
+    const rc = ringOf(p);
+    p.sell = getSellPrice(p.cost, p.category, p.overrideMargin, rc);
+    if (rc > 0) p.ringCost = rc; else delete p.ringCost;
+    applyPrices([p]);
+    return p;
   };
   const marginTimerRef = useRef(null);
   const marginCatsRef = useRef(new Set());
@@ -756,8 +786,9 @@ export default function App() {
     if (!cost || cost <= 0) return setAddError('Coût invalide');
     if (PRODUCTS[code] || customProducts[code]) return setAddError('Ce code existe déjà');
     const margin = categoryMargins[newProduct.category] ?? DEFAULT_MARGINS[newProduct.category] ?? 0.30;
-    const sell = getSellPrice(cost, newProduct.category);
-    const product = { code, name: newProduct.name.trim(), dim: newProduct.dim.trim(), category: newProduct.category, cost, sell };
+    const product = { code, name: newProduct.name.trim(), dim: newProduct.dim.trim(), category: newProduct.category, cost };
+    const rc0 = ringOf(product); if (rc0 > 0) product.ringCost = rc0;
+    product.sell = getSellPrice(cost, newProduct.category, null, rc0);
     const updated = { ...customProducts, [code]: product };
     setCustomProducts(updated);
     localStorage.setItem('customProducts', JSON.stringify(updated));
@@ -783,8 +814,9 @@ export default function App() {
     const overrideMargin = editForm.overrideMargin !== '' && editForm.overrideMargin != null
       ? parseFloat(editForm.overrideMargin) / 100
       : null;
-    const sell = getSellPrice(cost, editForm.category, overrideMargin);
-    const product = { ...customProducts[code], code: parseInt(code), name: editForm.name.trim(), dim: editForm.dim.trim(), category: editForm.category, cost, sell, overrideMargin };
+    const product = { ...(PRODUCTS[code] || {}), ...customProducts[code], code: parseInt(code), name: editForm.name.trim(), dim: editForm.dim.trim(), category: editForm.category, cost, overrideMargin };
+    const rcE = ringOf(product); if (rcE > 0) product.ringCost = rcE; else delete product.ringCost;
+    const sell = getSellPrice(cost, editForm.category, overrideMargin, rcE); product.sell = sell;
     const updated = { ...customProducts, [code]: product };
     setCustomProducts(updated);
     localStorage.setItem('customProducts', JSON.stringify(updated));
@@ -803,13 +835,15 @@ export default function App() {
     const base = { ...(PRODUCTS[key] || {}), ...(customProducts[key] || {}) };
     if (!base.name || !(newCost > 0)) return false;
     const cost = Math.round(newCost * 100) / 100;
-    const sell = getSellPrice(cost, base.category, base.overrideMargin);
+    const rcU = ringOf(base);
+    const sell = getSellPrice(cost, base.category, base.overrideMargin, rcU);
     const product = { ...base, cost, sell };
+    if (rcU > 0) product.ringCost = rcU; else delete product.ringCost;
     const updated = { ...customProducts, [key]: product };
     setCustomProducts(updated);
     localStorage.setItem('customProducts', JSON.stringify(updated));
     // la liste ouverte garde une copie du produit: on la met à jour tout de suite (nouveau coût et prix de vente)
-    setInvoiceItems(prev => prev.some(i => i.product && String(i.product.code) === key) ? prev.map(i => (i.product && String(i.product.code) === key ? { ...i, product: { ...i.product, cost, sell } } : i)) : prev);
+    setInvoiceItems(prev => prev.some(i => i.product && String(i.product.code) === key) ? prev.map(i => (i.product && String(i.product.code) === key ? { ...i, product: { ...i.product, cost, sell, ...(rcU > 0 ? { ringCost: rcU } : {}) } } : i)) : prev);
     fetch('/api/catalog-data', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -824,7 +858,9 @@ export default function App() {
     if (!name || !name.trim() || !(c > 0)) return false;
     const nums = Object.keys({ ...PRODUCTS, ...customProducts }).map((k) => parseInt(k, 10)).filter((n) => !isNaN(n));
     const code = String(Math.max(0, ...nums) + 1);
-    const product = { code, name: name.trim(), dim: (dim || '').trim(), category: category || 'NOUVEAUX ITEMS', cost: c, sell: getSellPrice(c, category || 'NOUVEAUX ITEMS') };
+    const product = { code, name: name.trim(), dim: (dim || '').trim(), category: category || 'NOUVEAUX ITEMS', cost: c };
+    const rcN = ringOf(product); if (rcN > 0) product.ringCost = rcN;
+    product.sell = getSellPrice(c, product.category, null, rcN);
     const updated = { ...customProducts, [code]: product };
     setCustomProducts(updated);
     localStorage.setItem('customProducts', JSON.stringify(updated));
@@ -1664,7 +1700,7 @@ export default function App() {
                   </div>
                   {newProduct.cost && parseFloat(newProduct.cost) > 0 && (
                     <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 10 }}>
-                      Prix de vente: <strong style={{ color: C.accent }}>{fmt(getSellPrice(parseFloat(newProduct.cost), newProduct.category))}</strong> (marge {Math.round((categoryMargins[newProduct.category] ?? DEFAULT_MARGINS[newProduct.category]) * 100)}%)
+                      Prix de vente: <strong style={{ color: C.accent }}>{fmt(getSellPrice(parseFloat(newProduct.cost), newProduct.category, null, ringOf(newProduct)))}</strong> (marge {Math.round((categoryMargins[newProduct.category] ?? DEFAULT_MARGINS[newProduct.category]) * 100)}%)
                     </div>
                   )}
                   {addError && <div style={{ color: '#c0392b', fontSize: 13, background: '#fdecea', padding: '8px 12px', borderRadius: 6, marginBottom: 10 }}>{addError}</div>}
@@ -1723,7 +1759,7 @@ export default function App() {
                         const effectiveMargin = overrideMargin ?? (categoryMargins[editForm.category] ?? DEFAULT_MARGINS[editForm.category]);
                         return (
                           <div style={{ fontSize: 12, color: C.textMuted, background: C.inputBg, padding: '8px 12px', borderRadius: 8, marginBottom: 12 }}>
-                            Prix vente: <strong style={{ color: C.accent }}>{fmt(getSellPrice(parseFloat(editForm.cost), editForm.category, overrideMargin))}</strong>
+                            Prix vente: <strong style={{ color: C.accent }}>{fmt(getSellPrice(parseFloat(editForm.cost), editForm.category, overrideMargin, ringOf({ ...(PRODUCTS[editingCode] || {}), ...(customProducts[editingCode] || {}), ...editForm })))}</strong>
                             <span style={{ marginLeft: 8 }}>marge: <strong style={{ color: overrideMargin ? '#e67e22' : C.textMuted }}>{Math.round(effectiveMargin * 100)}%{overrideMargin ? ' (individuelle)' : ' (catégorie)'}</strong></span>
                           </div>
                         );
@@ -2052,7 +2088,7 @@ export default function App() {
         {/* MODALS HORAIRE - mobile */}
         {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
         <WhoPrompt C={C} />
-        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
+        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onSetRings={setProductRings} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
 
@@ -2765,7 +2801,7 @@ export default function App() {
                 {newProduct.cost && parseFloat(newProduct.cost) > 0 && (
                   <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 10 }}>
                     Prix de vente calculé: <strong style={{ color: C.accent }}>
-                      {fmt(getSellPrice(parseFloat(newProduct.cost), newProduct.category))}
+                      {fmt(getSellPrice(parseFloat(newProduct.cost), newProduct.category, null, ringOf(newProduct)))}
                     </strong> (marge {Math.round((categoryMargins[newProduct.category] ?? DEFAULT_MARGINS[newProduct.category]) * 100)}%)
                   </div>
                 )}
@@ -2836,7 +2872,7 @@ export default function App() {
                       {editForm.cost && parseFloat(editForm.cost) > 0 && (() => {
                         const overrideMargin = editForm.overrideMargin ? parseFloat(editForm.overrideMargin) / 100 : null;
                         const effectiveMargin = overrideMargin ?? (categoryMargins[editForm.category] ?? DEFAULT_MARGINS[editForm.category]);
-                        const sellPrice = getSellPrice(parseFloat(editForm.cost), editForm.category, overrideMargin);
+                        const sellPrice = getSellPrice(parseFloat(editForm.cost), editForm.category, overrideMargin, ringOf({ ...(PRODUCTS[editingCode] || {}), ...(customProducts[editingCode] || {}), ...editForm }));
                         return (
                           <div style={{ fontSize: 11, color: C.textMuted, background: C.inputBg, padding: "6px 10px", borderRadius: 5 }}>
                             Prix vente: <strong style={{ color: C.accent }}>{fmt(sellPrice)}</strong>
@@ -3088,7 +3124,7 @@ export default function App() {
       {/* MODALS HORAIRE - desktop */}
       {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
       <WhoPrompt C={C} />
-        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
+        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onSetRings={setProductRings} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
     </div>

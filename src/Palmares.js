@@ -19,7 +19,7 @@ export const buildPalmares = (history) => {
       const p = i.product; if (!p) return;
       const q = parseFloat(i.qty) || 0, code = String(p.code);
       const o = P[code] || (P[code] = { code, name: p.name, dim: p.dim, cat: p.category, qty: 0, rev: 0, cost: 0, lists: 0 });
-      o.qty += q; o.rev += q * p.sell * (1 + b); o.cost += q * p.cost;
+      o.qty += q; o.rev += q * p.sell * (1 + b); o.cost += q * ((Number(p.cost) || 0) + (Number(p.ringCost) || 0)); // bagues UPONOR comprises
       if (!codes.has(code)) { o.lists++; codes.add(code); }
     });
   });

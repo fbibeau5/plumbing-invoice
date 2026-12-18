@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ProdIcon } from "./productIcons";
 import { useSupplierIndex } from "./SupplierRefs";
 import { SHEET_EVENT, openProductSheet } from "./sheetBus";
+import { ringInfo, ringDims, ringLabel, isRingProduct } from "./rings";
 
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
 const pct = (n) => (n >= 0 ? "+" : "−") + Math.abs(n * 100).toFixed(0) + " %";
@@ -43,7 +44,7 @@ const Hist = ({ C, h }) => {
   return <div style={{ fontSize: 11, color: C.textMuted, marginTop: 3 }}>{rows.map((r, i) => <span key={i}>{i ? " · " : ""}{String(r[0] || "").slice(0, 10)} {money(r[1])}{r[2] > 1 ? " ×" + r[2] : ""}</span>)}</div>;
 };
 
-function ProductBody({ C, product, index, onClose, onAdd, onUpdateCost }) {
+function ProductBody({ C, product, products, index, onClose, onAdd, onUpdateCost, onSetRings }) {
   const [done, setDone] = useState(null); // message après mise à jour du coût
   const applyCost = (r) => {
     const p = Math.round((Number(r.it.p) || 0) * 100) / 100;
@@ -53,15 +54,39 @@ function ProductBody({ C, product, index, onClose, onAdd, onUpdateCost }) {
     setDone(res ? `✓ Coût mis à jour: ${money(res.cost)} · vente ${money(res.sell)}` : "Mise à jour impossible");
   };
   const refs = index ? index[String(product.code)] || [] : null;
-  const margin = product.sell > 0 ? (product.sell - product.cost) / product.sell : 0;
+  const ri = ringInfo(product, products || {});
+  const autoN = ringDims({ ...product, rings: undefined }).length;
+  const isUp = ri.dims.length > 0 || autoN > 0 || product.rings != null || /uponor|propex/i.test((product.name || "") + " " + (product.category || ""));
+  const fullCost = product.cost + (Number(product.ringCost) || 0);
+  const margin = product.sell > 0 ? (product.sell - fullCost) / product.sell : 0;
+  const setRings = (v) => { if (!onSetRings) return; const r = onSetRings(product.code, v); setDone(r ? `✓ Bagues: ${v == null ? "automatique" : v} · vente ${money(r.sell)}` : "Mise à jour impossible"); };
   return (
     <>
       <Head C={C} name={product.name} category={product.category} dim={product.dim} sub={`#${product.code}${product.dim ? " · " + product.dim : ""}`} onClose={onClose} />
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-        <Tile C={C} label="Coût" value={money(product.cost)} />
+        <Tile C={C} label={product.ringCost > 0 ? "Coût + bagues" : "Coût"} value={money(fullCost)} />
         <Tile C={C} label="Prix de vente" value={money(product.sell)} color={C.accent} />
         <Tile C={C} label="Marge" value={(margin * 100).toFixed(0) + " %"} />
       </div>
+      {isUp && !isRingProduct(product) && (
+        <div style={{ background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 10, padding: 10, marginBottom: 14, fontSize: 13 }}>
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>🔘 Bagues UPONOR comprises</div>
+          {ri.dims.length ? (
+            <div>Raccord {money(product.cost)} + {ringLabel(ri.dims)} = <strong>{money(ri.cost)}</strong> de bagues → coût total {money(product.cost + ri.cost)}</div>
+          ) : <div style={{ color: C.textMuted }}>Aucune bague comprise.</div>}
+          {ri.missing.length > 0 && <div style={{ color: "#c2410c", marginTop: 4 }}>⚠️ Pas de prix pour la bague {ri.missing.join(", ")} (produit « Bague UPONOR » de ce diamètre introuvable).</div>}
+          {onSetRings && (
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+              <span style={{ color: C.textMuted }}>Nombre de bagues:</span>
+              {[0, 1, 2, 3, 4].map((n) => (
+                <button key={n} onClick={() => setRings(n)} style={{ minWidth: 34, padding: "5px 8px", borderRadius: 8, border: `1px solid ${C.border}`, background: ri.dims.length === n && product.rings != null ? C.accent : C.card, color: ri.dims.length === n && product.rings != null ? "#fff" : C.text, fontWeight: 700, cursor: "pointer" }}>{n}</button>
+              ))}
+              <button onClick={() => setRings(null)} style={{ padding: "5px 8px", borderRadius: 8, border: `1px solid ${C.border}`, background: product.rings == null ? C.accent : C.card, color: product.rings == null ? "#fff" : C.text, fontSize: 12, cursor: "pointer" }}>Auto ({autoN})</button>
+            </div>
+          )}
+        </div>
+      )}
+      {isRingProduct(product) && <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 12 }}>🔘 Le coût de cette bague est compris automatiquement dans le prix des raccords UPONOR de ce diamètre.</div>}
       <div style={{ fontSize: 13, fontWeight: 700, color: C.text, marginBottom: 6 }}>🏭 Prix fournisseurs</div>
       {refs === null && <div style={{ fontSize: 12, color: C.textMuted }}>Chargement…</div>}
       {refs && !refs.length && <div style={{ fontSize: 12, color: C.textMuted }}>Aucun achat fournisseur relié à cet item pour l'instant.</div>}
@@ -130,7 +155,7 @@ function SupplierBody({ C, sup, products, onClose }) {
 }
 
 // Monté une seule fois (App.js): écoute « open-product-sheet » envoyé par n'importe quel item cliqué
-export default function SheetHost({ C, products, onAdd, onUpdateCost }) {
+export default function SheetHost({ C, products, onAdd, onUpdateCost, onSetRings }) {
   const [sheet, setSheet] = useState(null); // { code } | { sup }
   const index = useSupplierIndex(!!sheet, products);
   useEffect(() => {
@@ -154,7 +179,7 @@ export default function SheetHost({ C, products, onAdd, onUpdateCost }) {
   if (sheet.code) {
     const product = products[sheet.code];
     if (!product) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Produit introuvable (#{sheet.code}).</div></Shell>;
-    return <Shell C={C} onClose={close}><ProductBody key={product.code} C={C} product={product} index={index} onClose={close} onAdd={onAdd} onUpdateCost={onUpdateCost} /></Shell>;
+    return <Shell C={C} onClose={close}><ProductBody key={product.code} C={C} product={product} products={products} index={index} onClose={close} onAdd={onAdd} onUpdateCost={onUpdateCost} onSetRings={onSetRings} /></Shell>;
   }
   if (sheet.loading) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Chargement…</div></Shell>;
   if (sheet.missing) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Cet item fournisseur n'est plus dans le catalogue.</div></Shell>;
