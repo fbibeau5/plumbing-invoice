@@ -23,7 +23,7 @@ export async function hdBatch(redis, catalog, parallel = 5) {
   // Un produit par recherche en parallèle (≈ 20-30 s), pour rester sous la limite de 60 s de Vercel
   const refs = await hdAll(redis);
   const now = Date.now();
-  const fresh = (p) => { const r = refs[String(p.code)]; if (r && r.ps === 'manuel') return true; if (!r || now - Date.parse(r.at || 0) >= HD_STALE_MS) return false; if (!r.f && /trop longue/.test(r.x || '') && now - Date.parse(r.at || 0) >= 2 * 86400000) return false; // délai dépassé: réessayé 2 jours plus tard if (!r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85)) return false; if (!r.f && /prix|price/i.test(r.x || '') && String(r.at) < '2026-12-19T02:44:52Z') return false; return true; }; // « trouvé mais prix illisible » d'avant le 2026-12-19: refait une fois pour garder le lien // ancien format: refait les paquets et les prix incertains
+  const fresh = (p) => { const r = refs[String(p.code)]; if (r && r.ps === 'manuel') return true; if (!r || now - Date.parse(r.at || 0) >= HD_STALE_MS) return false; if (!r.f && /trop longue/.test(r.x || '') && now - Date.parse(r.at || 0) >= 2 * 86400000) return false; /* délai dépassé: réessayé 2 jours plus tard */ if (!r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85)) return false; if (!r.f && /prix|price/i.test(r.x || '') && String(r.at) < '2026-12-19T02:44:52Z') return false; return true; }; // « trouvé mais prix illisible » d'avant le 2026-12-19: refait une fois pour garder le lien // ancien format: refait les paquets et les prix incertains
   const todo = Object.values(catalog).filter((p) => p && p.code && p.name && !fresh(p));
   let done = 0, errors = 0, lastError = '';
   await Promise.all(todo.slice(0, parallel).map(async (p) => {
