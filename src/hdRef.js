@@ -33,14 +33,21 @@ export function HdRefRow({ C, product }) {
   const r = refs ? refs[String(product.code)] : undefined;
   const run = async () => { setBusy(true); setErr(""); try { await lookupHd(product); } catch (e) { setErr(e.message); } setBusy(false); };
   const fullCost = (Number(product.cost) || 0) + (Number(product.ringCost) || 0);
-  const diff = r && r.f && product.cost > 0 ? (r.p - product.cost) / product.cost : null;
+  const diff = r && r.f && !r.np && product.cost > 0 ? (r.p - product.cost) / product.cost : null;
   return (
     <div style={{ borderTop: `1px solid ${C.border}`, padding: "10px 0" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
         <span style={{ fontWeight: 700 }}>🏠 Home Depot <span style={{ fontWeight: 400, fontSize: 12, color: C.textMuted }}>(référence, prix en magasin)</span></span>
-        {r && r.f && <span style={{ fontWeight: 700, fontSize: 16 }}>{money(r.p)}</span>}
+        {r && r.f && !r.np && <span style={{ fontWeight: 700, fontSize: 16 }}>{money(r.p)}</span>}
       </div>
-      {r && r.f && (
+      {r && r.f && r.np && (
+        <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2, lineHeight: 1.45 }}>
+          <div style={{ color: "#b45309", fontWeight: 700 }}>Équivalent trouvé, mais Home Depot n'affiche pas le prix aux robots (il est chargé par la page): ouvre le lien pour le voir.</div>
+          {r.n}{r.b ? " · " + r.b : ""} · vérifié le {String(r.at || "").slice(0, 10)}
+          {r.u && <> · <a href={r.u} target="_blank" rel="noopener noreferrer" style={{ color: C.accent, fontWeight: 700 }}>voir le prix sur homedepot.ca</a></>}
+        </div>
+      )}
+      {r && r.f && !r.np && (
         <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2, lineHeight: 1.45 }}>
           {(r.v && r.ps !== "page") || (r.c || 0) < 0.85 ? <div style={{ color: "#b45309", fontWeight: 700, marginBottom: 2 }}>⚠️ Prix à vérifier: l'IA n'a pas pu lire le prix du jour sur la page{r.u ? " (ouvre le lien)" : ""}.</div> : null}
           {r.ou > 1 && <div style={{ fontWeight: 600, color: C.text }}>Prix pour ton paquet de {r.ou}</div>}
@@ -82,7 +89,7 @@ export function HdTrial({ C, catalog }) {
   const prods = Object.values(catalog || {}).filter((p) => p && p.code && p.name);
   const packOf = (name) => { const m = String(name || "").match(/(?:paquet|pqt|bo[iî]te|pack|sac)\s*(?:de|of)?\s*(\d{1,4})|\((\d{1,4})\s*(?:pk|pcs?|mcx|morceaux)\)|(\d{1,4})\s*(?:-|\s)?pack\b/i); const n = m ? parseInt(m[1] || m[2] || m[3], 10) : 1; return n > 1 ? n : 1; }; // copie de api/_hdref.js
   // même règle que le serveur (hdBatch): absent, vieux de 30 jours, ou ancien résultat incertain / en paquet
-  const left = prods.filter((p) => { const r = refs && refs[String(p.code)]; if (!r || Date.now() - Date.parse(r.at || 0) >= STALE) return true; return !r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85); }).length;
+  const left = prods.filter((p) => { const r = refs && refs[String(p.code)]; if (!r || Date.now() - Date.parse(r.at || 0) >= STALE) return true; return (!r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85)) || (!r.f && /prix|price/i.test(r.x || "") && String(r.at) < "2026-12-19T02:44:52Z"); }).length;
   // Pendant la recherche sur le serveur, on relit les résultats aux 15 s
   useEffect(() => {
     if (!running) return;
@@ -114,12 +121,12 @@ export function HdTrial({ C, catalog }) {
       {tried.length > 0 && (
         <div style={{ marginTop: 10 }}>
           {tried.slice(0, 400).map(({ code, r, p }) => {
-            const diff = r.f && p.cost > 0 ? (r.p - p.cost) / p.cost : null;
+            const diff = r.f && !r.np && p.cost > 0 ? (r.p - p.cost) / p.cost : null;
             return (
               <div key={code} style={{ borderTop: `1px solid ${C.border}`, padding: "6px 0", fontSize: 13 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                   <span style={{ fontWeight: 600 }}>{p.name} <span style={{ color: C.textMuted, fontWeight: 400 }}>{p.dim}</span></span>
-                  <span style={{ whiteSpace: "nowrap" }}>coût {money(p.cost)} → <strong>{r.f ? money(r.p) : "—"}</strong></span>
+                  <span style={{ whiteSpace: "nowrap" }}>coût {money(p.cost)} → <strong>{r.f && !r.np ? money(r.p) : r.np ? "prix sur le site" : "—"}</strong></span>
                 </div>
                 <div style={{ fontSize: 12, color: C.textMuted }}>
                   {r.f ? <>{r.n}{r.b ? " · " + r.b : ""}{r.pk > 1 ? ` · paquet de ${r.pk}` : ""} · <span style={{ color: confColor(r.c), fontWeight: 700 }}>{Math.round(r.c * 100)} %</span>{diff != null && <span style={{ fontWeight: 700, color: diff >= 0 ? "#c2410c" : "#16a34a" }}> · {diff >= 0 ? "+" : "−"}{Math.abs(diff * 100).toFixed(0)} %</span>}{r.u && <> · <a href={r.u} target="_blank" rel="noopener noreferrer" style={{ color: C.accent }}>lien</a></>}</> : <>Pas trouvé · {r.x}</>}

@@ -23,7 +23,7 @@ export async function hdBatch(redis, catalog, parallel = 5) {
   // Un produit par recherche en parallèle (≈ 20-30 s), pour rester sous la limite de 60 s de Vercel
   const refs = await hdAll(redis);
   const now = Date.now();
-  const fresh = (p) => { const r = refs[String(p.code)]; if (!r || now - Date.parse(r.at || 0) >= HD_STALE_MS) return false; if (!r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85)) return false; return true; }; // ancien format: refait les paquets et les prix incertains
+  const fresh = (p) => { const r = refs[String(p.code)]; if (!r || now - Date.parse(r.at || 0) >= HD_STALE_MS) return false; if (!r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85)) return false; if (!r.f && /prix|price/i.test(r.x || '') && String(r.at) < '2026-12-19T02:44:52Z') return false; return true; }; // « trouvé mais prix illisible » d'avant le 2026-12-19: refait une fois pour garder le lien // ancien format: refait les paquets et les prix incertains
   const todo = Object.values(catalog).filter((p) => p && p.code && p.name && !fresh(p));
   let done = 0, errors = 0, lastError = '';
   await Promise.all(todo.slice(0, parallel).map(async (p) => {
@@ -64,6 +64,7 @@ Réponds UNIQUEMENT par un objet JSON (sans texte autour):
  "name": nom exact du produit chez Home Depot, "brand": marque, "url": lien homedepot.ca de la page produit,
  "conf": confiance 0 à 1 que c'est le même article ET le bon prix d'aujourd'hui (0.9+ seulement si tu as lu le prix sur la page produit elle-même), "priceSource": "page" ou "extrait",
  "note": courte précision en français si utile (ex. "marque différente", "paquet de 10", "prix non affiché"), sinon ""}
+Si tu trouves l'article équivalent mais que son prix n'est lisible nulle part (page chargée en JavaScript), réponds quand même "found": true avec "name", "brand", "url", "conf" (confiance sur l'article), "price": null et une note courte.
 Si tu ne trouves pas d'équivalent fiable sur homedepot.ca, réponds {"found": false, "note": "raison courte"}.`;
   const ourPack = packOf(prod.name);
   const item = { produit: prod.name, dimension: dimText(prod.dim), categorie: prod.category || '', vendu_par: ourPack > 1 ? `paquet de ${ourPack}` : 'unité' };
@@ -104,7 +105,10 @@ Si tu ne trouves pas d'équivalent fiable sur homedepot.ca, réponds {"found": f
   if (String(o.priceSource || '') !== 'page') conf = Math.min(conf, 0.4);
   const res = o.found && unit
     ? { v: 2, f: true, p: unit, ou: ourPack, ps: String(o.priceSource || '') === 'page' ? 'page' : 'extrait', pk, pp, n: String(o.name || '').slice(0, 140), b: String(o.brand || '').slice(0, 40), u: url.slice(0, 400), c: conf, x: String(o.note || '').slice(0, 120), at: new Date().toISOString() }
-    : { v: 2, f: false, x: String(o.note || 'Rien trouvé').slice(0, 120), at: new Date().toISOString() };
+    : o.found && url
+      // Article équivalent trouvé, mais prix illisible (homedepot.ca charge le prix en JavaScript): on garde le lien
+      ? { v: 2, f: true, np: true, ou: ourPack, n: String(o.name || '').slice(0, 140), b: String(o.brand || '').slice(0, 40), u: url.slice(0, 400), c: Math.max(0, Math.min(1, Number(o.conf) || 0)), x: String(o.note || '').slice(0, 120), at: new Date().toISOString() }
+      : { v: 2, f: false, x: String(o.note || 'Rien trouvé').slice(0, 120), at: new Date().toISOString() };
   await redis.hset(HD_HASH, { [code]: JSON.stringify(res) });
   return res;
 }
