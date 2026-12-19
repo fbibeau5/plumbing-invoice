@@ -1,6 +1,6 @@
 import { EmailPdfs } from "./PdfPages";
 import InvoiceItems from "./InvoiceItems";
-import { EventSelect, refreshJobCosts } from "./JobCosts";
+import { EventSelect, refreshJobCosts, suggestEventsFor } from "./JobCosts";
 import Taxes from "./Taxes";
 import APayer from "./APayer";
 import React, { useState, useEffect, useMemo, useRef } from "react";
@@ -190,6 +190,12 @@ function Fields({ C, data, onChange, events }) {
     {events && (
       <div style={{ gridColumn: "1 / -1" }}>
         <span style={label}>Chantier du calendrier (optionnel)</span>
+        {!data.eventId && suggestEventsFor(events, data.date).map(({ ev, here }) => (
+          <button key={ev.id} type="button" onClick={() => onChange("eventId", ev.id)}
+            style={{ display: "block", width: "100%", textAlign: "left", marginBottom: 6, padding: "8px 10px", borderRadius: 8, border: `1px dashed ${C.accent || "#1565c0"}`, background: "transparent", color: C.text, fontFamily: "inherit", fontSize: 13, cursor: "pointer" }}>
+            📅 Relier à « {ev.clientName || ev.title || "Rendez-vous"} »{ev.time ? ` (${ev.time})` : ""}{here ? " · pointé ce jour-là" : ""} ?
+          </button>
+        ))}
         <EventSelect C={C} events={events} value={data.eventId} onChange={(v) => onChange("eventId", v)} style={input} />
       </div>
     )}

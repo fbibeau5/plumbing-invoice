@@ -29,6 +29,18 @@ export function EventSelect({ C, events, value, onChange, style }) {
   );
 }
 
+// Rendez-vous probables pour un achat fait à une date: ceux qui couvrent cette date (non annulés),
+// en premier ceux où quelqu'un a pointé « Arrivé » ce jour-là. 3 max.
+export const suggestEventsFor = (events, date) => {
+  if (!date) return [];
+  const onDay = (ev) => (ev.timeLog || []).some((x) => x.s && new Date(x.s).toLocaleDateString("en-CA") === date);
+  return (events || [])
+    .filter((ev) => ev && ev.status !== "cancelled" && ev.date && ev.date <= date && (ev.endDate || ev.date) >= date)
+    .sort((a, b) => (onDay(b) ? 1 : 0) - (onDay(a) ? 1 : 0) || String(a.time || "").localeCompare(String(b.time || "")))
+    .slice(0, 3)
+    .map((ev) => ({ ev, here: onDay(ev) }));
+};
+
 // Données partagées (une seule lecture par session d'écran, rafraîchie à la demande)
 let cache = null;
 let inflight = null;
