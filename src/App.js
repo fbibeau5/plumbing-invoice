@@ -469,6 +469,19 @@ export default function App() {
     applyPrices([p]);
     return p;
   };
+  // Marge individuelle d'un produit (fiche): m = 0..0.95, null = revenir à la marge de la catégorie
+  const setProductMargin = (code, m) => {
+    const key = String(code);
+    const base = { ...(PRODUCTS[key] || {}), ...(customProductsRef.current[key] || {}) };
+    if (!base.name) return false;
+    const p = { ...base };
+    if (m == null) delete p.overrideMargin; else p.overrideMargin = Math.max(0, Math.min(0.95, m));
+    const rc = ringOf(p);
+    p.sell = getSellPrice(p.cost, p.category, p.overrideMargin, rc);
+    if (rc > 0) p.ringCost = rc; else delete p.ringCost;
+    applyPrices([p]);
+    return p;
+  };
   const marginTimerRef = useRef(null);
   const marginCatsRef = useRef(new Set());
   const saveCategoryMargins = (updated) => {
@@ -2130,7 +2143,7 @@ export default function App() {
         {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
         <WhoPrompt C={C} />
         {showAccounts && <AccountMenu C={C} onClose={() => setShowAccounts(false)} onLogout={doLogout} />}
-        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onSetRings={setProductRings} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
+        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onSetRings={setProductRings} onSetMargin={setProductMargin} catMargin={(cat) => categoryMargins[cat] ?? DEFAULT_MARGINS[cat] ?? 0.30} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
 
@@ -3163,7 +3176,7 @@ export default function App() {
       {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
       <WhoPrompt C={C} />
         {showAccounts && <AccountMenu C={C} onClose={() => setShowAccounts(false)} onLogout={doLogout} />}
-        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onSetRings={setProductRings} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
+        <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onSetRings={setProductRings} onSetMargin={setProductMargin} catMargin={(cat) => categoryMargins[cat] ?? DEFAULT_MARGINS[cat] ?? 0.30} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
     </div>

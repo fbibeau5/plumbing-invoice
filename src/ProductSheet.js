@@ -46,7 +46,31 @@ const Hist = ({ C, h }) => {
   return <div style={{ fontSize: 11, color: C.textMuted, marginTop: 3 }}>{rows.map((r, i) => <span key={i}>{i ? " · " : ""}{String(r[0] || "").slice(0, 10)} {money(r[1])}{r[2] > 1 ? " ×" + r[2] : ""}</span>)}</div>;
 };
 
-function ProductBody({ C, product, products, index, onClose, onAdd, onUpdateCost, onSetRings }) {
+// Marge de ce produit seulement (overrideMargin); vide / « catégorie » = suit la marge de la catégorie
+function MarginEdit({ C, product, fullCost, catM, onSet }) {
+  const own = product.overrideMargin != null;
+  const cur = own ? product.overrideMargin : catM;
+  const [v, setV] = useState(cur != null ? String(Math.round(cur * 100)) : "");
+  const n = parseFloat(String(v).replace(",", "."));
+  const ok = n >= 0 && n < 95;
+  const preview = ok && fullCost > 0 ? fullCost / (1 - n / 100) : null;
+  const same = ok && cur != null && Math.round(cur * 100) === Math.round(n) && own;
+  const btn = { padding: "6px 10px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
+  return (
+    <div style={{ background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 10, padding: 10, marginBottom: 14, fontSize: 13 }}>
+      <div style={{ fontWeight: 700, marginBottom: 6 }}>📊 Marge de ce produit {own ? <span style={{ color: "#e67e22" }}>(individuelle)</span> : <span style={{ color: C.textMuted, fontWeight: 400 }}>(suit la catégorie{catM != null ? ` : ${Math.round(catM * 100)} %` : ""})</span>}</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <input type="number" inputMode="decimal" min="0" max="94" step="1" value={v} onChange={(e) => setV(e.target.value)} style={{ width: 70, padding: "6px 8px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.text, fontSize: 16, fontFamily: "inherit" }} />
+        <span>%</span>
+        {preview != null && <span style={{ color: C.textMuted }}>→ vente {money(preview)}</span>}
+        <button disabled={!ok || same} onClick={() => onSet(n / 100)} style={{ ...btn, border: `1px solid ${C.accent}`, background: ok && !same ? C.accent : C.card, color: ok && !same ? "#fff" : C.textMuted }}>Appliquer</button>
+        {own && <button onClick={() => { onSet(null); if (catM != null) setV(String(Math.round(catM * 100))); }} style={{ ...btn, border: `1px solid ${C.border}`, background: C.card, color: C.text }}>↩ Marge de la catégorie{catM != null ? ` (${Math.round(catM * 100)} %)` : ""}</button>}
+      </div>
+    </div>
+  );
+}
+
+function ProductBody({ C, product, products, index, onClose, onAdd, onUpdateCost, onSetRings, onSetMargin, catMargin }) {
   const [done, setDone] = useState(null); // message après mise à jour du coût
   const applyCost = (r) => {
     const p = Math.round((Number(r.it.p) || 0) * 100) / 100;
@@ -70,6 +94,7 @@ function ProductBody({ C, product, products, index, onClose, onAdd, onUpdateCost
         <Tile C={C} label="Prix de vente" value={money(product.sell)} color={C.accent} />
         <Tile C={C} label="Marge" value={(margin * 100).toFixed(0) + " %"} />
       </div>
+      {onSetMargin && <MarginEdit C={C} product={product} fullCost={fullCost} catM={catMargin ? catMargin(product.category) : null} onSet={(m) => { const r = onSetMargin(product.code, m); setDone(r ? `✓ Marge: ${m == null ? "celle de la catégorie" : Math.round(m * 100) + " %"} · vente ${money(r.sell)}` : "Mise à jour impossible"); }} />}
       {isUp && !isRingProduct(product) && (
         <div style={{ background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 10, padding: 10, marginBottom: 14, fontSize: 13 }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>🔘 Bagues UPONOR comprises</div>
@@ -158,7 +183,7 @@ function SupplierBody({ C, sup, products, onClose }) {
 }
 
 // Monté une seule fois (App.js): écoute « open-product-sheet » envoyé par n'importe quel item cliqué
-export default function SheetHost({ C, products, onAdd, onUpdateCost, onSetRings }) {
+export default function SheetHost({ C, products, onAdd, onUpdateCost, onSetRings, onSetMargin, catMargin }) {
   const [sheet, setSheet] = useState(null); // { code } | { sup }
   const index = useSupplierIndex(!!sheet, products);
   useEffect(() => {
@@ -182,7 +207,7 @@ export default function SheetHost({ C, products, onAdd, onUpdateCost, onSetRings
   if (sheet.code) {
     const product = products[sheet.code];
     if (!product) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Produit introuvable (#{sheet.code}).</div></Shell>;
-    return <Shell C={C} onClose={close}><ProductBody key={product.code} C={C} product={product} products={products} index={index} onClose={close} onAdd={onAdd} onUpdateCost={onUpdateCost} onSetRings={onSetRings} /></Shell>;
+    return <Shell C={C} onClose={close}><ProductBody key={product.code} C={C} product={product} products={products} index={index} onClose={close} onAdd={onAdd} onUpdateCost={onUpdateCost} onSetRings={onSetRings} onSetMargin={onSetMargin} catMargin={catMargin} /></Shell>;
   }
   if (sheet.loading) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Chargement…</div></Shell>;
   if (sheet.missing) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Cet item fournisseur n'est plus dans le catalogue.</div></Shell>;
