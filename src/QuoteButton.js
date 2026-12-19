@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from "react";
 import { getWho } from "./Identity";
 
+const isLabor = (p) => [1251, 1252, "1251", "1252"].includes(p.code) || /plombier seul|equipe de 2|équipe de 2|main.d.?(oe|œ)uvre/i.test(p.name || "");
 const TPS = 0.05, TVQ = 0.09975;
 const money = (n) => (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("fr-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " $";
 const dFr = (iso) => (iso ? new Date(iso).toLocaleDateString("fr-CA", { day: "numeric", month: "short" }) : "");
@@ -20,7 +21,7 @@ export default function QuoteButton({ C, items, margeBonus, clientName, jobAddre
     return () => { off = true; };
   }, [entryId]);
 
-  const lines = (items || []).map((i) => ({ name: i.product.name, dim: i.product.dim || "", qty: i.qty, price: Math.round(i.product.sell * (1 + (margeBonus || 0)) * 100) / 100 }));
+  const lines = (items || []).map((i) => ({ name: i.product.name, dim: i.product.dim || "", qty: i.qty, price: Math.round(i.product.sell * (1 + (margeBonus || 0)) * 100) / 100, lab: isLabor(i.product) }));
   const sub = lines.reduce((s, l) => s + l.qty * l.price, 0);
   const total = sub * (1 + TPS + TVQ);
 
@@ -29,13 +30,15 @@ export default function QuoteButton({ C, items, margeBonus, clientName, jobAddre
     const email = window.prompt("Courriel du client pour la soumission :", (event && event.clientEmail) || (st && st.clientEmail) || "");
     if (!email) return;
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { alert("Courriel invalide"); return; }
+    const hasLab = lines.some((l) => l.lab) && lines.some((l) => !l.lab);
+    const split = hasLab && window.confirm("Séparer le montant main-d'œuvre et le montant matériaux pour ce client ?\n\nOK = oui, séparer · Annuler = total seulement.\n(Le client ne voit jamais le prix de chaque item.)");
     const who = clientName || (event && (event.clientName || event.title)) || "";
-    if (!window.confirm(`Envoyer la soumission à ${email.trim()} ?\n\n${lines.length} item(s) · Total ${money(total)} taxes incluses\nValide 30 jours. Le client pourra l'accepter en ligne.`)) return;
+    if (!window.confirm(`Envoyer la soumission à ${email.trim()} ?\n\n${lines.length} item(s) · Total ${money(total)} taxes incluses\n${split ? "Main-d'œuvre et matériaux séparés.\n" : "Total seulement (pas de prix par item).\n"}Valide 30 jours. Le client pourra l'accepter en ligne.`)) return;
     setBusy(true);
     try {
       const r = await fetch("/api/send-agreement?quote=1", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientEmail: email.trim(), clientName: who, address: jobAddress || (event && event.address) || "", jobDesc: jobDesc || "", items: lines, entryId: entryId || "", eventId: (event && event.id) || "", by: getWho() }),
+        body: JSON.stringify({ clientEmail: email.trim(), clientName: who, address: jobAddress || (event && event.address) || "", jobDesc: jobDesc || "", items: lines, split, entryId: entryId || "", eventId: (event && event.id) || "", by: getWho() }),
       });
       const d = await r.json().catch(() => ({}));
       if (r.ok && d.ok) { setSt({ status: "sent", sentAt: new Date().toISOString(), clientEmail: email.trim(), total: d.total }); alert("Soumission envoyée à " + email.trim() + ". Tu recevras une notification si le client l'accepte."); }

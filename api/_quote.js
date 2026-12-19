@@ -26,10 +26,14 @@ const mailer = () => {
   return nodemailer.createTransport({ service: 'gmail', auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD } });
 };
 
+// Le client ne voit PAS le prix de chaque item (choix de Bibe, 19 déc. 2026): quantité + description seulement,
+// puis les totaux en bas. Option « split » (choisie par Bibe pour certains clients): main-d'œuvre et matériaux séparés.
 function itemsTable(q) {
-  const rows = q.items.map((i) => `<tr><td style="padding:8px;border-bottom:1px solid #eee;text-align:center">${esc(i.qty)}</td><td style="padding:8px;border-bottom:1px solid #eee">${esc(i.name)}${i.dim && i.dim !== 'n/a' ? ` <span style="color:#777">(${esc(i.dim)})</span>` : ''}</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap">${money(i.price)}</td><td style="padding:8px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap">${money(i.qty * i.price)}</td></tr>`).join('');
-  const tot = (l, v, b) => `<tr><td colspan="3" style="padding:6px 8px;text-align:right;${b ? 'font-weight:700;font-size:16px' : 'color:#555'}">${l}</td><td style="padding:6px 8px;text-align:right;white-space:nowrap;${b ? 'font-weight:700;font-size:16px' : ''}">${money(v)}</td></tr>`;
-  return `<table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="background:#0d47a1;color:#fff"><th style="padding:8px">Qté</th><th style="padding:8px;text-align:left">Description</th><th style="padding:8px;text-align:right">Prix</th><th style="padding:8px;text-align:right">Total</th></tr></thead><tbody>${rows}</tbody><tfoot>${tot('Sous-total', q.subtotal)}${tot('TPS (5 %)', q.tps)}${tot('TVQ (9,975 %)', q.tvq)}${tot('TOTAL', q.total, true)}</tfoot></table>`;
+  const rows = q.items.map((i) => `<tr><td style="padding:8px;border-bottom:1px solid #eee;text-align:center;width:60px">${esc(i.qty)}</td><td style="padding:8px;border-bottom:1px solid #eee">${esc(i.name)}${i.dim && i.dim !== 'n/a' ? ` <span style="color:#777">(${esc(i.dim)})</span>` : ''}</td></tr>`).join('');
+  const tot = (l, v, b) => `<tr><td style="padding:6px 8px;text-align:right;${b ? 'font-weight:700;font-size:16px' : 'color:#555'}">${l}</td><td style="padding:6px 8px;text-align:right;white-space:nowrap;width:130px;${b ? 'font-weight:700;font-size:16px' : ''}">${money(v)}</td></tr>`;
+  const split = q.split ? tot('Main-d’œuvre', q.labor) + tot('Matériaux', q.material) : '';
+  return `<table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="background:#0d47a1;color:#fff"><th style="padding:8px">Qté</th><th style="padding:8px;text-align:left">Description</th></tr></thead><tbody>${rows}</tbody></table>
+<table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:10px;border-top:2px solid #0d47a1">${split}${tot('Sous-total', q.subtotal)}${tot('TPS (5 %)', q.tps)}${tot('TVQ (9,975 %)', q.tvq)}${tot('TOTAL', q.total, true)}</table>`;
 }
 
 function infoBlock(q) {
@@ -58,17 +62,18 @@ ${!accepted && !expired ? `<script>document.getElementById('ok').onclick=async f
 export async function createQuote(redis, body) {
   const email = String(body.clientEmail || '').trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { status: 400, error: 'Courriel invalide' };
-  const items = (Array.isArray(body.items) ? body.items : []).map((i) => ({ name: String(i.name || '').slice(0, 200), dim: String(i.dim || '').slice(0, 40), qty: Number(i.qty) || 0, price: r2(i.price) })).filter((i) => i.qty > 0 && i.name);
+  const items = (Array.isArray(body.items) ? body.items : []).map((i) => ({ name: String(i.name || '').slice(0, 200), dim: String(i.dim || '').slice(0, 40), qty: Number(i.qty) || 0, price: r2(i.price), lab: !!i.lab })).filter((i) => i.qty > 0 && i.name);
   if (!items.length) return { status: 400, error: 'La liste est vide' };
   const subtotal = r2(items.reduce((s, i) => s + i.qty * i.price, 0));
   const tps = r2(subtotal * TPS), tvq = r2(subtotal * TVQ);
+  const labor = r2(items.filter((i) => i.lab).reduce((s, i) => s + i.qty * i.price, 0));
   const now = new Date();
   const token = crypto.randomBytes(18).toString('hex');
   const q = {
     token, entryId: String(body.entryId || ''), eventId: String(body.eventId || ''),
     clientName: String(body.clientName || '').slice(0, 120), clientEmail: email,
     address: String(body.address || '').slice(0, 200), jobDesc: String(body.jobDesc || '').slice(0, 500),
-    items, subtotal, tps, tvq, total: r2(subtotal + tps + tvq),
+    items, subtotal, tps, tvq, split: !!body.split, labor, material: r2(subtotal - labor), total: r2(subtotal + tps + tvq),
     status: 'sent', sentAt: now.toISOString(), expires: new Date(now.getTime() + VALID_DAYS * 86400000).toISOString(), by: String(body.by || ''),
   };
   const t = mailer();
