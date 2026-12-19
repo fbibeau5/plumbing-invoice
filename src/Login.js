@@ -184,7 +184,7 @@ export function AccountMenu({ C, onClose, onLogout }) {
             {!u.me && <button onClick={() => reset(u)} style={{ fontSize: 12, padding: "4px 8px", borderRadius: 6, border: `1px solid ${C.border}`, background: C.inputBg, color: C.text, cursor: "pointer" }}>Réinitialiser</button>}
           </div>
         ))}
-        {users && users.length < 2 && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 6 }}>Place libre: l'autre personne crée son compte avec son nom et l'ancien mot de passe commun.</div>}
+        {users && users.length < 3 && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 6 }}>Place libre: l'autre personne crée son compte avec son nom et l'ancien mot de passe commun.</div>}
         <button onClick={() => { setChg((v) => !v); setNpMsg(""); }} style={{ width: "100%", marginTop: 12, padding: 9, borderRadius: 8, border: `1px solid ${C.border}`, background: C.inputBg, color: C.text, fontWeight: 600, cursor: "pointer" }}>🔑 Changer mon mot de passe</button>
         {chg && (
           <div style={{ marginTop: 4 }}>

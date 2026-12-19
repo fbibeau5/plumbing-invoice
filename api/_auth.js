@@ -12,7 +12,7 @@ const COOKIE = 'plomb_session';
 const MAX_AGE = 30 * 24 * 60 * 60; // secondes
 const TWO_FA_MS = 7 * 24 * 3600 * 1000;
 const USERS_KEY = 'plomb_users_v1';
-const MAX_USERS = 2;
+const MAX_USERS = 3; // Bibe, son associé + une place de secours (ex. « Bibe Mac » pour le laptop)
 const ISSUER = 'Plomberie Révolution';
 
 const secretKey = () => {
