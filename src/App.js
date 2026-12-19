@@ -339,7 +339,7 @@ export default function App() {
   const bonusAmount = subtotalBase * margeBonus;
   // Bonification (+) ou rabais (−) de marge sur la liste: prix × (1 + margeBonus)
   const bonusLabel = (b) => b > 0 ? `📈 Marge +${Math.round(b * 100)}%` : `📉 Rabais ${Math.round(b * 100)}%`.replace('-', '−');
-  const bonusBtn = (pct, compact) => {
+  const bonusBtn = (pct, compact, zeroLabel = 'Aucune') => {
     const on = Math.abs(margeBonus - pct / 100) < 1e-9;
     const col = pct > 0 ? '#16a34a' : '#dc2626';
     return (
@@ -348,7 +348,7 @@ export default function App() {
           background: on && pct !== 0 ? col : C.inputBg, border: `2px solid ${on && pct !== 0 ? col : C.border}`,
           borderRadius: compact ? 6 : 8, color: on && pct !== 0 ? 'white' : (pct < 0 ? col : C.textMuted),
           cursor: 'pointer', fontFamily: 'inherit', fontSize: compact ? 13 : 14, fontWeight: 700 }}>
-        {pct === 0 ? (compact ? '—' : 'Aucune') : pct > 0 ? `+${pct}%` : `−${-pct}%`}
+        {pct === 0 ? (compact ? '—' : zeroLabel) : pct > 0 ? `+${pct}%` : `−${-pct}%`}
       </button>
     );
   };
@@ -1699,7 +1699,7 @@ export default function App() {
                 </div>
                 <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, margin: '12px 0 8px', textTransform: 'uppercase', letterSpacing: 1 }}>📉 Rabais de marge</div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {[-5, -10, -15, -20].map(pct => bonusBtn(pct, false))}
+                  {[0, -5, -10, -15, -20].map(pct => bonusBtn(pct, false, 'Aucun'))}
                 </div>
               </div>
 
@@ -2550,7 +2550,7 @@ export default function App() {
                 <span style={{ fontSize: 12, fontWeight: 700, color: C.textMuted, whiteSpace: "nowrap" }}>📈 Marge :</span>
                 {[0, 5, 10, 15, 20].map(pct => bonusBtn(pct, true))}
                 <span style={{ width: 1, alignSelf: "stretch", background: C.border, margin: "0 2px" }} />
-                {[-5, -10, -15, -20].map(pct => bonusBtn(pct, true))}
+                {[0, -5, -10, -15, -20].map(pct => bonusBtn(pct, true))}
               </div>
               <button onClick={() => setTab("catalog")} style={{ padding: "10px 20px", background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 6, color: C.textMuted, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
                 + Ajouter depuis catalogue
