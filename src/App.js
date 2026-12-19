@@ -29,6 +29,7 @@ import EventExtras from "./EventExtras";
 import CatalogueFournisseurs from "./CatalogueFournisseurs";
 import Login, { AccountMenu } from "./Login";
 import { ringInfo, ringPrices } from "./rings";
+import { currentLists, supersededIds, headOf, verOf, chainOf } from "./listVersions";
 import { CatalogSections, SharedSearch, SupplierGroup, searchSupplierRows, wordsOf, hasAllWords } from "./CatalogSections";
 // Brouillon de la liste en cours (sauvegarde automatique sur l'appareil): restauré au démarrage, effacé par « Nouvelle facture »
 const DRAFT_KEY = 'invoiceDraft_v1';
@@ -280,6 +281,7 @@ export default function App() {
   const [pendingReview, setPendingReview] = useState([]); // items needing user selection
   const [invoiceEventId, setInvoiceEventId] = useState(() => (draft0 && draft0.invoiceEventId) || ''); // rendez-vous auquel la liste de matériel est ajoutée
   const [priceFrozen, setPriceFrozen] = useState(() => !!(draft0 && draft0.priceFrozen)); // « Garder les anciens prix » d'une liste rouverte
+  const versionBaseRef = useRef((draft0 && draft0.versionBase) || null); // liste rouverte: { id } de la version d'origine (jamais modifiée)
   const [priceNote, setPriceNote] = useState(null); // { n, old, now, items } prix mis à jour à la réouverture d'une liste
   const [invoiceEditId, setInvoiceEditId] = useState(() => (draft0 && draft0.invoiceEditId) || null); // liste rouverte depuis un rendez-vous: « Sauvegarder » la met à jour au lieu d'en créer une autre
   const [invoiceEntryId, setInvoiceEntryId] = useState(() => (draft0 && draft0.invoiceEntryId) || null); // dernière sauvegarde (historique) de la liste en cours
@@ -307,7 +309,7 @@ export default function App() {
   const [margeBonus, setMargeBonus] = useState(() => (draft0 && draft0.margeBonus) || 0); // 0 | 0.05 | 0.10 | 0.15 | 0.20
   React.useEffect(() => { // sauvegarde automatique de la liste en cours
     try {
-      if (invoiceItems.length) localStorage.setItem(DRAFT_KEY, JSON.stringify({ items: invoiceItems, clientName, jobAddress, jobDesc, invoiceNum, margeBonus, invoiceEventId, invoiceEntryId, invoiceEditId, priceFrozen, at: Date.now() }));
+      if (invoiceItems.length) localStorage.setItem(DRAFT_KEY, JSON.stringify({ items: invoiceItems, clientName, jobAddress, jobDesc, invoiceNum, margeBonus, invoiceEventId, invoiceEntryId, invoiceEditId, priceFrozen, versionBase: versionBaseRef.current, at: Date.now() }));
       else localStorage.removeItem(DRAFT_KEY);
     } catch (e) { /* stockage plein ou refusé: tant pis */ }
   }, [invoiceItems, clientName, jobAddress, jobDesc, invoiceNum, margeBonus, invoiceEventId, invoiceEntryId, invoiceEditId, priceFrozen]);
@@ -399,9 +401,15 @@ export default function App() {
     if (ev && ev.invoiced) { setPriceNote(null); return; }
     const next = items.map(livePrice);
     const n = next.filter((x, k) => x !== items[k]).length;
-    setPriceNote(n ? { n, old: listSub(items, entry.margeBonus), now: listSub(next, entry.margeBonus), items } : null);
+    setPriceNote(n ? { n, old: listSub(items, entry.margeBonus), now: listSub(next, entry.margeBonus), items, baseId: entry.id } : null);
   };
-  const keepOldPrices = () => { if (!priceNote) return; setPriceFrozen(true); setInvoiceItems(priceNote.items); setPriceNote(null); };
+  const keepOldPrices = () => {
+    if (!priceNote) return;
+    // Une version a déjà été créée avec les nouveaux prix: on la retire, l'originale redevient la liste ouverte
+    const cur = invoiceEntryId && listHistoryRef.current.find(e => e.id === invoiceEntryId);
+    if (cur && cur.prevId && priceNote.baseId === cur.prevId) { deleteFromHistory(cur.id); setInvoiceEntryId(null); setInvoiceEditId(null); versionBaseRef.current = { id: cur.prevId }; }
+    setPriceFrozen(true); setInvoiceItems(priceNote.items); setPriceNote(null);
+  };
   const useCurrentPrices = () => { setPriceFrozen(false); setPriceNote(null); };
   const priceBanner = () => {
     const money2 = (v) => (Number(v) || 0).toLocaleString('fr-CA', { style: 'currency', currency: 'CAD' });
@@ -510,6 +518,9 @@ export default function App() {
       margeBonus: bonus,
       ...(eventId ? { eventId } : {}),
     };
+    // Liste rouverte depuis une sauvegarde: la nouvelle sauvegarde devient la version suivante (l'originale ne change jamais)
+    const base = versionBaseRef.current && headOf(listHistoryRef.current, listHistoryRef.current.find(e => e.id === versionBaseRef.current.id) || versionBaseRef.current);
+    if (base) { entry.ver = verOf(base) + 1; entry.prevId = base.id; versionBaseRef.current = null; setInvoiceEditId(entry.id); }
     setInvoiceEntryId(entry.id);
     const updated = [entry, ...listHistory]; // pas de limite
     setListHistory(updated);
@@ -529,6 +540,8 @@ export default function App() {
       const sub = invoiceItems.reduce((sum, i) => sum + i.qty * i.product.sell, 0) * (1 + margeBonus);
       updateHistoryEntry(editId, { items: invoiceItems, clientName, jobDesc, invoiceNum, subtotal: sub, total: sub * (1 + TPS + TVQ), margeBonus, eventId: invoiceEventId || '', updatedAt: new Date().toISOString() });
       refreshJobCosts();
+    } else if (versionBaseRef.current && sameItemsAs(listHistory.find(e => e.id === versionBaseRef.current.id))) {
+      // rouverte sans aucun changement: déjà sauvegardée telle quelle, pas de nouvelle version
     } else {
       const auto = invoiceEventId ? '' : autoMatchEvent();
       if (auto) setInvoiceEventId(auto);
@@ -602,21 +615,25 @@ export default function App() {
     setInvoiceSaved(false);
     setPendingReview([]);
     setInvoiceEventId(entry.eventId || '');
-    setInvoiceEntryId(entry.id);
-    setInvoiceEditId(entry.id);
+    versionBaseRef.current = { id: entry.id }; // l'originale reste intacte: une modification crée la version suivante
+    setInvoiceEntryId(null);
+    setInvoiceEditId(null);
     setTab('invoice');
   };
-  const saveAsNewCopy = () => { setPriceFrozen(false); setPriceNote(null); setInvoiceEditId(null); setInvoiceEntryId(null); setInvoiceEventId(''); setInvoiceSaved(false); };
+  const saveAsNewCopy = () => { versionBaseRef.current = null; setPriceFrozen(false); setPriceNote(null); setInvoiceEditId(null); setInvoiceEntryId(null); setInvoiceEventId(''); setInvoiceSaved(false); };
 
   // Bouton « ➕ Nouvelle liste de matériel » dans un rendez-vous: la prochaine liste (Notes → Analyser) y sera reliée d'office
   const pendingLinkRef = useRef(null);
   // La liste en cours est-elle identique à sa sauvegarde dans l'historique? (alors rien à perdre en la remplaçant)
   const sameAsEntry = (entry) => !!entry && JSON.stringify(entry.items || []) === JSON.stringify(invoiceItems) && (entry.margeBonus || 0) === margeBonus && (entry.clientName || '') === clientName && (entry.jobDesc || '') === jobDesc && (entry.invoiceNum || '') === invoiceNum && (entry.eventId || '') === (invoiceEventId || '');
-  const currentListIsSaved = () => sameAsEntry(invoiceEntryId ? listHistory.find(e => e.id === invoiceEntryId) : null);
+  // Même matériel et mêmes prix qu'une sauvegarde (sert à ne pas créer de nouvelle version d'une liste rouverte sans changement)
+  const sameItemsAs = (entry) => !!entry && JSON.stringify(entry.items || []) === JSON.stringify(invoiceItems) && (entry.margeBonus || 0) === margeBonus;
+  const currentListIsSaved = () => sameAsEntry(invoiceEntryId ? listHistory.find(e => e.id === invoiceEntryId) : null) || (!invoiceEntryId && !!versionBaseRef.current && sameItemsAs(listHistory.find(e => e.id === versionBaseRef.current.id)));
   // Doublons: deux listes d'un même rendez-vous avec exactement le même contenu → on garde une seule (jamais une liste déjà déduite du stock)
   React.useEffect(() => {
     const groups = {};
-    listHistory.forEach(e => { if (e && e.eventId && (e.items || []).length) { const k = [e.eventId, e.clientName || '', e.margeBonus || 0, JSON.stringify(e.items)].join('|'); (groups[k] = groups[k] || []).push(e); } });
+    const inChain = supersededIds(listHistory);
+    listHistory.forEach(e => { if (e && e.eventId && (e.items || []).length && !e.prevId && !inChain.has(e.id)) { const k = [e.eventId, e.clientName || '', e.margeBonus || 0, JSON.stringify(e.items)].join('|'); (groups[k] = groups[k] || []).push(e); } });
     const dups = Object.values(groups).filter(g => g.length > 1);
     if (!dups.length) return;
     const t = setTimeout(async () => {
@@ -638,9 +655,11 @@ export default function App() {
   }, [listHistory]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sauvegarde automatique d'une liste reliée à un rendez-vous (elle apparaît dans le rendez-vous sans appuyer sur « Sauvegarder »)
   const listHistoryRef = useRef(listHistory); listHistoryRef.current = listHistory;
+  const liveHistory = React.useMemo(() => currentLists(listHistory), [listHistory]); // dernières versions seulement
   React.useEffect(() => {
     if (!invoiceEventId || invoiceItems.length === 0) return;
     const t = setTimeout(() => {
+      if (!invoiceEntryId && versionBaseRef.current && sameItemsAs(listHistoryRef.current.find(e => e.id === versionBaseRef.current.id))) return; // rouverte sans changement: pas de nouvelle version
       if (!invoiceEntryId) { saveToHistory(invoiceItems, clientName, jobDesc, invoiceNum, margeBonus, invoiceEventId); refreshJobCosts(); return; }
       const entry = listHistoryRef.current.find(e => e.id === invoiceEntryId);
       if (!entry || sameAsEntry(entry)) return;
@@ -652,7 +671,7 @@ export default function App() {
   }, [invoiceItems, clientName, jobDesc, invoiceNum, margeBonus, invoiceEventId, invoiceEntryId]); // eslint-disable-line react-hooks/exhaustive-deps
   const newListForEvent = (ev) => {
     if (invoiceItems.length > 0 && !currentListIsSaved() && !window.confirm('La liste en cours n\'est pas sauvegardée. La remplacer par une nouvelle liste pour ce rendez-vous?')) return;
-    setInvoiceItems([]); setPendingReview([]); setInvoiceSaved(false); setMargeBonus(0); setJobDesc(''); setInvoiceNum('001'); setPriceFrozen(false); setPriceNote(null);
+    setInvoiceItems([]); setPendingReview([]); setInvoiceSaved(false); setMargeBonus(0); setJobDesc(''); setInvoiceNum('001'); setPriceFrozen(false); setPriceNote(null); versionBaseRef.current = null;
     setClientName(ev.clientName || ''); setJobAddress(ev.address || '');
     pendingLinkRef.current = { id: ev.id, at: Date.now() };
     setInvoiceEventId(ev.id); setInvoiceEntryId(null); setInvoiceEditId(null);
@@ -680,8 +699,9 @@ export default function App() {
     setInvoiceSaved(false);
     setPendingReview([]);
     setInvoiceEventId(entry.eventId || (ev && ev.id) || '');
-    setInvoiceEntryId(entry.id);
-    setInvoiceEditId(entry.id);
+    versionBaseRef.current = { id: entry.id };
+    setInvoiceEntryId(null);
+    setInvoiceEditId(null);
     setTab('invoice');
   };
 
@@ -1648,7 +1668,7 @@ export default function App() {
                   🛒 Liste d'achats
                 </button>
                 {invoiceItems.length > 0 && (
-                  <button onClick={() => { if (window.confirm('Effacer la liste actuelle et commencer une nouvelle facture?')) { setInvoiceItems([]); setClientName(''); setJobAddress(''); setJobDesc(''); setInvoiceNum('001'); setMargeBonus(0); setInvoiceSaved(false); setInvoiceEventId(''); setInvoiceEntryId(null); setInvoiceEditId(null); setPriceFrozen(false); setPriceNote(null); setTab('parse'); } }} style={{ padding: 12, background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 10, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, touchAction: 'manipulation' }}>
+                  <button onClick={() => { if (window.confirm('Effacer la liste actuelle et commencer une nouvelle facture?')) { setInvoiceItems([]); setClientName(''); setJobAddress(''); setJobDesc(''); setInvoiceNum('001'); setMargeBonus(0); setInvoiceSaved(false); setInvoiceEventId(''); setInvoiceEntryId(null); setInvoiceEditId(null); setPriceFrozen(false); setPriceNote(null); versionBaseRef.current = null; setTab('parse'); } }} style={{ padding: 12, background: 'transparent', border: `1px solid ${C.border}`, borderRadius: 10, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, touchAction: 'manipulation' }}>
                     🗑️ Nouvelle facture
                   </button>
                 )}
@@ -1843,7 +1863,7 @@ export default function App() {
 {/* Vue */}
                 <TodayCard C={C} events={listSchedule} today={today} onOpen={openEventDay} onGoStock={() => setTab('stock')} />
                 <OrderList C={C} />
-                <ToInvoice C={C} events={listSchedule} today={today} history={listHistory} products={{ ...PRODUCTS, ...customProducts }} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
+                <ToInvoice C={C} events={listSchedule} today={today} history={liveHistory} products={{ ...PRODUCTS, ...customProducts }} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
                   {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ flex:1, padding:'8px 4px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
                 </div>
@@ -1920,7 +1940,7 @@ export default function App() {
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       <MatAlerts ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} /><TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
-<JobCosts ev={ev} C={C} history={listHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} onDeleteList={deleteListFromEvent} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
+<JobCosts ev={ev} C={C} history={liveHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} onDeleteList={deleteListFromEvent} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
                         </div>
                         <div style={{ display:'flex', flexDirection:'column', alignItems:'flex-end', gap:6 }}>
                           {typeOf(ev) && <span style={{ fontSize:11, fontWeight:700, color:'white', background:typeOf(ev).color, borderRadius:4, padding:'2px 7px' }}>{typeOf(ev).label}</span>}
@@ -2044,7 +2064,8 @@ export default function App() {
                               <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 3 }}>🔗 Chantier du calendrier</div>
                               <EventSelect C={C} events={listSchedule} value={entry.eventId} onChange={(v) => { updateHistoryEntry(entry.id, { eventId: v }); refreshJobCosts(); }} style={{ width: '100%', boxSizing: 'border-box', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: '8px 10px', color: C.text, fontFamily: 'inherit', fontSize: 13 }} />
                             </div>
-                            <StockDeduct C={C} entry={entry} moves={stockMoves} onChanged={loadStockMoves} />
+                            {(() => { const ch = chainOf(listHistory, entry); if (ch.length < 2) return null; const head = ch[ch.length - 1]; return <div style={{ marginBottom: 8, fontSize: 12, fontWeight: 700, color: head.id === entry.id ? '#7c3aed' : C.textMuted }}>{head.id === entry.id ? `🔖 V${verOf(entry)}: version à jour` : `🔖 V${verOf(entry)}: ancienne version, remplacée par V${verOf(head)} (jamais modifiée)`}</div>; })()}
+                            <StockDeduct C={C} entry={entry} history={listHistory} moves={stockMoves} onChanged={loadStockMoves} />
                             <div style={{ display: 'flex', gap: 8 }}>
                               <button onClick={() => loadFromHistory(entry)} style={{ flex: 1, padding: '10px', background: C.accent, border: 'none', borderRadius: 8, color: 'white', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 700, touchAction: 'manipulation' }}>
                                 ↩ Charger
@@ -2088,7 +2109,7 @@ export default function App() {
                     </div>
                   );
                 })}
-                <Palmares C={C} history={listHistory} />
+                <Palmares C={C} history={liveHistory} />
               </div>
             );
           })()}
@@ -2498,7 +2519,7 @@ export default function App() {
                 🛒 Liste d'achats
               </button>
               {invoiceItems.length > 0 && (
-                <button onClick={() => { if (window.confirm('Effacer la liste actuelle et commencer une nouvelle facture?')) { setInvoiceItems([]); setClientName(''); setJobAddress(''); setJobDesc(''); setInvoiceNum('001'); setMargeBonus(0); setInvoiceSaved(false); setInvoiceEventId(''); setInvoiceEntryId(null); setInvoiceEditId(null); setPriceFrozen(false); setPriceNote(null); setTab('parse'); } }} style={{ padding: "10px 16px", background: "transparent", border: `1px solid ${C.border}`, borderRadius: 6, color: C.textMuted, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
+                <button onClick={() => { if (window.confirm('Effacer la liste actuelle et commencer une nouvelle facture?')) { setInvoiceItems([]); setClientName(''); setJobAddress(''); setJobDesc(''); setInvoiceNum('001'); setMargeBonus(0); setInvoiceSaved(false); setInvoiceEventId(''); setInvoiceEntryId(null); setInvoiceEditId(null); setPriceFrozen(false); setPriceNote(null); versionBaseRef.current = null; setTab('parse'); } }} style={{ padding: "10px 16px", background: "transparent", border: `1px solid ${C.border}`, borderRadius: 6, color: C.textMuted, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
                   🗑️ Nouvelle facture
                 </button>
               )}
@@ -2528,7 +2549,7 @@ export default function App() {
                 </div>
                 <TodayCard C={C} events={listSchedule} today={today} onOpen={openEventDay} onGoStock={() => setTab('stock')} />
                 <OrderList C={C} />
-                <ToInvoice C={C} events={listSchedule} today={today} history={listHistory} products={{ ...PRODUCTS, ...customProducts }} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
+                <ToInvoice C={C} events={listSchedule} today={today} history={liveHistory} products={{ ...PRODUCTS, ...customProducts }} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
                   {[['grille','📅 Grille'],['liste','📋 Liste'],['journal','🕘 Journal']].map(([id,l]) => <button key={id} onClick={() => { setCalView(id); setSelectedDay(null); }} style={{ padding:'8px 16px', fontSize:13, fontFamily:'inherit', cursor:'pointer', borderRadius:8, border:`1px solid ${C.border}`, background: calView===id ? C.accent : C.inputBg, color: calView===id ? 'white' : C.text }}>{l}</button>)}
                 </div>
@@ -2589,7 +2610,7 @@ export default function App() {
                           {ev.notes && <div style={{ fontSize:12, color:C.textMuted, marginTop:4, fontStyle:'italic', overflowWrap:'anywhere' }}>{ev.notes}</div>}
                       <EventExtras ev={ev} C={C} />
                       <MatAlerts ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} /><TimeClock ev={ev} C={C} onUpdate={(f) => updateScheduleEvent(ev.id, f)} onLeave={leaveSite} />
-<JobCosts ev={ev} C={C} history={listHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} onDeleteList={deleteListFromEvent} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
+<JobCosts ev={ev} C={C} history={liveHistory} onOpenList={(entry) => openListFromEvent(entry, ev)} onDeleteList={deleteListFromEvent} /><button onClick={(e) => { e.stopPropagation(); newListForEvent(ev); }} style={{ marginTop: 6, padding: '8px 10px', borderRadius: 8, border: `1px dashed ${C.border}`, background: 'transparent', color: C.textMuted, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit' }}>➕ Nouvelle liste de matériel</button>
                       {ev.signature && <div style={{ fontSize:11, color:'#16a34a', marginTop:4 }}>✅ Entente signée le {ev.signedAt ? new Date(ev.signedAt).toLocaleDateString('fr-CA') : ''}</div>}
                       <div style={{ display:'flex', gap:6, marginTop:10, flexWrap:'wrap' }}>
                         <button onClick={() => openEditEvent(ev)} style={{ flex:1, padding:'7px 0', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:6, color:C.text, fontSize:12, cursor:'pointer', fontFamily:'inherit' }}>✏️ Modifier</button>
@@ -2709,7 +2730,8 @@ export default function App() {
                             <div style={{ fontSize: 11, color: C.textMuted, marginBottom: 3 }}>🔗 Chantier du calendrier</div>
                             <EventSelect C={C} events={listSchedule} value={entry.eventId} onChange={(v) => { updateHistoryEntry(entry.id, { eventId: v }); refreshJobCosts(); }} style={{ width: '100%', boxSizing: 'border-box', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: '8px 10px', color: C.text, fontFamily: 'inherit', fontSize: 13 }} />
                           </div>
-                          <StockDeduct C={C} entry={entry} moves={stockMoves} onChanged={loadStockMoves} />
+                          {(() => { const ch = chainOf(listHistory, entry); if (ch.length < 2) return null; const head = ch[ch.length - 1]; return <div style={{ marginBottom: 8, fontSize: 12, fontWeight: 700, color: head.id === entry.id ? '#7c3aed' : C.textMuted }}>{head.id === entry.id ? `🔖 V${verOf(entry)}: version à jour` : `🔖 V${verOf(entry)}: ancienne version, remplacée par V${verOf(head)} (jamais modifiée)`}</div>; })()}
+                            <StockDeduct C={C} entry={entry} history={listHistory} moves={stockMoves} onChanged={loadStockMoves} />
                           <div style={{ display: 'flex', gap: 8 }}>
                             <button onClick={() => loadFromHistory(entry)} style={{ flex: 1, padding: "8px 14px", background: C.accent, border: "none", borderRadius: 6, color: "white", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700 }}>
                               ↩ Charger cette liste
@@ -3043,7 +3065,7 @@ export default function App() {
                   );
                 })()}
               </div>
-              <Palmares C={C} history={listHistory} />
+              <Palmares C={C} history={liveHistory} />
             </div>
           );
         })()}

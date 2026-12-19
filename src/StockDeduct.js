@@ -1,11 +1,12 @@
 import React, { useState } from "react";
+import { chainOf, verOf } from "./listVersions";
 
 // Bouton « Déduire du stock » d'une liste de matériel sauvegardée (Historique) reliée à un chantier.
 // Une seule sortie par liste; « Annuler la sortie » remet les quantités. Données: /api/catalog-data?stock=1
 const post = (body) =>
   fetch("/api/catalog-data?stock=1", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(async (r) => ({ ok: r.ok, data: await r.json().catch(() => ({})) }));
 
-export default function StockDeduct({ C, entry, moves, onChanged }) {
+export default function StockDeduct({ C, entry, history, moves, onChanged }) {
   const [busy, setBusy] = useState(false);
   const move = (moves || []).find((m) => m.ref === entry.id);
   const btn = { padding: "8px 10px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
@@ -39,6 +40,9 @@ export default function StockDeduct({ C, entry, moves, onChanged }) {
       </div>
     );
   }
+  // Une autre version de cette liste (V1, V2…) a déjà été déduite: pas de 2e sortie
+  const other = chainOf(history, entry).find((v) => v.id !== entry.id && (moves || []).some((m) => m.ref === v.id));
+  if (other) return <div style={{ marginBottom: 10, fontSize: 12, color: "#16a34a" }}>✅ Version V{verOf(other)} de cette liste déjà déduite du stock (pas de 2e sortie).</div>;
   if (!entry.eventId) return <div style={{ marginBottom: 10, fontSize: 11, color: C.textMuted }}>Relie cette liste à un chantier pour pouvoir la déduire du stock.</div>;
   return (
     <button onClick={deduct} disabled={busy} style={{ ...btn, width: "100%", marginBottom: 10, background: C.card, border: `1px solid ${C.accent}`, color: C.accent }}>

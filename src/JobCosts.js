@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { currentLists } from "./listVersions";
 import { workedMs, fmtDur } from "./TimeClock";
 
 // Suivi par chantier (chantier = un rendez-vous du calendrier).
@@ -53,7 +54,7 @@ export default function JobCosts({ ev, C, onOpenList, onDeleteList, history }) {
 
   if (!data) return null;
   const rcs = data.receipts.filter((r) => r.eventId === ev.id && r.status !== "pending");
-  const invs = (Array.isArray(history) ? history : data.history).filter((h) => h.eventId === ev.id); // history = copie locale de l'app (toujours à jour, même juste après une sauvegarde)
+  const invs = currentLists(Array.isArray(history) ? history : data.history).filter((h) => h.eventId === ev.id); // history = copie locale de l'app (toujours à jour, même juste après une sauvegarde)
   const mat = rcs.reduce((s, r) => s + receiptCost(r), 0);
   const billed = invs.reduce((s, h) => s + (h.subtotal || 0), 0);
   const hours = workedMs(ev);
@@ -73,7 +74,7 @@ export default function JobCosts({ ev, C, onOpenList, onDeleteList, history }) {
       {invs.length > 0 && onOpenList && [...invs].sort((a, b) => String(b.savedAt || "").localeCompare(String(a.savedAt || ""))).map((h) => (
         <div key={h.id} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6, padding: "6px 0", borderTop: `1px solid ${C.border}` }}>
           <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: C.text }}>
-            📋 Liste du {String(h.savedAt || "").slice(0, 10)}
+            📋 Liste du {String(h.savedAt || "").slice(0, 10)}{h.ver > 1 && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: "#7c3aed" }}>V{h.ver}</span>}
             <div style={{ fontSize: 11, color: C.textMuted }}>{(h.items || []).length} item{(h.items || []).length > 1 ? "s" : ""} · {money(h.subtotal)} avant taxes</div>
           </div>
           <button onClick={() => onOpenList(h)} style={{ padding: "8px 10px", borderRadius: 8, border: "none", background: C.accent, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>↩ Ouvrir / modifier</button>
