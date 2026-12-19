@@ -45,7 +45,8 @@ export function useSupplierIndex(active, catalog, ver = 0) {
 
 // Écart entre le coût du catalogue et le dernier prix payé (null si pas de données ou écart faible)
 export function gapOf(index, product) {
-  const refs = index && index[String(product.code)];
+  // it.ng = prix de ce fournisseur ignoré dans les alertes (« 🚫 Ignorer ce prix »): on prend le fournisseur suivant
+  const refs = index && (index[String(product.code)] || []).filter((r) => !r.it.ng);
   if (!refs || !refs.length || !(product.cost > 0)) return null;
   const last = refs[0].it;
   const pct = (last.p - product.cost) / product.cost;
@@ -129,6 +130,7 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
   const [notice, setNotice] = useState("");
   const [pick, setPick] = useState(null); // { code (produit remplacé), q }
   const [menu, setMenu] = useState(null); // code du produit dont le menu « Mauvais match » est ouvert
+  const [ngVer, setNgVer] = useState(0); // relance le calcul après « Ignorer ce prix » / « Rétablir »
   const rows = useMemo(() => {
     const out = [];
     for (const p of products || []) {
@@ -143,7 +145,25 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
       if (g) out.push({ p, g });
     }
     return out.sort((a, b) => Math.abs(b.g.pct) - Math.abs(a.g.pct));
-  }, [products, index, hidden, fixed]);
+  }, [products, index, hidden, fixed, ngVer]); // eslint-disable-line
+  // Prix ignorés (tous produits): pour pouvoir les rétablir
+  const ignoredRows = useMemo(() => {
+    const byCode = {};
+    (products || []).forEach((x) => { byCode[String(x.code)] = x; });
+    const out = [];
+    Object.keys(index || {}).forEach((code) => (index[code] || []).forEach((r) => { if (r.it.ng && byCode[code]) out.push({ p: byCode[code], r }); }));
+    return out;
+  }, [products, index, ngVer]); // eslint-disable-line
+  const setIgnore = async (p, r, on) => {
+    if (on && !window.confirm("Ne plus utiliser le prix de " + r.name + " pour « " + p.name + (p.dim ? " " + p.dim : "") + " » dans les alertes coût trop bas / trop haut ?\n\nFacture : « " + r.it.d + " » à " + money(r.it.p) + "\n\nLe prix d'un autre fournisseur sera utilisé s'il y en a un. Tu pourras le rétablir en bas de la page.")) return;
+    try {
+      const x = await fetch("/api/receipts-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "gapIgnore", slug: r.sl, k: r.it.k, on }) }).then((y) => y.json());
+      if (!x.ok) throw new Error(x.error || "Erreur");
+      r.it.ng = on ? true : undefined; // même objet que l'index chargé: les compteurs suivent
+      setNgVer((v) => v + 1);
+      setNotice(on ? "🚫 Prix de " + r.name + " ignoré pour « " + p.name + " »." : "↩ Prix de " + r.name + " rétabli pour « " + p.name + " ».");
+    } catch (e) { window.alert("Impossible : " + e.message); }
+  };
   const badMatch = async (p, g) => {
     if (!window.confirm("Mauvais match ?\n\nFacture fournisseur : « " + g.last.d + " » (" + g.refs[0].name + ")\nProduit du catalogue : « " + p.name + (p.dim ? " " + p.dim : "") + " »\n\nLe lien sera retiré et ne sera plus refait automatiquement.")) return;
     try {
@@ -248,6 +268,11 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
           📏 Prix au pied
         </button>
       )}
+      {!applied[p.code] && (
+        <button onClick={() => setIgnore(p, g.refs[0], true)} style={{ marginTop: 8, marginLeft: 8, padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.border, background: "transparent", color: C.textMuted, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+          🚫 Ignorer le prix de {g.refs[0].name}
+        </button>
+      )}
       {menu === p.code && !applied[p.code] && !(pick && pick.code === p.code) && !(form && form.code === p.code) && (
         <div style={{ marginTop: 8, padding: 10, border: "1px solid " + C.border, borderRadius: 8, background: C.inputBg }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: C.text, marginBottom: 8 }}>Que faire avec ce lien ?</div>
@@ -306,6 +331,18 @@ export function GapPage({ C, products, index, onUpdateCost, onCreateProduct, cat
           {list.length === 0 ? <div style={{ fontSize: 12, color: C.textMuted }}>Aucun.</div> : list.map((r) => card(r, color))}
         </div>
       ))}
+      {ignoredRows.length > 0 && (
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>🚫 Prix ignorés ({ignoredRows.length})</div>
+          <div style={{ fontSize: 11, color: C.textMuted, margin: "2px 0 8px" }}>Ces prix fournisseurs ne servent pas aux alertes (ils restent visibles dans la fiche du produit).</div>
+          {ignoredRows.map(({ p, r }) => (
+            <div key={p.code + "|" + r.sl + "|" + r.it.k} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, background: C.card, border: "1px solid " + C.border, borderRadius: 10, padding: "8px 12px", marginBottom: 6 }}>
+              <div style={{ fontSize: 12, color: C.text }}><b>{p.name}{p.dim ? " " + p.dim : ""}</b><div style={{ color: C.textMuted }}>{r.name} : {r.it.d} · {money(r.it.p)}</div></div>
+              <button onClick={() => setIgnore(p, r, false)} style={{ padding: "6px 10px", borderRadius: 8, border: "1px solid " + C.accent, background: "transparent", color: C.accent, fontSize: 12, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>↩ Rétablir</button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

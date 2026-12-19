@@ -170,6 +170,24 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, changed: n });
       }
 
+      if (action === 'gapIgnore') {
+        // « 🚫 Ignorer ce prix »: le prix de cet item fournisseur ne sert plus aux alertes d'écart de coût (it.ng)
+        const b = body || {};
+        const slug = String(b.slug || '').replace(/[^a-z0-9-]/g, '');
+        if (!slug || b.k === undefined) return res.status(400).json({ error: 'Item manquant' });
+        const key = 'plombinvoice_supplier_items_v1_' + slug;
+        const items = (await redis.get(key)) || [];
+        let n = 0;
+        for (const it of items) {
+          if (it.k !== b.k) continue;
+          if (b.on) it.ng = true; else delete it.ng;
+          n++;
+        }
+        if (!n) return res.status(404).json({ error: 'Item introuvable' });
+        await redis.set(key, items);
+        return res.status(200).json({ ok: true, changed: n });
+      }
+
       if (action === 'linkMatch') {
         // Relie un item fournisseur à un produit du catalogue (ex.: le produit qu'on vient de créer)
         const b = body || {};
