@@ -3,6 +3,8 @@ import { isAuthed } from './_auth.js';
 import { runNormalize, canonSupplier, loadCatalog } from './_normalize.js';
 import { runStatementsAuto } from './_statements.js';
 import { hdBatch } from './_hdref.js';
+// Recherche Home Depot de tout le catalogue ARRÊTÉE (demande de Bibe, 19 déc. 2026: quota CPU Vercel à 90 %). Remettre à false pour relancer.
+const HD_PAUSED = true;
 
 // Vérifie Gmail (lecture seule) tous les 2 jours, lit les factures PDF des fournisseurs
 // et les ajoute dans l'onglet Achats avec le statut « à vérifier ».
@@ -186,6 +188,7 @@ export default async function handler(req, res) {
   // Prix de référence Home Depot de tout le catalogue: ?hdall=1&chain=1 (se relance seul jusqu'à la fin).
   // Lancé par le bouton de l'onglet 🏠 Home Depot et chaque soir par la chaîne normalize (ne fait que les prix absents ou vieux de 30 jours).
   if (req.query && req.query.hdall) {
+    if (HD_PAUSED) return res.status(200).json({ hd: true, paused: true });
     try {
       const n = (parseInt(req.query.n, 10) || 0) + 1;
       const lock = await redis.set('plombinvoice_hd_lock_v1', String(Date.now()), { nx: true, ex: 65 });
@@ -229,7 +232,7 @@ export default async function handler(req, res) {
           }
         } catch (e) { console.error('statements error:', e.message); }
       }
-      if (n === 1 && req.query.chain && !req.query.auto && secret) {
+      if (n === 1 && req.query.chain && !req.query.auto && secret && !HD_PAUSED) {
         // Prix Home Depot: chaîne séparée (ne cherche que les prix absents ou vieux de 30 jours)
         const c = new AbortController();
         setTimeout(() => c.abort(), 2500);
