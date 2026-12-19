@@ -108,10 +108,10 @@ export const totpStep = (secret, code, lastStep = -1) => {
 };
 
 // ── Blocage après trop d'essais ratés ──────────────────────────────────────
-const WINDOW = 15 * 60, MAX_IP = 5, MAX_ALL = 30;
+const WINDOW = 15 * 60, MAX_IP = 10, MAX_ALL = 30; // le code à 6 chiffres protège aussi le compte
 const failKeys = (req) => {
   const ip = String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || 'inconnu').split(',')[0].trim();
-  return ['plomb_login_fail_ip_' + crypto.createHash('sha256').update(ip).digest('hex').slice(0, 16), 'plomb_login_fail_all'];
+  return ['plomb_login_fail2_ip_' + crypto.createHash('sha256').update(ip).digest('hex').slice(0, 16), 'plomb_login_fail2_all'];
 };
 const isLocked = async (redis, req) => {
   try { const [a, b] = await Promise.all(failKeys(req).map((k) => redis.get(k))); return Number(a || 0) >= MAX_IP || Number(b || 0) >= MAX_ALL; } catch (e) { return false; }
