@@ -24,9 +24,10 @@ export function useAllSupplierItems(active) {
     let dead = false;
     (async () => {
       try {
-        const sup = await fetch("/api/receipts-data?suppliers=1").then((r) => r.json());
+        const getJson = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); // panne: rien n'est gardé, on réessaie plus tard
+        const sup = await getJson("/api/receipts-data?suppliers=1");
         const parts = await Promise.all(Object.keys(sup).map((sl) =>
-          fetch("/api/receipts-data?items=" + encodeURIComponent(sl)).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : []).map((it) => ({ it, sl, name: (sup[sl] || {}).name || sl }))).catch(() => [])
+          getJson("/api/receipts-data?items=" + encodeURIComponent(sl)).then((d) => (Array.isArray(d) ? d : []).map((it) => ({ it, sl, name: (sup[sl] || {}).name || sl })))
         ));
         ALL_CACHE = parts.flat().filter((r) => r.it && r.it.p > 0);
         if (!dead) setRows(ALL_CACHE);

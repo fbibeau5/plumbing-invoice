@@ -5,17 +5,21 @@ const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency
 export const GAP = 0.05; // écart minimal (5 %) entre le coût du catalogue et le dernier prix payé
 
 // Charge (une fois) les items fournisseurs reconnus dans le catalogue Révolution: { "<code>": [{ sl, name, it }] }
-export function useSupplierIndex(active, catalog) {
+// ver: changer ce nombre force une relecture (ex. après avoir relié un item). En cas d'erreur (panne du serveur),
+// la liste vide n'est pas gardée: on réessaie à la prochaine ouverture (active false → true).
+export function useSupplierIndex(active, catalog, ver = 0) {
   const [data, setData] = useState(null);
+  const [okVer, setOkVer] = useState(null); // version chargée sans erreur
   useEffect(() => {
-    if (!active || data) return;
+    if (!active || okVer === ver) return;
     let dead = false;
     (async () => {
       try {
-        const sup = await fetch("/api/receipts-data?suppliers=1").then((r) => r.json());
+        const getJson = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+        const sup = await getJson("/api/receipts-data?suppliers=1");
         const parts = await Promise.all(
           Object.keys(sup).map((sl) =>
-            fetch("/api/receipts-data?items=" + encodeURIComponent(sl)).then((r) => r.json()).then((d) => (Array.isArray(d) ? d : []).map((it) => ({ it, sl, name: (sup[sl] || {}).name || sl }))).catch(() => [])
+            getJson("/api/receipts-data?items=" + encodeURIComponent(sl)).then((d) => (Array.isArray(d) ? d : []).map((it) => ({ it, sl, name: (sup[sl] || {}).name || sl })))
           )
         );
         const index = {};
@@ -31,11 +35,11 @@ export function useSupplierIndex(active, catalog) {
           index[k].forEach((r) => { if (!best[r.sl] || r.it.dt > best[r.sl].it.dt) best[r.sl] = r; });
           index[k] = Object.values(best).sort((a, b) => (b.it.dt > a.it.dt ? 1 : -1));
         }
-        if (!dead) setData(index);
-      } catch (e) { if (!dead) setData({}); }
+        if (!dead) { setData(index); setOkVer(ver); }
+      } catch (e) { if (!dead) setData((d) => d || {}); } // okVer inchangé → nouvel essai plus tard
     })();
     return () => { dead = true; };
-  }, [active, data]);
+  }, [active, ver, okVer]); // eslint-disable-line
   return data;
 }
 

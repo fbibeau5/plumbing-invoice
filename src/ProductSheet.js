@@ -4,6 +4,7 @@ import { useSupplierIndex } from "./SupplierRefs";
 import { SHEET_EVENT, openProductSheet } from "./sheetBus";
 import { explainTerms } from "./sizeGuard";
 import { HdRefRow } from "./hdRef";
+import LinkSuggest from "./LinkSuggest";
 import { ringInfo, ringDims, ringLabel, isRingProduct } from "./rings";
 
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
@@ -70,7 +71,7 @@ function MarginEdit({ C, product, fullCost, catM, onSet }) {
   );
 }
 
-function ProductBody({ C, product, products, index, onClose, onAdd, onUpdateCost, onSetRings, onSetMargin, catMargin }) {
+function ProductBody({ C, product, products, index, onReload, onClose, onAdd, onUpdateCost, onSetRings, onSetMargin, catMargin }) {
   const [done, setDone] = useState(null); // message après mise à jour du coût
   const applyCost = (r) => {
     const p = Math.round((Number(r.it.p) || 0) * 100) / 100;
@@ -136,6 +137,7 @@ function ProductBody({ C, product, products, index, onClose, onAdd, onUpdateCost
           </div>
         );
       })}
+      {refs && <LinkSuggest C={C} product={product} onLinked={onReload} />}
       {done && <div style={{ marginTop: 8, fontSize: 13, fontWeight: 700, color: "#16a34a" }}>{done}</div>}
       <HdRefRow C={C} product={product} onUseCost={onUpdateCost ? (p) => applyCost({ it: { p }, name: "Home Depot" }) : null} />
       {onAdd && (
@@ -185,7 +187,8 @@ function SupplierBody({ C, sup, products, onClose }) {
 // Monté une seule fois (App.js): écoute « open-product-sheet » envoyé par n'importe quel item cliqué
 export default function SheetHost({ C, products, onAdd, onUpdateCost, onSetRings, onSetMargin, catMargin }) {
   const [sheet, setSheet] = useState(null); // { code } | { sup }
-  const index = useSupplierIndex(!!sheet, products);
+  const [ver, setVer] = useState(0); // relecture après un lien fait dans la fiche
+  const index = useSupplierIndex(!!sheet, products, ver);
   useEffect(() => {
     const on = async (e) => {
       const d = e.detail || {};
@@ -207,7 +210,7 @@ export default function SheetHost({ C, products, onAdd, onUpdateCost, onSetRings
   if (sheet.code) {
     const product = products[sheet.code];
     if (!product) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Produit introuvable (#{sheet.code}).</div></Shell>;
-    return <Shell C={C} onClose={close}><ProductBody key={product.code} C={C} product={product} products={products} index={index} onClose={close} onAdd={onAdd} onUpdateCost={onUpdateCost} onSetRings={onSetRings} onSetMargin={onSetMargin} catMargin={catMargin} /></Shell>;
+    return <Shell C={C} onClose={close}><ProductBody key={product.code} C={C} product={product} products={products} index={index} onReload={() => setVer((v) => v + 1)} onClose={close} onAdd={onAdd} onUpdateCost={onUpdateCost} onSetRings={onSetRings} onSetMargin={onSetMargin} catMargin={catMargin} /></Shell>;
   }
   if (sheet.loading) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Chargement…</div></Shell>;
   if (sheet.missing) return <Shell C={C} onClose={close}><div style={{ color: C.textMuted, fontSize: 14 }}>Cet item fournisseur n'est plus dans le catalogue.</div></Shell>;
