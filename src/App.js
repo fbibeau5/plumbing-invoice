@@ -27,6 +27,7 @@ import SupplierRefs, { useSupplierIndex, gapOf, GapBanner, GapPage } from "./Sup
 import StockDeduct from "./StockDeduct";
 import EventExtras from "./EventExtras";
 import CatalogueFournisseurs from "./CatalogueFournisseurs";
+import Login, { AccountMenu } from "./Login";
 import { ringInfo, ringPrices } from "./rings";
 import { CatalogSections, SharedSearch, SupplierGroup, searchSupplierRows, wordsOf, hasAllWords } from "./CatalogSections";
 // Brouillon de la liste en cours (sauvegarde automatique sur l'appareil): restauré au démarrage, effacé par « Nouvelle facture »
@@ -1109,21 +1110,18 @@ export default function App() {
     fetch('/api/catalog-data?auth=me')
       .then(r => { if (alive) setAuthed(r.ok); })
       .catch(() => { // hors-ligne: on garde l'accès si une connexion récente a eu lieu
-        try { const d = JSON.parse(localStorage.getItem('plomb_auth') || 'null'); if (alive) setAuthed(!!d && (Date.now() - d.ts) < 30 * 24 * 3600 * 1000); }
+        try { const d = JSON.parse(localStorage.getItem('plomb_auth') || 'null'); if (alive) setAuthed(!!d && (Date.now() - d.ts) < 7 * 24 * 3600 * 1000); }
         catch (e) { if (alive) setAuthed(false); }
       });
     const onUnauth = () => setAuthed(false);
     window.addEventListener('plomb-unauth', onUnauth);
     return () => { alive = false; window.removeEventListener('plomb-unauth', onUnauth); };
   }, []);
-  const [pwBusy, setPwBusy] = useState(false);
   const doLogout = () => {
     localStorage.removeItem('plomb_auth');
     fetch('/api/catalog-data?auth=logout', { method: 'POST' }).catch(() => {}).finally(() => setAuthed(false));
   };
-  const [pwInput, setPwInput] = useState('');
-  const [pwError, setPwError] = useState(false);
-  const [pwLocked, setPwLocked] = useState(false);
+  const [showAccounts, setShowAccounts] = useState(false); // menu 🔒: comptes + déconnexion
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
   const [mobileView, setMobileView] = useState('mobile'); // 'mobile' | 'desktop'
   useEffect(() => {
@@ -1405,48 +1403,10 @@ export default function App() {
     }
   };
 
-  const handleLogin = async () => {
-    if (pwBusy || !pwInput) return;
-    setPwBusy(true);
-    try {
-      const r = await fetch('/api/catalog-data?auth=login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pwInput }) });
-      if (r.ok) {
-        localStorage.setItem('plomb_auth', JSON.stringify({ ts: Date.now() }));
-        window.location.reload(); // recharge pour que toutes les données se chargent avec la session
-        return;
-      }
-      setPwLocked(r.status === 429);
-      setPwError(true);
-      setPwInput('');
-    } catch (e) { setPwLocked(false); setPwError(true); }
-    setPwBusy(false);
-  };
 
-  // ── LOGIN SCREEN ──────────────────────────────────────────────────────────
+  // ── LOGIN SCREEN ── (compte par personne + code à 6 chiffres aux 7 jours: src/Login.js, api/_auth.js)
   if (authed === null) return <div style={{ minHeight: '100vh', background: '#0f1628' }} />;
-  if (!authed) return (
-    <div style={{ minHeight: '100vh', background: '#0f1628', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'system-ui,-apple-system,sans-serif', position: 'relative' }}>
-      <img src={process.env.PUBLIC_URL + '/bg-pipes.svg'} aria-hidden="true" alt="" style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', objectFit: 'cover', opacity: 0.45, pointerEvents: 'none', zIndex: 0, userSelect: 'none' }} />
-      <img src={process.env.PUBLIC_URL + '/logo.svg'} aria-hidden="true" alt="" style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: '55vw', maxWidth: 520, opacity: 0.42, pointerEvents: 'none', zIndex: 0, userSelect: 'none', filter: 'brightness(0) invert(1)' }} />
-      <div style={{ position: 'relative', zIndex: 1, background: '#1e2a4a', border: '1px solid #2d3d6a', borderRadius: 16, padding: '40px 32px', width: '100%', maxWidth: 360, textAlign: 'center', boxShadow: '0 20px 60px rgba(0,0,0,0.5)' }}>
-        <img src={process.env.PUBLIC_URL + '/logo.svg'} alt="Révolution Plomberie" style={{ width: 140, margin: '0 auto 24px', display: 'block', filter: 'brightness(0) invert(1)' }} />
-        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', letterSpacing: 2, marginBottom: 32 }}>ACCÈS SÉCURISÉ</div>
-        <input
-          type="password"
-          value={pwInput}
-          onChange={e => { setPwInput(e.target.value); setPwError(false); }}
-          onKeyDown={e => e.key === 'Enter' && handleLogin()}
-          placeholder="Mot de passe"
-          autoFocus
-          style={{ width: '100%', padding: '14px 16px', background: '#151e38', border: `2px solid ${pwError ? '#e74c3c' : '#2d3d6a'}`, borderRadius: 10, color: 'white', fontSize: 16, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box', marginBottom: 8 }}
-        />
-        {pwError && <div style={{ color: '#e74c3c', fontSize: 13, marginBottom: 8 }}>{pwLocked ? "Trop d'essais. Réessaie dans 15 minutes." : 'Mot de passe incorrect'}</div>}
-        <button onClick={handleLogin} style={{ width: '100%', padding: 14, background: '#1a6bb5', border: 'none', borderRadius: 10, color: 'white', fontSize: 16, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', marginTop: 8 }}>
-          {pwBusy ? "Connexion…" : "Connexion →"}
-        </button>
-      </div>
-    </div>
-  );
+  if (!authed) return <Login />;
 
   // ── MOBILE LAYOUT ─────────────────────────────────────────────────────────
   if (isMobile && mobileView === 'mobile') {
@@ -1470,7 +1430,7 @@ export default function App() {
         <div style={{ background: C.header, padding: 'calc(8px + env(safe-area-inset-top)) 14px 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: 0, zIndex: 50, boxShadow: '0 1px 0 rgba(255,255,255,0.08), 0 4px 14px rgba(0,0,0,0.14)' }}>
           <img src={process.env.PUBLIC_URL + '/logo-wide.svg'} alt="Révolution Plomberie" style={{ height: 34, filter: 'brightness(0) invert(1)', display: 'block' }} />
           <div className="no-print" style={{ display: 'flex', gap: 6 }}>
-            {[[() => setShowThemes(p => !p), '🎨', 'Thème'], [() => setMobileView('desktop'), '🖥️', 'Version bureau'], [doLogout, '🔒', 'Se déconnecter']].map(([fn, ic, lb]) => (
+            {[[() => setShowThemes(p => !p), '🎨', 'Thème'], [() => setMobileView('desktop'), '🖥️', 'Version bureau'], [() => setShowAccounts(true), '🔒', 'Comptes / se déconnecter']].map(([fn, ic, lb]) => (
               <button key={lb} aria-label={lb} onClick={fn} style={{ width: 36, height: 36, padding: 0, background: 'rgba(255,255,255,0.1)', border: 'none', borderRadius: 10, color: 'white', cursor: 'pointer', fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', WebkitTapHighlightColor: 'transparent' }}>{ic}</button>
             ))}
           </div>
@@ -2088,6 +2048,7 @@ export default function App() {
         {/* MODALS HORAIRE - mobile */}
         {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
         <WhoPrompt C={C} />
+        {showAccounts && <AccountMenu C={C} onClose={() => setShowAccounts(false)} onLogout={doLogout} />}
         <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onSetRings={setProductRings} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
@@ -2222,7 +2183,7 @@ export default function App() {
               {isMobile && (
                 <button onClick={() => setMobileView('mobile')} style={{ padding: "8px 12px", background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 6, color: "white", cursor: "pointer", fontSize: 13, fontFamily: "inherit" }}>📱</button>
               )}
-              <button onClick={doLogout} style={{ padding: "8px 12px", background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 6, color: "white", cursor: "pointer", fontSize: 13, fontFamily: "inherit" }}>🔒</button>
+              <button onClick={() => setShowAccounts(true)} style={{ padding: "8px 12px", background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 6, color: "white", cursor: "pointer", fontSize: 13, fontFamily: "inherit" }}>🔒</button>
               <div style={{ position: "relative" }}>
                 <button onClick={() => setShowThemes(p => !p)} style={{ padding: "8px 12px", background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 6, color: "white", cursor: "pointer", fontSize: 16, fontFamily: "inherit" }}>🎨</button>
                 {showThemes && (
@@ -3124,6 +3085,7 @@ export default function App() {
       {/* MODALS HORAIRE - desktop */}
       {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
       <WhoPrompt C={C} />
+        {showAccounts && <AccountMenu C={C} onClose={() => setShowAccounts(false)} onLogout={doLogout} />}
         <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onSetRings={setProductRings} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
 {sigState.eventId && <SigPadModal C={C} sigState={sigState} event={listSchedule.find(e=>e.id===sigState.eventId)} onClose={()=>setSigState(EMPTY_SIG_STATE)} onSave={(canvasEl)=>saveSig(canvasEl,sigState.eventId)} sigCanvasRef={sigCanvasRef} startSig={startSig} />}
