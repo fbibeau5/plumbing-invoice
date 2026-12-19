@@ -4,6 +4,7 @@ import { sendReminderEmail } from './_reminder.js';
 import { financeReminder } from './_finance.js';
 import { savingsAlert } from './_savings.js';
 import { invoiceReminder } from './_invoiceRemind.js';
+import { quoteNotify } from './_quote.js';
 import { findOverlaps, diffEvent, buildMessage } from './_schedule-changes.js';
 
 const redis = new Redis({
@@ -199,10 +200,13 @@ export default async function handler(req, res) {
           // Chantiers terminés depuis 3 jours ou plus pas encore facturés (une fois par jour, dès 8 h)
           let invRemind = false;
           try { invRemind = await invoiceReminder(redis, sendAll, date, min, events); } catch (err) { console.error('invoice reminder error:', err); }
+          // Soumissions acceptées par un client → notification aux deux téléphones
+          let quotesAccepted = 0;
+          try { quotesAccepted = await quoteNotify(redis, sendAll); } catch (err) { console.error('quote notify error:', err); }
           // Filet de sécurité: articles ajoutés il y a ≥ 3 min dont la notification n'est jamais partie (app fermée pendant l'attente)
           let orderPush = false;
           try { const ol = (await redis.get(ORDERS_KEY)) || []; if (ol.some((x) => x.np)) { const after = await notifyOrders(ol, 3 * 60 * 1000); orderPush = after !== ol; } } catch (err) { console.error('order backstop error:', err); }
-          return res.status(200).json({ ok: true, date, min, finReminder, savAlert, invRemind, orderPush, checked: events.length, notified: results.length, leaveNotified, remNotified, devices: results.length ? results[0].devices : undefined, clientReminders, clientErrors });
+          return res.status(200).json({ ok: true, date, min, finReminder, savAlert, invRemind, quotesAccepted, orderPush, checked: events.length, notified: results.length, leaveNotified, remNotified, devices: results.length ? results[0].devices : undefined, clientReminders, clientErrors });
 
     } catch (e) { console.error('pushcheck error:', e); return res.status(500).json({ error: e.message }); }
   }

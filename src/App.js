@@ -30,6 +30,7 @@ import CatalogueFournisseurs from "./CatalogueFournisseurs";
 import Login, { AccountMenu } from "./Login";
 import { ringInfo, ringPrices } from "./rings";
 import { currentLists, supersededIds, headOf, verOf, chainOf } from "./listVersions";
+import QuoteButton from "./QuoteButton";
 import { CatalogSections, SharedSearch, SupplierGroup, searchSupplierRows, wordsOf, hasAllWords } from "./CatalogSections";
 // Brouillon de la liste en cours (sauvegarde automatique sur l'appareil): restauré au démarrage, effacé par « Nouvelle facture »
 const DRAFT_KEY = 'invoiceDraft_v1';
@@ -656,6 +657,8 @@ export default function App() {
     setInvoiceEditId(null);
     setTab('invoice');
   };
+  // « 📄 Envoyer une soumission au client » (api/_quote.js): jamais envoyé sans toucher le bouton + confirmer
+  const quoteBtn = (compact) => <QuoteButton C={C} compact={compact} items={invoiceItems} margeBonus={margeBonus} clientName={clientName} jobAddress={jobAddress} jobDesc={jobDesc} event={invoiceEventId ? listSchedule.find(e => e.id === invoiceEventId) : null} entryId={invoiceEditId || invoiceEntryId || ''} />;
   const saveAsNewCopy = () => { versionBaseRef.current = null; setPriceFrozen(false); setPriceNote(null); setInvoiceEditId(null); setInvoiceEntryId(null); setInvoiceEventId(''); setInvoiceSaved(false); };
 
   // Bouton « ➕ Nouvelle liste de matériel » dans un rendez-vous: la prochaine liste (Notes → Analyser) y sera reliée d'office
@@ -1693,6 +1696,7 @@ export default function App() {
                   {invoiceSaved ? (invoiceEditId ? '✅ Liste mise à jour !' : '✅ Sauvegardé !') : (invoiceEditId ? '💾 Mettre à jour la liste' : '💾 Sauvegarder la facture')}
                 </button>
                 {invoiceEditId && <button onClick={saveAsNewCopy} style={{ padding: 10, background: 'transparent', border: `1px dashed ${C.border}`, borderRadius: 8, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12 }}>📄 Enregistrer comme nouvelle copie (ne pas modifier l'originale)</button>}
+                {quoteBtn(false)}
                 <button onClick={printInvoice} style={{ padding: 15, background: C.accent, border: 'none', borderRadius: 10, color: 'white', cursor: 'pointer', fontFamily: 'inherit', fontSize: 15, fontWeight: 700 }}>
                   🖨️ Imprimer / PDF
                 </button>
@@ -2538,6 +2542,7 @@ export default function App() {
                 {invoiceSaved ? (invoiceEditId ? '✅ Liste mise à jour !' : '✅ Sauvegardé !') : (invoiceEditId ? '💾 Mettre à jour la liste' : '💾 Sauvegarder la facture')}
               </button>
               {invoiceEditId && <button onClick={saveAsNewCopy} style={{ padding: 10, background: 'transparent', border: `1px dashed ${C.border}`, borderRadius: 8, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12 }}>📄 Enregistrer comme nouvelle copie (ne pas modifier l'originale)</button>}
+                {quoteBtn(true)}
               <button onClick={printInvoice} style={{ padding: "10px 24px", background: C.accent, border: "none", borderRadius: 6, color: "white", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, boxShadow: "0 2px 6px rgba(26,107,181,0.3)" }}>
                 🖨️ Imprimer / PDF
               </button>

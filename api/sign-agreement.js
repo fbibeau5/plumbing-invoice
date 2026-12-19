@@ -1,4 +1,6 @@
 import { requireAuth } from './_auth.js';
+import { Redis } from '@upstash/redis';
+import { handleQuotePublic } from './_quote.js';
 const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL;
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 const nodemailer = require('nodemailer');
@@ -133,6 +135,11 @@ function alreadySignedPage(agreement) {
 }
 
 export default async function handler(req, res) {
+  // Soumission au client: page publique par jeton (api/_quote.js)
+  if (req.query && req.query.quote) {
+    try { return await handleQuotePublic(req, res, new Redis({ url: UPSTASH_URL, token: UPSTASH_TOKEN })); }
+    catch (e) { console.error('quote page error:', e); return res.status(500).json({ error: 'Erreur' }); }
+  }
   // Cross-device sync: lookup by eventId (no token required)
   if (req.method === 'GET' && req.query.eventId && !req.query.token) {
     if (!requireAuth(req, res)) return;
