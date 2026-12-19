@@ -335,6 +335,21 @@ export default function App() {
 
   const subtotalBase = invoiceItems.reduce((s, i) => s + i.qty * i.product.sell, 0);
   const bonusAmount = subtotalBase * margeBonus;
+  // Bonification (+) ou rabais (−) de marge sur la liste: prix × (1 + margeBonus)
+  const bonusLabel = (b) => b > 0 ? `📈 Marge +${Math.round(b * 100)}%` : `📉 Rabais ${Math.round(b * 100)}%`.replace('-', '−');
+  const bonusBtn = (pct, compact) => {
+    const on = Math.abs(margeBonus - pct / 100) < 1e-9;
+    const col = pct > 0 ? '#16a34a' : '#dc2626';
+    return (
+      <button key={pct} onClick={() => setMargeBonus(pct / 100)}
+        style={{ ...(compact ? { padding: '6px 10px' } : { flex: 1, minWidth: 52, padding: '10px 4px', touchAction: 'manipulation' }),
+          background: on && pct !== 0 ? col : C.inputBg, border: `2px solid ${on && pct !== 0 ? col : C.border}`,
+          borderRadius: compact ? 6 : 8, color: on && pct !== 0 ? 'white' : (pct < 0 ? col : C.textMuted),
+          cursor: 'pointer', fontFamily: 'inherit', fontSize: compact ? 13 : 14, fontWeight: 700 }}>
+        {pct === 0 ? (compact ? '—' : 'Aucune') : pct > 0 ? `+${pct}%` : `−${-pct}%`}
+      </button>
+    );
+  };
   const subtotal = subtotalBase + bonusAmount;
   const tps = subtotal * TPS;
   const tvq = subtotal * TVQ;
@@ -1616,9 +1631,9 @@ export default function App() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: `1px solid ${C.rowBorder}`, fontSize: 14, color: C.textMuted }}>
                   <span>Sous-total</span><span>{fmt(subtotalBase)}</span>
                 </div>
-                {margeBonus > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: `1px solid ${C.rowBorder}`, fontSize: 14, color: '#16a34a', fontWeight: 600 }}>
-                    <span>📈 Marge +{Math.round(margeBonus * 100)}%</span><span>+{fmt(bonusAmount)}</span>
+                {margeBonus !== 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: `1px solid ${C.rowBorder}`, fontSize: 14, color: margeBonus > 0 ? '#16a34a' : '#dc2626', fontWeight: 600 }}>
+                    <span>{bonusLabel(margeBonus)}</span><span>{margeBonus > 0 ? '+' : '−'}{fmt(Math.abs(bonusAmount))}</span>
                   </div>
                 )}
                 {[['TPS (5%)', tps], ['TVQ (9.975%)', tvq]].map(([label, val]) => (
@@ -1635,15 +1650,11 @@ export default function App() {
               <div className="no-print" style={{ background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, padding: 14, marginBottom: 16 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 1 }}>📈 Bonification de marge (interne)</div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {[0, 5, 10, 15, 20].map(pct => (
-                    <button key={pct} onClick={() => setMargeBonus(pct / 100)}
-                      style={{ flex: 1, minWidth: 52, padding: '10px 4px', background: margeBonus === pct / 100 ? (pct === 0 ? C.inputBg : '#16a34a') : C.inputBg,
-                        border: `2px solid ${margeBonus === pct / 100 ? (pct === 0 ? C.border : '#16a34a') : C.border}`,
-                        borderRadius: 8, color: margeBonus === pct / 100 ? (pct === 0 ? C.textMuted : 'white') : C.textMuted,
-                        cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 700, touchAction: 'manipulation' }}>
-                      {pct === 0 ? 'Aucune' : `+${pct}%`}
-                    </button>
-                  ))}
+                  {[0, 5, 10, 15, 20].map(pct => bonusBtn(pct, false))}
+                </div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, margin: '12px 0 8px', textTransform: 'uppercase', letterSpacing: 1 }}>📉 Rabais de marge</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {[-5, -10, -15, -20].map(pct => bonusBtn(pct, false))}
                 </div>
               </div>
 
@@ -2469,9 +2480,9 @@ export default function App() {
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: `1px solid ${C.rowBorder}`, fontSize: 13, color: C.textMuted }}>
                     <span>Sous-total</span><span>{fmt(subtotalBase)}</span>
                   </div>
-                  {margeBonus > 0 && (
-                    <div style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: `1px solid ${C.rowBorder}`, fontSize: 13, color: "#16a34a", fontWeight: 600 }}>
-                      <span>📈 Marge +{Math.round(margeBonus * 100)}%</span><span>+{fmt(bonusAmount)}</span>
+                  {margeBonus !== 0 && (
+                    <div style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: `1px solid ${C.rowBorder}`, fontSize: 13, color: margeBonus > 0 ? "#16a34a" : "#dc2626", fontWeight: 600 }}>
+                      <span>{bonusLabel(margeBonus)}</span><span>{margeBonus > 0 ? "+" : "−"}{fmt(Math.abs(bonusAmount))}</span>
                     </div>
                   )}
                   {[["TPS (5%)", tps], ["TVQ (9.975%)", tvq]].map(([label, val]) => (
@@ -2490,15 +2501,9 @@ export default function App() {
               {/* Marge bonus buttons - visible app seulement */}
               <div style={{ display: "flex", alignItems: "center", gap: 8, background: C.card, border: `1px solid ${C.border}`, borderRadius: 8, padding: "8px 12px" }}>
                 <span style={{ fontSize: 12, fontWeight: 700, color: C.textMuted, whiteSpace: "nowrap" }}>📈 Marge :</span>
-                {[0, 5, 10, 15, 20].map(pct => (
-                  <button key={pct} onClick={() => setMargeBonus(pct / 100)}
-                    style={{ padding: "6px 10px", background: margeBonus === pct / 100 ? (pct === 0 ? C.inputBg : "#16a34a") : C.inputBg,
-                      border: `2px solid ${margeBonus === pct / 100 ? (pct === 0 ? C.border : "#16a34a") : C.border}`,
-                      borderRadius: 6, color: margeBonus === pct / 100 ? (pct === 0 ? C.textMuted : "white") : C.textMuted,
-                      cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700 }}>
-                    {pct === 0 ? "—" : `+${pct}%`}
-                  </button>
-                ))}
+                {[0, 5, 10, 15, 20].map(pct => bonusBtn(pct, true))}
+                <span style={{ width: 1, alignSelf: "stretch", background: C.border, margin: "0 2px" }} />
+                {[-5, -10, -15, -20].map(pct => bonusBtn(pct, true))}
               </div>
               <button onClick={() => setTab("catalog")} style={{ padding: "10px 20px", background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 6, color: C.textMuted, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
                 + Ajouter depuis catalogue
