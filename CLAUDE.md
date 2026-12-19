@@ -268,7 +268,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Suivi par chantier (nov. 2026)
 
 - Chantier = un rendez-vous du calendrier. Liens **manuels seulement**: `receipt.eventId` (menu « Chantier du calendrier » dans la fiche d'un reçu/brouillon, `src/Achats.js`) et `historyEntry.eventId` (menu « 🔗 Chantier du calendrier » sur chaque facture de l'onglet Historique, mobile + desktop).
-- `src/JobCosts.js`: `EventSelect` (menu des rendez-vous), `refreshJobCosts()` (vide le cache), et le composant `JobCosts` affiché sous `TimeClock` : heures pointées, matériel (reçus approuvés reliés, avant taxes = subtotal ou total−tps−tvq), facturé avant taxes (`entry.subtotal`) et « facturé − matériel ». Pas de coût de main-d'œuvre ni de % de profit (non demandé). Aucune nouvelle fonction API (champs ajoutés aux `update` existants).
+- `src/JobCosts.js`: `EventSelect` (menu des rendez-vous; la liste complète n'est remplie qu'au premier toucher/clic/focus, sinon l'Historique (1 menu par liste) gelait 11 s), `refreshJobCosts()` (vide le cache), et le composant `JobCosts` affiché sous `TimeClock` : heures pointées, matériel (reçus approuvés reliés, avant taxes = subtotal ou total−tps−tvq), facturé avant taxes (`entry.subtotal`) et « facturé − matériel ». Pas de coût de main-d'œuvre ni de % de profit (non demandé). Aucune nouvelle fonction API (champs ajoutés aux `update` existants).
 
 ## Connexion et sécurité (nov. 2026)
 
