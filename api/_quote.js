@@ -32,8 +32,10 @@ function itemsTable(q) {
   const rows = q.items.map((i) => `<tr><td style="padding:8px;border-bottom:1px solid #eee;text-align:center;width:60px">${esc(i.qty)}</td><td style="padding:8px;border-bottom:1px solid #eee">${esc(i.name)}${i.dim && i.dim !== 'n/a' ? ` <span style="color:#777">(${esc(i.dim)})</span>` : ''}</td></tr>`).join('');
   const tot = (l, v, b) => `<tr><td style="padding:6px 8px;text-align:right;${b ? 'font-weight:700;font-size:16px' : 'color:#555'}">${l}</td><td style="padding:6px 8px;text-align:right;white-space:nowrap;width:130px;${b ? 'font-weight:700;font-size:16px' : ''}">${money(v)}</td></tr>`;
   const split = q.split ? tot('Main-d’œuvre', q.labor) + tot('Matériaux', q.material) : '';
+  // Rabais de volume (rabais de marge de la liste): montré au client, avant les taxes
+  const disc = q.discAmt > 0 ? tot('Sous-total avant rabais', q.gross) + `<tr><td style="padding:6px 8px;text-align:right;color:#b91c1c;font-weight:700">Rabais de volume (${Math.round((q.disc || 0) * 100)} %)</td><td style="padding:6px 8px;text-align:right;white-space:nowrap;width:130px;color:#b91c1c;font-weight:700">−${money(q.discAmt)}</td></tr>` : '';
   return `<table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="background:#0d47a1;color:#fff"><th style="padding:8px">Qté</th><th style="padding:8px;text-align:left">Description</th></tr></thead><tbody>${rows}</tbody></table>
-<table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:10px;border-top:2px solid #0d47a1">${split}${tot('Sous-total', q.subtotal)}${tot('TPS (5 %)', q.tps)}${tot('TVQ (9,975 %)', q.tvq)}${tot('TOTAL', q.total, true)}</table>`;
+<table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:10px;border-top:2px solid #0d47a1">${split}${disc}${tot('Sous-total', q.subtotal)}${tot('TPS (5 %)', q.tps)}${tot('TVQ (9,975 %)', q.tvq)}${tot('TOTAL', q.total, true)}</table>`;
 }
 
 function infoBlock(q) {
@@ -64,7 +66,10 @@ export async function createQuote(redis, body) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { status: 400, error: 'Courriel invalide' };
   const items = (Array.isArray(body.items) ? body.items : []).map((i) => ({ name: String(i.name || '').slice(0, 200), dim: String(i.dim || '').slice(0, 40), qty: Number(i.qty) || 0, price: r2(i.price), lab: !!i.lab })).filter((i) => i.qty > 0 && i.name);
   if (!items.length) return { status: 400, error: 'La liste est vide' };
-  const subtotal = r2(items.reduce((s, i) => s + i.qty * i.price, 0));
+  const gross = r2(items.reduce((s, i) => s + i.qty * i.price, 0));
+  const disc = Math.min(0.5, Math.max(0, Number(body.discount) || 0)); // rabais de volume (0 à 50 %)
+  const discAmt = r2(gross * disc);
+  const subtotal = r2(gross - discAmt);
   const tps = r2(subtotal * TPS), tvq = r2(subtotal * TVQ);
   const labor = r2(items.filter((i) => i.lab).reduce((s, i) => s + i.qty * i.price, 0));
   const now = new Date();
@@ -73,7 +78,7 @@ export async function createQuote(redis, body) {
     token, entryId: String(body.entryId || ''), eventId: String(body.eventId || ''),
     clientName: String(body.clientName || '').slice(0, 120), clientEmail: email,
     address: String(body.address || '').slice(0, 200), jobDesc: String(body.jobDesc || '').slice(0, 500),
-    items, subtotal, tps, tvq, split: !!body.split, labor, material: r2(subtotal - labor), total: r2(subtotal + tps + tvq),
+    items, subtotal, tps, tvq, split: !!body.split, labor, material: r2(gross - labor), gross, disc, discAmt, total: r2(subtotal + tps + tvq),
     status: 'sent', sentAt: now.toISOString(), expires: new Date(now.getTime() + VALID_DAYS * 86400000).toISOString(), by: String(body.by || ''),
   };
   const t = mailer();

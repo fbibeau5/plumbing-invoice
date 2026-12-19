@@ -517,7 +517,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 
 ## Rabais de marge sur une liste (déc. 2026)
 
-- Le bloc « 📈 Bonification de marge » de la liste (mobile + bureau) a aussi une rangée « 📉 Rabais de marge » : −5 / −10 / −15 / −20 %. Même champ `margeBonus`, en négatif (prix × (1 + margeBonus)); tous les calculs (sous-total, historique, PDF, Palmarès, image du matériel) l'acceptent tels quels. Ligne rouge « 📉 Rabais −X % » dans les totaux. Boutons : `bonusBtn` / `bonusLabel` dans `App.js`. Aucun avertissement si le rabais passe sous le coûtant.
+- Le bloc « 📈 Bonification de marge » de la liste (mobile + bureau) a aussi une rangée « 📉 Rabais de marge » : −5 / −10 / −15 / −20 %. Même champ `margeBonus`, en négatif (prix × (1 + margeBonus)); tous les calculs (sous-total, historique, PDF, Palmarès, image du matériel) l'acceptent tels quels. Ligne rouge « 📉 Rabais −X % » dans les totaux. Boutons : `bonusBtn` / `bonusLabel` dans `App.js`. Aucun avertissement si le rabais passe sous le coûtant. **Affiché au client comme « Rabais de volume » (déc. 2026, demande de Bibe)**: facture imprimée (`printInvoice`) = prix unitaires pleins, puis « Sous-total avant rabais », « Rabais de volume (X %) », sous-total, taxes; soumission = même ligne (champ `discount` envoyé par `QuoteButton`, `gross`/`disc`/`discAmt` dans `api/_quote.js`). La bonification (+) reste cachée dans les prix comme avant.
 
 ## 5 ajouts de la nuit du 19 déc. 2026 (approuvés par Bibe)
 

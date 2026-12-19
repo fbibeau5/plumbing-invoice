@@ -21,8 +21,9 @@ export default function QuoteButton({ C, items, margeBonus, clientName, jobAddre
     return () => { off = true; };
   }, [entryId]);
 
-  const lines = (items || []).map((i) => ({ name: i.product.name, dim: i.product.dim || "", qty: i.qty, price: Math.round(i.product.sell * (1 + (margeBonus || 0)) * 100) / 100, lab: isLabor(i.product) }));
-  const sub = lines.reduce((s, l) => s + l.qty * l.price, 0);
+  const lines = (items || []).map((i) => ({ name: i.product.name, dim: i.product.dim || "", qty: i.qty, price: Math.round(i.product.sell * (1 + Math.max(0, margeBonus || 0)) * 100) / 100, lab: isLabor(i.product) }));
+  const discount = margeBonus < 0 ? -margeBonus : 0; // rabais de marge → « Rabais de volume » visible par le client
+  const sub = lines.reduce((s, l) => s + l.qty * l.price, 0) * (1 - discount);
   const total = sub * (1 + TPS + TVQ);
 
   async function send() {
@@ -33,12 +34,12 @@ export default function QuoteButton({ C, items, margeBonus, clientName, jobAddre
     const hasLab = lines.some((l) => l.lab) && lines.some((l) => !l.lab);
     const split = hasLab && window.confirm("Séparer le montant main-d'œuvre et le montant matériaux pour ce client ?\n\nOK = oui, séparer · Annuler = total seulement.\n(Le client ne voit jamais le prix de chaque item.)");
     const who = clientName || (event && (event.clientName || event.title)) || "";
-    if (!window.confirm(`Envoyer la soumission à ${email.trim()} ?\n\n${lines.length} item(s) · Total ${money(total)} taxes incluses\n${split ? "Main-d'œuvre et matériaux séparés.\n" : "Total seulement (pas de prix par item).\n"}Valide 30 jours. Le client pourra l'accepter en ligne.`)) return;
+    if (!window.confirm(`Envoyer la soumission à ${email.trim()} ?\n\n${lines.length} item(s) · Total ${money(total)} taxes incluses\n${split ? "Main-d'œuvre et matériaux séparés.\n" : "Total seulement (pas de prix par item).\n"}${discount ? "Rabais de volume de " + Math.round(discount * 100) + " % affiché.\n" : ""}Valide 30 jours. Le client pourra l'accepter en ligne.`)) return;
     setBusy(true);
     try {
       const r = await fetch("/api/send-agreement?quote=1", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientEmail: email.trim(), clientName: who, address: jobAddress || (event && event.address) || "", jobDesc: jobDesc || "", items: lines, split, entryId: entryId || "", eventId: (event && event.id) || "", by: getWho() }),
+        body: JSON.stringify({ clientEmail: email.trim(), clientName: who, address: jobAddress || (event && event.address) || "", jobDesc: jobDesc || "", items: lines, split, discount, entryId: entryId || "", eventId: (event && event.id) || "", by: getWho() }),
       });
       const d = await r.json().catch(() => ({}));
       if (r.ok && d.ok) { setSt({ status: "sent", sentAt: new Date().toISOString(), clientEmail: email.trim(), total: d.total }); alert("Soumission envoyée à " + email.trim() + ". Tu recevras une notification si le client l'accepte."); }

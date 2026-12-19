@@ -338,7 +338,7 @@ export default function App() {
   const subtotalBase = invoiceItems.reduce((s, i) => s + i.qty * i.product.sell, 0);
   const bonusAmount = subtotalBase * margeBonus;
   // Bonification (+) ou rabais (−) de marge sur la liste: prix × (1 + margeBonus)
-  const bonusLabel = (b) => b > 0 ? `📈 Marge +${Math.round(b * 100)}%` : `📉 Rabais ${Math.round(b * 100)}%`.replace('-', '−');
+  const bonusLabel = (b) => b > 0 ? `📈 Marge +${Math.round(b * 100)}%` : `📉 Rabais de volume ${Math.round(b * 100)}%`.replace('-', '−');
   const bonusBtn = (pct, compact, zeroLabel = 'Aucune') => {
     const on = Math.abs(margeBonus - pct / 100) < 1e-9;
     const col = pct > 0 ? '#16a34a' : '#dc2626';
@@ -1111,9 +1111,13 @@ export default function App() {
   };
 
   const printInvoice = () => {
-    // Le sous-total PDF inclut silencieusement la marge bonus (non affichée au client)
-    const subBase = invoiceItems.reduce((s, i) => s + i.qty * i.product.sell, 0);
-    const sub = subBase * (1 + margeBonus);
+    // Le sous-total PDF inclut silencieusement la marge bonus (non affichée au client).
+    // Un rabais de marge (négatif) est affiché au client comme « Rabais de volume » : prix pleins + ligne de rabais.
+    const upMul = 1 + Math.max(0, margeBonus);
+    const volDisc = margeBonus < 0 ? -margeBonus : 0;
+    const subBase = invoiceItems.reduce((s, i) => s + i.qty * i.product.sell, 0) * upMul;
+    const volAmt = subBase * volDisc;
+    const sub = subBase - volAmt;
     const tpsAmt = sub * TPS;
     const tvqAmt = sub * TVQ;
     const tot = sub + tpsAmt + tvqAmt;
@@ -1123,8 +1127,8 @@ export default function App() {
         <td>${item.product.name}</td>
         <td>${item.product.dim}</td>
         <td style="text-align:center">${item.qty}</td>
-        <td style="text-align:right">${fmt(item.product.sell * (1 + margeBonus))}</td>
-        <td style="text-align:right">${fmt(item.qty * item.product.sell * (1 + margeBonus))}</td>
+        <td style="text-align:right">${fmt(item.product.sell * upMul)}</td>
+        <td style="text-align:right">${fmt(item.qty * item.product.sell * upMul)}</td>
       </tr>`).join('');
 
     const logoUrl = window.location.origin + (process.env.PUBLIC_URL || '') + '/logo.svg';
@@ -1180,6 +1184,8 @@ export default function App() {
       </table>
       <div class="totals">
         <div class="totals-box">
+          ${volAmt > 0 ? `<div class="totals-row"><span>Sous-total avant rabais</span><span>${fmt(subBase)}</span></div>
+          <div class="totals-row" style="color:#b91c1c;font-weight:700"><span>Rabais de volume (${Math.round(volDisc * 100)} %)</span><span>−${fmt(volAmt)}</span></div>` : ''}
           <div class="totals-row"><span>Sous-total</span><span>${fmt(sub)}</span></div>
           <div class="totals-row"><span>TPS (5 %)</span><span>${fmt(tpsAmt)}</span></div>
           <div class="totals-row"><span>TVQ (9,975 %)</span><span>${fmt(tvqAmt)}</span></div>
@@ -1697,7 +1703,7 @@ export default function App() {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {[0, 5, 10, 15, 20].map(pct => bonusBtn(pct, false))}
                 </div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, margin: '12px 0 8px', textTransform: 'uppercase', letterSpacing: 1 }}>📉 Rabais de marge</div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: C.textMuted, margin: '12px 0 8px', textTransform: 'uppercase', letterSpacing: 1 }}>📉 Rabais de volume (affiché au client)</div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {[0, -5, -10, -15, -20].map(pct => bonusBtn(pct, false, 'Aucun'))}
                 </div>
