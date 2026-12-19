@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { currentLists } from "./listVersions";
 import { workedMs, fmtDur } from "./TimeClock";
 
@@ -12,14 +12,19 @@ export const eventLabel = (ev) =>
   `${ev.date || ""}${ev.endDate && ev.endDate !== ev.date ? "→" + ev.endDate.slice(5) : ""} · ${[ev.clientName, ev.title].filter(Boolean).join(" – ") || "Sans titre"}`;
 
 // Liste déroulante des rendez-vous (les plus récents d'abord)
+// Les ~600 rendez-vous ne sont mis dans le menu qu'au premier toucher: l'Historique en affiche un par liste
+// (470 menus × 600 choix = 11 s de gel à l'ouverture de l'onglet).
 export function EventSelect({ C, events, value, onChange, style }) {
-  const list = [...(events || [])].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const [open, setOpen] = useState(false);
+  const list = useMemo(() => (open ? [...(events || [])].sort((a, b) => (b.date || "").localeCompare(a.date || "")) : []), [open, events]);
+  const cur = !open && value ? (events || []).find((ev) => ev.id === value) : null;
+  const wake = () => { if (!open) setOpen(true); };
   return (
-    <select value={value || ""} onChange={(e) => onChange(e.target.value)} style={style}>
+    <select value={value || ""} onChange={(e) => onChange(e.target.value)} onTouchStart={wake} onMouseDown={wake} onFocus={wake} style={style}>
       <option value="">— Aucun chantier —</option>
-      {list.map((ev) => (
+      {open ? list.map((ev) => (
         <option key={ev.id} value={ev.id}>{eventLabel(ev)}</option>
-      ))}
+      )) : value ? <option value={value}>{cur ? eventLabel(cur) : "Chantier relié"}</option> : null}
     </select>
   );
 }
