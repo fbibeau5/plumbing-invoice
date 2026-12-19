@@ -185,6 +185,25 @@ export async function handleAuth(req, res, redis) {
     return res.status(200).json({ setup: true, name, ticket: makeTicket({ k: 'setup', id, name }, 20 * 60 * 1000) });
   }
 
+  // Changer son propre mot de passe depuis un appareil déjà connecté (exige aussi un code à 6 chiffres)
+  if (mode === 'changePw' && req.method === 'POST') {
+    if (!requireAuth(req, res)) return;
+    const uid = readSession(req).uid;
+    const users = await loadUsers(redis);
+    const u = users[uid];
+    if (!u) return res.status(401).json({ error: 'Compte retiré' });
+    const pw = String(body.password || '');
+    if (pw.length < 8) return res.status(400).json({ error: 'Au moins 8 caractères' });
+    if (safeEq(digest(pw), digest(process.env.APP_PASSWORD))) return res.status(400).json({ error: 'Choisis un mot de passe différent de l\'ancien mot de passe commun' });
+    const step = totpStep(u.secret, body.code, Number(u.lastStep) || -1);
+    if (step < 0) { await addFail(redis, req); return res.status(400).json({ error: 'Code à 6 chiffres incorrect' }); }
+    u.salt = crypto.randomBytes(16).toString('hex');
+    u.hash = hashPw(pw, u.salt);
+    u.lastStep = step;
+    await redis.set(USERS_KEY, users);
+    return res.status(200).json({ ok: true });
+  }
+
   if (mode === 'setup') {
     const t = readTicket(body.ticket);
     if (!t || t.k !== 'setup') return res.status(400).json({ error: 'Étape expirée: recommence la connexion' });

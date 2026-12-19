@@ -156,6 +156,20 @@ export function AccountMenu({ C, onClose, onLogout }) {
     const { ok, d } = await api("reset", { id: u.id });
     if (!ok) alert(d.error || "Erreur"); else load();
   };
+  const [chg, setChg] = useState(false);
+  const [np1, setNp1] = useState(""), [np2, setNp2] = useState(""), [npCode, setNpCode] = useState("");
+  const [npMsg, setNpMsg] = useState(""), [npBusy, setNpBusy] = useState(false);
+  const changePw = async () => {
+    if (np1.length < 8) return setNpMsg("Au moins 8 caractères");
+    if (np1 !== np2) return setNpMsg("Les deux mots de passe ne sont pas pareils");
+    if (npCode.length !== 6) return setNpMsg("Entre le code à 6 chiffres");
+    setNpBusy(true);
+    const { ok, d } = await api("changePw", { password: np1, code: npCode });
+    setNpBusy(false);
+    if (!ok) return setNpMsg(d.error || "Erreur");
+    setNp1(""); setNp2(""); setNpCode(""); setNpMsg("✅ Mot de passe changé. Utilise-le sur tes autres appareils (et mets-le à jour dans ton gestionnaire de mots de passe).");
+  };
+  const fld = { width: "100%", boxSizing: "border-box", padding: 9, marginTop: 6, borderRadius: 8, border: `1px solid ${C.border}`, background: C.inputBg, color: C.text, fontSize: 15 };
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 400, display: "flex", alignItems: "flex-start", justifyContent: "flex-end", padding: "60px 12px 0" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: C.card, color: C.text, border: `1px solid ${C.border}`, borderRadius: 12, padding: 14, width: 290, boxShadow: "0 10px 30px rgba(0,0,0,.3)" }}>
@@ -168,6 +182,16 @@ export function AccountMenu({ C, onClose, onLogout }) {
           </div>
         ))}
         {users && users.length < 2 && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 6 }}>Place libre: l'autre personne crée son compte avec son nom et l'ancien mot de passe commun.</div>}
+        <button onClick={() => { setChg((v) => !v); setNpMsg(""); }} style={{ width: "100%", marginTop: 12, padding: 9, borderRadius: 8, border: `1px solid ${C.border}`, background: C.inputBg, color: C.text, fontWeight: 600, cursor: "pointer" }}>🔑 Changer mon mot de passe</button>
+        {chg && (
+          <div style={{ marginTop: 4 }}>
+            <input type="password" value={np1} onChange={(e) => { setNp1(e.target.value); setNpMsg(""); }} placeholder="Nouveau mot de passe" autoComplete="new-password" style={fld} />
+            <input type="password" value={np2} onChange={(e) => { setNp2(e.target.value); setNpMsg(""); }} placeholder="Encore une fois" autoComplete="new-password" style={fld} />
+            <input value={npCode} onChange={(e) => { setNpCode(e.target.value.replace(/\D/g, "").slice(0, 6)); setNpMsg(""); }} placeholder="Code à 6 chiffres" inputMode="numeric" autoComplete="one-time-code" style={fld} />
+            {npMsg && <div style={{ fontSize: 12, marginTop: 6, color: npMsg.startsWith("✅") ? "#16a34a" : "#dc2626" }}>{npMsg}</div>}
+            <button onClick={changePw} disabled={npBusy} style={{ width: "100%", marginTop: 8, padding: 9, borderRadius: 8, border: "none", background: "#2563eb", color: "white", fontWeight: 700, cursor: "pointer" }}>{npBusy ? "…" : "Enregistrer le nouveau mot de passe"}</button>
+          </div>
+        )}
         <button onClick={onLogout} style={{ width: "100%", marginTop: 12, padding: 10, borderRadius: 8, border: "none", background: "#c0392b", color: "white", fontWeight: 700, cursor: "pointer" }}>Se déconnecter</button>
       </div>
     </div>
