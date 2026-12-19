@@ -35,7 +35,7 @@ export async function saveHdManual(product, price) {
 const confColor = (c) => (c >= 0.85 ? "#16a34a" : c >= 0.6 ? "#ca8a04" : "#c2410c");
 
 // Ligne « 🏠 Home Depot (référence) » de la fiche d'un produit
-export function HdRefRow({ C, product }) {
+export function HdRefRow({ C, product, onUseCost }) {
   const refs = useHdRefs(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -76,6 +76,9 @@ export function HdRefRow({ C, product }) {
             {r.x ? " · " + r.x : ""} · vérifié le {String(r.at || "").slice(0, 10)}</>}
             {r.u && <> · <a href={r.u} target="_blank" rel="noopener noreferrer" style={{ color: C.accent }}>voir sur homedepot.ca</a></>}
           </div>
+          {onUseCost && Number(r.p) > 0 && Math.abs(Number(r.p) - (Number(product.cost) || 0)) >= 0.005 && (
+            <button onClick={() => onUseCost(Number(r.p))} style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.accent}`, background: C.card, color: C.accent, fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>💲 Utiliser {money(r.p)} (Home Depot) comme coût</button>
+          )}
         </div>
       )}
       {r && !r.f && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Pas trouvé chez Home Depot ({r.x || "aucun équivalent"}) · {String(r.at || "").slice(0, 10)}</div>}

@@ -112,7 +112,7 @@ function ProductBody({ C, product, products, index, onClose, onAdd, onUpdateCost
         );
       })}
       {done && <div style={{ marginTop: 8, fontSize: 13, fontWeight: 700, color: "#16a34a" }}>{done}</div>}
-      <HdRefRow C={C} product={product} />
+      <HdRefRow C={C} product={product} onUseCost={onUpdateCost ? (p) => applyCost({ it: { p }, name: "Home Depot" }) : null} />
       {onAdd && (
         <button onClick={() => { onAdd(product.code); onClose(); }} style={{ marginTop: 14, width: "100%", padding: "12px", borderRadius: 10, border: "none", background: C.accent, color: "white", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>➕ Ajouter à la liste de matériel</button>
       )}
