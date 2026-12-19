@@ -137,7 +137,7 @@ function ProductBody({ C, product, products, index, onReload, onClose, onAdd, on
           </div>
         );
       })}
-      {refs && <LinkSuggest C={C} product={product} onLinked={onReload} />}
+      {refs && <LinkSuggest C={C} product={product} products={products} onLinked={onReload} />}
       {done && <div style={{ marginTop: 8, fontSize: 13, fontWeight: 700, color: "#16a34a" }}>{done}</div>}
       <HdRefRow C={C} product={product} onUseCost={onUpdateCost ? (p) => applyCost({ it: { p }, name: "Home Depot" }) : null} />
       {onAdd && (

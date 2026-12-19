@@ -35,6 +35,16 @@ function catalogSizes(p) {
   add(String(p.name || '').replace(/22\.5|\b45\b|\b90\b/g, ''));
   return { sizes: out, hadDim };
 }
+// Version souple pour les suggestions manuelles: seul le PREMIER diamètre du fournisseur doit être celui du produit
+// (un réduit « 1-1/2X1/2 » peut correspondre à un produit dont la dimension est 1 1/2). Rien n'est relié sans un toucher.
+export function leadOk(supplierDesc, p) {
+  const lead = leadSizes(supplierDesc);
+  if (!lead || !p) return true;
+  const { sizes, hadDim } = catalogSizes(p);
+  if (!hadDim || !sizes.size) return true;
+  return [...sizes].some((c) => Math.abs(c - lead[0]) < 0.01);
+}
+
 // true = correspondance plausible (ou impossible à juger); false = diamètre incompatible
 export function sizeOk(supplierDesc, p) {
   const lead = leadSizes(supplierDesc);
