@@ -29,6 +29,7 @@ import EventExtras from "./EventExtras";
 import CatalogueFournisseurs from "./CatalogueFournisseurs";
 import Login, { AccountMenu } from "./Login";
 import { ringInfo, ringPrices } from "./rings";
+import { loadHdRefs } from "./hdRef";
 import { currentLists, supersededIds, headOf, verOf, chainOf } from "./listVersions";
 import { CatalogSections, SharedSearch, SupplierGroup, searchSupplierRows, wordsOf, hasAllWords } from "./CatalogSections";
 // Brouillon de la liste en cours (sauvegarde automatique sur l'appareil): restauré au démarrage, effacé par « Nouvelle facture »
@@ -1221,6 +1222,8 @@ export default function App() {
     window.addEventListener('plomb-unauth', onUnauth);
     return () => { alive = false; window.removeEventListener('plomb-unauth', onUnauth); };
   }, []);
+  // Prix Home Depot préchargés dès l'ouverture (la fiche d'un produit les affiche sans attendre)
+  useEffect(() => { if (!authed) return; const t = setTimeout(() => loadHdRefs(), 2500); return () => clearTimeout(t); }, [authed]);
   const doLogout = () => {
     localStorage.removeItem('plomb_auth');
     fetch('/api/catalog-data?auth=logout', { method: 'POST' }).catch(() => {}).finally(() => setAuthed(false));

@@ -2,14 +2,19 @@ import React, { useEffect, useState } from "react";
 
 // Prix de référence Home Depot (api/_hdref.js): affichage dans la fiche + essai sur 20 items.
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
-let cache = null, loading = null;
+// Copie locale (localStorage) des résultats: la fiche les affiche tout de suite, même après un redémarrage de l'app.
+const LS_KEY = "hdRefs_v1";
+let cache = null, loading = null, fresh = false; // fresh = relu du serveur depuis l'ouverture de l'app
+try { const d = JSON.parse(localStorage.getItem(LS_KEY) || "null"); if (d && typeof d === "object") cache = d; } catch (e) { /* ignore */ }
 const subs = new Set();
-const emit = () => subs.forEach((f) => f(cache));
+const persist = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(cache || {})); } catch (e) { /* plein: tant pis */ } };
+const emit = () => { persist(); subs.forEach((f) => f(cache)); };
 export function loadHdRefs(force) {
-  if (cache && !force) return Promise.resolve(cache);
-  if (!loading || force) loading = fetch("/api/receipts-data?hdref=1").then((r) => r.json()).then((d) => { cache = d && typeof d === "object" ? d : {}; emit(); return cache; }).catch(() => { cache = cache || {}; return cache; }).finally(() => { loading = null; });
+  if (cache && fresh && !force) return Promise.resolve(cache);
+  if (!loading || force) loading = fetch("/api/receipts-data?hdref=1").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { if (d && typeof d === "object" && !d.error) { cache = d; fresh = true; emit(); } return cache || {}; }).catch(() => { cache = cache || {}; return cache; }).finally(() => { loading = null; });
   return loading;
 }
+export const loadingNow = () => !!loading && !fresh;
 export function useHdRefs(enabled = true) {
   const [v, setV] = useState(cache);
   useEffect(() => { if (!enabled) return; subs.add(setV); loadHdRefs(); return () => subs.delete(setV); }, [enabled]);
@@ -50,6 +55,7 @@ export function HdRefRow({ C, product, onUseCost }) {
     setErr("");
     try { await saveHdManual(product, String(v).replace(/[^\d.,]/g, "")); } catch (e) { setErr(e.message); }
   };
+  const waiting = refs == null || (r === undefined && loadingNow()); // pas encore lu: ne pas proposer « Chercher » pour rien
   const diff = r && r.f && !r.np && product.cost > 0 ? (r.p - product.cost) / product.cost : null;
   return (
     <div style={{ borderTop: `1px solid ${C.border}`, padding: "10px 0" }}>
@@ -81,9 +87,11 @@ export function HdRefRow({ C, product, onUseCost }) {
           )}
         </div>
       )}
+      {waiting && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Chargement du prix Home Depot…</div>}
+      {!waiting && !r && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Pas encore cherché. La recherche automatique de nuit le fera, ou touche « Chercher » (≈ 20 s).</div>}
       {r && !r.f && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Pas trouvé chez Home Depot ({r.x || "aucun équivalent"}) · {String(r.at || "").slice(0, 10)}</div>}
       {err && <div style={{ fontSize: 12, color: "#c2410c", marginTop: 2 }}>{err}</div>}
-      <button onClick={run} disabled={busy} style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.accent, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+      <button onClick={run} disabled={busy || waiting} style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.accent, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
         {busy ? "Recherche sur homedepot.ca… (≈ 20 s)" : r ? "🔄 Revérifier le prix Home Depot" : "🌐 Chercher le prix Home Depot"}
       </button>
       <button onClick={noteManual} disabled={busy} style={{ marginTop: 6, marginLeft: 6, padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.text, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
@@ -112,7 +120,7 @@ export function HdTrial({ C, catalog }) {
   const prods = Object.values(catalog || {}).filter((p) => p && p.code && p.name);
   const packOf = (name) => { const m = String(name || "").match(/(?:paquet|pqt|bo[iî]te|pack|sac)\s*(?:de|of)?\s*(\d{1,4})|\((\d{1,4})\s*(?:pk|pcs?|mcx|morceaux)\)|(\d{1,4})\s*(?:-|\s)?pack\b/i); const n = m ? parseInt(m[1] || m[2] || m[3], 10) : 1; return n > 1 ? n : 1; }; // copie de api/_hdref.js
   // même règle que le serveur (hdBatch): absent, vieux de 30 jours, ou ancien résultat incertain / en paquet
-  const left = prods.filter((p) => { const r = refs && refs[String(p.code)]; if (r && r.ps === "manuel") return false; if (!r || Date.now() - Date.parse(r.at || 0) >= STALE) return true; return (!r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85)) || (!r.f && /prix|price/i.test(r.x || "") && String(r.at) < "2026-12-19T02:44:52Z"); }).length;
+  const left = prods.filter((p) => { const r = refs && refs[String(p.code)]; if (r && r.ps === "manuel") return false; if (!r || Date.now() - Date.parse(r.at || 0) >= STALE) return true; if (!r.f && /trop longue/.test(r.x || "") && Date.now() - Date.parse(r.at || 0) >= 2 * 86400000) return true; return (!r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85)) || (!r.f && /prix|price/i.test(r.x || "") && String(r.at) < "2026-12-19T02:44:52Z"); }).length;
   // Pendant la recherche sur le serveur, on relit les résultats aux 15 s
   useEffect(() => {
     if (!running) return;
