@@ -6,6 +6,7 @@ import { AddToCatalogModal } from "./SupplierToCatalog";
 import { findSavings, SAV_PCT } from "./savings";
 import { ProdIcon } from "./productIcons";
 import { openProductSheet, openSupplierSheet } from "./sheetBus";
+import PriceTable from "./PriceTable";
 
 // Retire les faux liens au catalogue (diamètre différent) en attendant le nettoyage automatique
 const cleanItems = (arr, catalog) => arr.map((it) => (it.sc && catalog[String(it.sc)] && !sizeOk(it.d, catalog[String(it.sc)]) ? { ...it, sc: null, s: null, sd: "" } : it));
@@ -269,7 +270,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, o
   return (
     <div>
       <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
-        {[["fournisseur", "Par fournisseur"], ["tous", "Comparer"], ["econ", "💸 Économies"], ["hausses", "📈 Prix"], ["couts", "💲 Coûts"], ["hd", "🏠 Home Depot"]].map(([id, label]) => (
+        {[["fournisseur", "Par fournisseur"], ["tous", "Comparer"], ["tableau", "📊 Tableau"], ["econ", "💸 Économies"], ["hausses", "📈 Prix"], ["couts", "💲 Coûts"], ["hd", "🏠 Home Depot"]].map(([id, label]) => (
           <button key={id} onClick={() => setMode(id)} style={{ ...chip(mode === id), flex: "1 1 30%", padding: "8px 6px", fontSize: 12 }}>{label}</button>
         ))}
       </div>
@@ -295,7 +296,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, o
           ))}
         </div>
       )}
-      {qExt === undefined && (mode === "fournisseur" || mode === "tous" || mode === "hd") && <form onSubmit={(e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); }} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
+      {qExt === undefined && (mode === "fournisseur" || mode === "tous" || mode === "hd" || mode === "tableau") && <form onSubmit={(e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); }} style={{ display: "flex", gap: 8, marginBottom: 6 }}>
         <input
           type="search"
           enterKeyHint="search"
@@ -373,6 +374,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, o
           </div>
         </div>
       ))}
+      {mode === "tableau" && <PriceTable C={C} q={q} allItems={allItems} suppliers={suppliers} catalog={catalog} />}
       {mode === "hd" && <HdTrial C={C} catalog={catalog} />}
       {mode === "hd" && hdItems === null && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Chargement…</div>}
       {mode === "hd" && hdItems && !hdItems.length && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Aucun achat Home Depot trouvé pour l'instant. Les factures de Home Depot reçues par courriel (PDF) s'ajoutent ici automatiquement.</div>}
