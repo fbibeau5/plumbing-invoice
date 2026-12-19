@@ -69,3 +69,6 @@ code {
 .theme-clair div[style*="background: rgb(255, 255, 255)"][style*="border-radius"] { box-shadow: 0 6px 22px rgba(67,56,202,.08); }
 .theme-neon input:focus, .theme-neon textarea:focus, .theme-neon select:focus { outline-color: rgba(34,211,238,.7); box-shadow: 0 0 12px rgba(34,211,238,.3); }
 .theme-neon ::-webkit-scrollbar-thumb { background: #1b2b55; }
+/* Néon: contrôles natifs sombres (cases à cocher, menus) et boutons pastel (🗑️) teintés */
+.app-root.theme-neon { color-scheme: dark; accent-color: #22d3ee; }
+.theme-neon button[style*="background: rgb(253, 236, 234)"], .theme-neon button[style*="background: rgb(254, 226, 226)"] { background: rgba(239,68,68,.16) !important; border-color: rgba(248,113,113,.45) !important; }

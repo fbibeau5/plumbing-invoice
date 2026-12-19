@@ -544,3 +544,8 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 
 - Deux thèmes ajoutés au menu 🎨 (choix de Bibe: « les deux, au choix »): `neon` (« 🌌 Néon », fond bleu nuit, tuyaux cyan, raccords orange) et `clair` (« ✨ Clair épuré », dégradé indigo-violet-rose). Champ optionnel `headerBg` (dégradé/verre) dans `THEMES`; `header` reste une couleur hex (sert à `lum()` dans BottomNav).
 - Toile de tuyauterie (demande de Bibe, inspirée de l'ancien fond): `src/bg-pipes-neon.svg` / `src/bg-pipes-clair.svg` (dérivés de `public/bg-pipes.svg`), posés par `.app-root.theme-…::before` (fixe) dans `src/index.css`. Classes `app-root`, `app-hdr`, `app-nav` pour le verre dépoli. Lueur des boutons d'accent / ombre des cartes = sélecteurs `[style*="background: rgb(…)"]` (si on change la couleur d'accent de ces thèmes, mettre à jour index.css).
+- Néon: `color-scheme: dark` (cases à cocher sombres) et boutons pastel 🗑️ (#fdecea/#fee2e2) teintés en rouge transparent (index.css).
+
+## Image d'une liste depuis le rendez-vous (déc. 2026)
+
+- Fiche du rendez-vous → `JobCosts`: bouton « 📸 Image » à côté de « ↩ Ouvrir / modifier » sur chaque liste (`ImgBtn`): même PNG que « 📸 Image du matériel » (`shareListImage` de `src/listImage.js`), mais pour **cette liste seulement**. iPhone = menu de partage (Enregistrer dans Fichiers / Photos), ordinateur = téléchargement. Pour joindre à la facture Sage.

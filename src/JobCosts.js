@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { currentLists } from "./listVersions";
 import { workedMs, fmtDur } from "./TimeClock";
+import { shareListImage } from "./listImage";
 
 // Suivi par chantier (chantier = un rendez-vous du calendrier).
 // Reçus: receipt.eventId — Factures sauvegardées (historique): entry.eventId.
@@ -60,6 +61,19 @@ const loadAll = (force) => {
 export const refreshJobCosts = () => { cache = null; };
 
 // Résumé d'un chantier, affiché sous le pointage des heures
+// « 📸 Image » d'UNE liste (même image que dans À facturer), pour la joindre à la facture Sage.
+// Partage iPhone (Enregistrer dans Fichiers / Photos / Copier) ou téléchargement sur l'ordinateur.
+function ImgBtn({ ev, h }) {
+  const [msg, setMsg] = useState(null);
+  const go = async () => {
+    setMsg("…");
+    let r; try { r = await shareListImage(ev, [{ ...h, eventId: ev.id }]); } catch (e) { r = "err"; }
+    setMsg(r === "shared" ? "✓" : r === "downloaded" ? "✓ Téléchargée" : r === "empty" ? "Aucun item" : r === "cancel" ? null : "Erreur");
+    setTimeout(() => setMsg(null), 2500);
+  };
+  return <button onClick={go} title="Image de la liste (pour la facture Sage)" style={{ padding: "8px 10px", borderRadius: 8, border: "none", background: "#7c3aed", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>{msg || "📸 Image"}</button>;
+}
+
 export default function JobCosts({ ev, C, onOpenList, onDeleteList, history }) {
   const [data, setData] = useState(cache);
   const [open, setOpen] = useState(false);
@@ -89,12 +103,13 @@ export default function JobCosts({ ev, C, onOpenList, onDeleteList, history }) {
         <div style={cell}><div style={lab}>Matériel à charger ({invs.length} liste{invs.length > 1 ? "s" : ""}, avant taxes)</div><div style={val}>{invs.length ? money(billed) : "—"}</div></div>
       </div>
       {invs.length > 0 && onOpenList && [...invs].sort((a, b) => String(b.savedAt || "").localeCompare(String(a.savedAt || ""))).map((h) => (
-        <div key={h.id} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6, padding: "6px 0", borderTop: `1px solid ${C.border}` }}>
-          <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: C.text }}>
+        <div key={h.id} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 6, padding: "6px 0", borderTop: `1px solid ${C.border}` }}>
+          <div style={{ flex: "1 1 100%", minWidth: 0, fontSize: 12, color: C.text }}>
             📋 Liste du {String(h.savedAt || "").slice(0, 10)}{h.ver > 1 && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: "#7c3aed" }}>V{h.ver}</span>}
             <div style={{ fontSize: 11, color: C.textMuted }}>{(h.items || []).length} item{(h.items || []).length > 1 ? "s" : ""} · {money(h.subtotal)} avant taxes</div>
           </div>
           <button onClick={() => onOpenList(h)} style={{ padding: "8px 10px", borderRadius: 8, border: "none", background: C.accent, color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>↩ Ouvrir / modifier</button>
+          <ImgBtn ev={ev} h={h} />
           {onDeleteList && <button onClick={() => onDeleteList(h)} aria-label="Supprimer la liste" title="Supprimer la liste" style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #f5c6c6", background: "#fdecea", color: "#c0392b", fontSize: 13, cursor: "pointer" }}>🗑️</button>}
         </div>
       ))}
