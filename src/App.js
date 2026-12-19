@@ -609,6 +609,24 @@ export default function App() {
     refreshJobCosts();
   };
 
+  // « 🧹 Supprimer les listes vides »: seulement les listes 100 % vides (aucun item, client, description ni rendez-vous)
+  const isEmptyList = (e, all) => !(e.items || []).length && !String(e.clientName || '').trim() && !String(e.jobDesc || '').trim() && !e.eventId && !e.prevId && !all.some(o => o.prevId === e.id);
+  const emptyLists = listHistory.filter(e => isEmptyList(e, listHistory));
+  const purgeEmptyLists = async () => {
+    const n = emptyLists.length;
+    if (!n || !window.confirm(`Supprimer ${n} liste${n > 1 ? 's' : ''} 100 % vide${n > 1 ? 's' : ''} (aucun item, aucun client, aucune description, aucun rendez-vous) ?\n\nCette action est définitive.`)) return;
+    try {
+      const r = await fetch('/api/history-data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'purgeEmpty' }) });
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.error || 'Erreur');
+      const drop = new Set(d.ids || []);
+      setListHistory(prev => { const updated = prev.filter(e => !drop.has(e.id)); try { localStorage.setItem('listHistory', JSON.stringify(updated)); } catch (e) {} return updated; });
+      alert(`${d.removed} liste${d.removed > 1 ? 's' : ''} vide${d.removed > 1 ? 's' : ''} supprimée${d.removed > 1 ? 's' : ''}.`);
+    } catch (err) { alert('Erreur : ' + err.message); }
+  };
+  const emptyCleanBtn = () => emptyLists.length > 0 && (
+    <button onClick={purgeEmptyLists} style={{ width: '100%', marginBottom: 12, padding: 10, background: 'transparent', border: '1px dashed #c0392b', borderRadius: 8, color: '#c0392b', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 700 }}>🧹 Supprimer les {emptyLists.length} listes vides (aucun item ni client)</button>
+  );
   const deleteFromHistory = (id) => {
     setListHistory(prev => { const updated = prev.filter(e => e.id !== id); try { localStorage.setItem('listHistory', JSON.stringify(updated)); } catch (e) {} return updated; });
     // Sync suppression vers le serveur
@@ -2035,6 +2053,7 @@ export default function App() {
           {tab === 'finances' && <React.Suspense fallback={<div style={{ padding: 24, color: C.textMuted }}>Chargement…</div>}><Finances C={C} isMobile={true} /></React.Suspense>}
           {tab === 'history' && (
             <div>
+              {emptyCleanBtn()}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>
                   🕐 Listes sauvegardées ({listHistory.length})
@@ -2694,6 +2713,7 @@ export default function App() {
           {tab === "finances" && <React.Suspense fallback={<div style={{ padding: 24, color: C.textMuted }}>Chargement…</div>}><Finances C={C} isMobile={false} /></React.Suspense>}
         {tab === "history" && (
           <div>
+            {emptyCleanBtn()}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
               <div style={{ fontSize: 16, fontWeight: 700, color: C.text }}>
                 🕐 Listes sauvegardées ({listHistory.length})
