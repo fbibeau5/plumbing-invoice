@@ -74,29 +74,42 @@ export function pickTrial(catalog, refs, n = 20) {
 // Bouton d'essai + résultats (onglet 🏠 Home Depot du catalogue fournisseurs)
 export function HdTrial({ C, catalog }) {
   const refs = useHdRefs(true);
-  const [run, setRun] = useState(null); // { list, done, errors }
+  const [running, setRunning] = useState(false);
+  const [msg, setMsg] = useState("");
+  const STALE = 30 * 24 * 3600 * 1000;
+  const prods = Object.values(catalog || {}).filter((p) => p && p.code && p.name);
+  const left = prods.filter((p) => { const r = refs && refs[String(p.code)]; return !(r && Date.now() - Date.parse(r.at || 0) < STALE); }).length;
+  // Pendant la recherche sur le serveur, on relit les résultats aux 15 s
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => loadHdRefs(true), 15000);
+    return () => clearInterval(t);
+  }, [running]);
+  useEffect(() => { if (running && left === 0) { setRunning(false); setMsg("✓ Tout le catalogue a un prix Home Depot."); } }, [running, left]);
   const start = async () => {
-    const list = pickTrial(catalog, refs);
-    if (!list.length) return alert("Rien à chercher: les items de l'essai ont déjà un prix Home Depot.");
-    if (!window.confirm(`Chercher le prix Home Depot de ${list.length} items (PEX expansion, ProPress, ABS)?\nDurée: quelques minutes. Coût: environ 2 à 4 ¢ par item en crédits Anthropic.`)) return;
-    const st = { list, done: 0, errors: 0 };
-    setRun({ ...st });
-    let i = 0;
-    const worker = async () => { while (i < list.length) { const p = list[i++]; try { await lookupHd(p); } catch (e) { st.errors++; } st.done++; setRun({ ...st }); } };
-    await Promise.all([worker(), worker()]);
+    if (!left) return alert("Tous les produits ont déjà un prix Home Depot de moins de 30 jours.");
+    if (!window.confirm(`Chercher le prix Home Depot de ${left} produit(s)?\nÇa tourne sur le serveur: tu peux fermer l'app. Durée: environ ${Math.max(1, Math.round(left / 5 * 0.5))} min.\nCoût estimé: 2 à 4 ¢ par produit en crédits Anthropic (environ ${Math.round(left * 0.02)} à ${Math.round(left * 0.04)} $).`)) return;
+    setMsg(""); setRunning(true);
+    try {
+      const r = await fetch("/api/email-import?hdall=1&chain=1").then((x) => x.json());
+      if (r.busy) setMsg("Une recherche est déjà en cours sur le serveur; les résultats s'ajoutent ci-dessous.");
+      else if (r.error || (r.errors && !r.done)) { setRunning(false); setMsg("Erreur: " + (r.error || r.lastError || "inconnue")); }
+      loadHdRefs(true);
+    } catch (e) { setMsg("La recherche continue sur le serveur; les résultats s'ajoutent ci-dessous."); }
   };
   const tried = Object.entries(refs || {}).map(([code, r]) => ({ code, r, p: (catalog || {})[code] })).filter((x) => x.p).sort((a, b) => String(b.r.at).localeCompare(String(a.r.at)));
   return (
     <div style={{ background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 10, padding: 12, marginBottom: 12 }}>
-      <div style={{ fontWeight: 700, marginBottom: 4 }}>🌐 Prix de référence Home Depot (essai)</div>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>🌐 Prix de référence Home Depot</div>
       <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>L'IA cherche l'équivalent de tes produits sur homedepot.ca (même type, même diamètre). Ce n'est qu'une référence: tes coûts ne changent pas. Le prix s'affiche aussi dans la fiche de chaque produit.</div>
-      <button onClick={start} disabled={run && run.done < run.list.length} style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "#ea580c", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
-        {run && run.done < run.list.length ? `Recherche… ${run.done}/${run.list.length}` : "🌐 Essai: chercher 20 items chez Home Depot"}
+      <button onClick={start} disabled={running} style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "#ea580c", color: "#fff", fontWeight: 700, cursor: "pointer", opacity: running ? 0.7 : 1 }}>
+        {running ? `Recherche sur le serveur… ${prods.length - left}/${prods.length}` : `🌐 Chercher tout le catalogue (${left} restant${left > 1 ? "s" : ""})`}
       </button>
-      {run && run.done === run.list.length && <div style={{ fontSize: 13, color: "#16a34a", marginTop: 6 }}>✓ Terminé: {run.list.length - run.errors} cherché(s){run.errors ? `, ${run.errors} erreur(s)` : ""}.</div>}
+      <div style={{ fontSize: 12, color: C.textMuted, marginTop: 6 }}>{prods.length - left}/{prods.length} produits ont un prix Home Depot. Revérifié automatiquement une fois par mois.</div>
+      {msg && <div style={{ fontSize: 13, color: msg.startsWith("Erreur") ? "#dc2626" : "#16a34a", marginTop: 6 }}>{msg}</div>}
       {tried.length > 0 && (
         <div style={{ marginTop: 10 }}>
-          {tried.slice(0, 60).map(({ code, r, p }) => {
+          {tried.slice(0, 400).map(({ code, r, p }) => {
             const diff = r.f && p.cost > 0 ? (r.p - p.cost) / p.cost : null;
             return (
               <div key={code} style={{ borderTop: `1px solid ${C.border}`, padding: "6px 0", fontSize: 13 }}>

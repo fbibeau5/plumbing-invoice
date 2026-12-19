@@ -1,7 +1,7 @@
 import { Redis } from '@upstash/redis';
 import { requireAuth } from './_auth.js';
 import { webIdentify, webDecide, webDecideMin } from './_webid.js';
-import { hdLookup, HD_KEY } from './_hdref.js';
+import { hdLookup, hdAll } from './_hdref.js';
 import { statementsRead, compareAll, applyPaid, LAST_KEY as STMT_LAST_KEY } from './_statements.js';
 
 const redis = new Redis({
@@ -71,7 +71,7 @@ export default async function handler(req, res) {
       if (req.query && req.query.statements) {
         return res.status(200).json((await redis.get(STMT_LAST_KEY)) || null);
       }
-      if (req.query && req.query.hdref) return res.status(200).json((await redis.get(HD_KEY)) || {}); // prix de référence Home Depot
+      if (req.query && req.query.hdref) return res.status(200).json(await hdAll(redis)); // prix de référence Home Depot
       if (req.query && req.query.translator) {
         return res.status(200).json((await redis.get(TR_KEY)) || []);
       }

@@ -1,7 +1,8 @@
 import { Redis } from '@upstash/redis';
 import { isAuthed } from './_auth.js';
-import { runNormalize, canonSupplier } from './_normalize.js';
+import { runNormalize, canonSupplier, loadCatalog } from './_normalize.js';
 import { runStatementsAuto } from './_statements.js';
+import { hdBatch } from './_hdref.js';
 
 // Vérifie Gmail (lecture seule) tous les 2 jours, lit les factures PDF des fournisseurs
 // et les ajoute dans l'onglet Achats avec le statut « à vérifier ».
@@ -182,6 +183,31 @@ export default async function handler(req, res) {
   PDF_TIMEOUT_MS = req.query && req.query.slow ? 52000 : 30000; // ?slow=1: un seul gros PDF à la fois
   const summary = { scanned: 0, added: 0, skipped: 0, errors: [], leftover: 0 };
 
+  // Prix de référence Home Depot de tout le catalogue: ?hdall=1&chain=1 (se relance seul jusqu'à la fin).
+  // Lancé par le bouton de l'onglet 🏠 Home Depot et chaque soir par la chaîne normalize (ne fait que les prix absents ou vieux de 30 jours).
+  if (req.query && req.query.hdall) {
+    try {
+      const n = (parseInt(req.query.n, 10) || 0) + 1;
+      const lock = await redis.set('plombinvoice_hd_lock_v1', String(Date.now()), { nx: true, ex: 65 });
+      if (!lock && !req.query.n) return res.status(200).json({ hd: true, busy: true });
+      const r = await hdBatch(redis, await loadCatalog(redis));
+      await redis.set('plombinvoice_hd_status_v1', { ...r, pass: n, at: new Date().toISOString(), running: r.remaining > 0 && r.done > 0 && n < 200 });
+      let chained = false;
+      if (req.query.chain && r.remaining > 0 && r.done > 0 && n < 200 && secret) {
+        await redis.del('plombinvoice_hd_lock_v1');
+        const c = new AbortController();
+        setTimeout(() => c.abort(), 2500);
+        await fetch(`https://${req.headers.host}/api/email-import?hdall=1&chain=1&n=${n}`, { headers: { Authorization: 'Bearer ' + secret }, signal: c.signal }).catch(() => {});
+        chained = true;
+      } else await redis.del('plombinvoice_hd_lock_v1');
+      return res.status(200).json({ hd: true, pass: n, ...r, chained });
+    } catch (e) {
+      console.error('hdall error:', e);
+      try { await redis.del('plombinvoice_hd_lock_v1'); } catch (x) { /* ignore */ }
+      return res.status(500).json({ error: e.message });
+    }
+  }
+
   // Mode catalogue: ?normalize=1 donne un nom standard à chaque item (se relance seul avec chain=1)
   if (req.query && req.query.normalize) {
     try {
@@ -202,6 +228,12 @@ export default async function handler(req, res) {
             }
           }
         } catch (e) { console.error('statements error:', e.message); }
+      }
+      if (n === 1 && req.query.chain && !req.query.auto && secret) {
+        // Prix Home Depot: chaîne séparée (ne cherche que les prix absents ou vieux de 30 jours)
+        const c = new AbortController();
+        setTimeout(() => c.abort(), 2500);
+        await fetch(`https://${req.headers.host}/api/email-import?hdall=1&chain=1`, { headers: { Authorization: 'Bearer ' + secret }, signal: c.signal }).catch(() => {});
       }
       const r = await runNormalize(redis, started);
       let chained = false;
