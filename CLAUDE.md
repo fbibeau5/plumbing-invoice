@@ -539,3 +539,8 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - « 🔎 Chercher un achat à relier » (même bloc): recherche libre par mots/code (`searchSupplierRows`) dans tous les items fournisseurs, 15 max; un item déjà relié à un autre produit est signalé et, après confirmation, déplacé (l'ancien code va dans `it.bad`).
 - Pourquoi: la normalisation ne tente la liaison qu'**une fois par item** (`it.rm`, ou `it.ig` après l'essai web / « Pas dans mon catalogue »); un produit renommé ou ajouté plus tard (ex. « Sure Vent Auto ») n'est donc jamais relié automatiquement.
 - `useSupplierIndex` / `useAllSupplierItems`: une erreur serveur (ex. panne du 19 déc. 2026) n'est plus gardée en mémoire comme « aucun achat »: nouvel essai à la prochaine ouverture de la fiche.
+
+## Thèmes futuristes (déc. 2026)
+
+- Deux thèmes ajoutés au menu 🎨 (choix de Bibe: « les deux, au choix »): `neon` (« 🌌 Néon », fond bleu nuit, tuyaux cyan, raccords orange) et `clair` (« ✨ Clair épuré », dégradé indigo-violet-rose). Champ optionnel `headerBg` (dégradé/verre) dans `THEMES`; `header` reste une couleur hex (sert à `lum()` dans BottomNav).
+- Toile de tuyauterie (demande de Bibe, inspirée de l'ancien fond): `src/bg-pipes-neon.svg` / `src/bg-pipes-clair.svg` (dérivés de `public/bg-pipes.svg`), posés par `.app-root.theme-…::before` (fixe) dans `src/index.css`. Classes `app-root`, `app-hdr`, `app-nav` pour le verre dépoli. Lueur des boutons d'accent / ombre des cartes = sélecteurs `[style*="background: rgb(…)"]` (si on change la couleur d'accent de ces thèmes, mettre à jour index.css).
