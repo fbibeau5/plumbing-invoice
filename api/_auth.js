@@ -169,13 +169,17 @@ export async function handleAuth(req, res, redis) {
     const users = await loadUsers(redis);
     const u = id && users[id];
     if (u) {
-      if (!safeEq(hashPw(body.password || '', u.salt), u.hash)) { await addFail(redis, req); return res.status(401).json({ error: 'Nom ou mot de passe incorrect' }); }
+      // Copier-coller (ex. depuis l'app Mots de passe) peut ajouter une espace ou un retour de ligne au bout: on essaie aussi sans
+      const raw = String(body.password || ''), trimmed = raw.trim();
+      const pwOk = safeEq(hashPw(raw, u.salt), u.hash) || (trimmed !== raw && safeEq(hashPw(trimmed, u.salt), u.hash));
+      if (!pwOk) { await addFail(redis, req); return res.status(401).json({ error: 'Nom ou mot de passe incorrect' }); }
       await clearFail(redis, req);
       setCookie(res, makeToken(id, 0), MAX_AGE); // mot de passe OK: il reste le code
       return res.status(200).json({ need2fa: true, name: u.name });
     }
     // Pas encore de compte à ce nom: création avec l'ancien mot de passe commun (tant qu'il reste une place)
-    const legacyOk = safeEq(digest(body.password || ''), digest(process.env.APP_PASSWORD));
+    const legacyOk = safeEq(digest(String(body.password || '').trim()), digest(String(process.env.APP_PASSWORD || '').trim()));
+    if (id && Object.keys(users).length >= MAX_USERS) { await addFail(redis, req); return res.status(401).json({ error: 'Aucun compte au nom « ' + name + ' ». Vérifie l\'orthographe du nom.' }); }
     if (!id || id.length < 2 || Object.keys(users).length >= MAX_USERS || !legacyOk) { await addFail(redis, req); return res.status(401).json({ error: 'Nom ou mot de passe incorrect' }); }
     await clearFail(redis, req);
     return res.status(200).json({ setup: true, name, ticket: makeTicket({ k: 'setup', id, name }, 20 * 60 * 1000) });

@@ -26,6 +26,7 @@ export default function Login() {
   const [stage, setStage] = useState("check"); // check | login | code | setPw | setCode
   const [name, setName] = useState(() => getWho());
   const [pw, setPw] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [pw2, setPw2] = useState("");
   const [code, setCode] = useState("");
   const [err, setErr] = useState("");
@@ -134,7 +135,10 @@ export default function Login() {
         <input id="plomb-login-name" name="plomb_user" value={name} onChange={(e) => { setName(e.target.value); setErr(""); }} placeholder="Ton nom (ex. Bibe)" autoComplete="username" autoCapitalize="words" style={{ ...inp(false), paddingRight: 44 }} />
         {name && <button type="button" aria-label="Effacer le nom" onClick={() => { setName(""); setPw(""); setErr(""); setTimeout(() => { const el = document.getElementById("plomb-login-name"); if (el) el.focus(); }, 0); }} style={{ position: "absolute", right: 6, top: 6, width: 34, height: 34, border: "none", borderRadius: 8, background: "transparent", color: "#64748b", fontSize: 18, cursor: "pointer" }}>✕</button>}
       </div>
-      <input type="password" value={pw} onChange={(e) => { setPw(e.target.value); setErr(""); }} onKeyDown={(e) => e.key === "Enter" && doLogin()} placeholder="Mot de passe" autoComplete="current-password" autoFocus={!!name} style={inp(!!err)} />
+      <div style={{ position: "relative" }}>
+        <input type={showPw ? "text" : "password"} value={pw} onChange={(e) => { setPw(e.target.value); setErr(""); }} onKeyDown={(e) => e.key === "Enter" && doLogin()} placeholder="Mot de passe" autoComplete="current-password" autoFocus={!!name} style={{ ...inp(!!err), paddingRight: 44 }} />
+        {pw && <button type="button" aria-label={showPw ? "Cacher le mot de passe" : "Afficher le mot de passe"} onClick={() => setShowPw((v) => !v)} style={{ position: "absolute", right: 6, top: 6, width: 34, height: 34, border: "none", borderRadius: 8, background: "transparent", fontSize: 17, cursor: "pointer" }}>{showPw ? "🙈" : "👁"}</button>}
+      </div>
       {error}
       <button onClick={doLogin} disabled={busy} style={btn}>{busy ? "Connexion…" : "Connexion →"}</button>
       <div style={{ ...small, fontSize: 12, marginTop: 14, marginBottom: 0 }}>Première fois avec ton propre compte? Entre ton nom et l'ancien mot de passe commun.<br />Un autre nom est déjà écrit (ex. rempli par le navigateur)? Touche ✕ et écris le tien.</div>
