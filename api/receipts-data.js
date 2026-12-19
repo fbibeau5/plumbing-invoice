@@ -1,7 +1,7 @@
 import { Redis } from '@upstash/redis';
 import { requireAuth } from './_auth.js';
 import { webIdentify, webDecide, webDecideMin } from './_webid.js';
-import { hdLookup, hdAll } from './_hdref.js';
+import { hdLookup, hdAll, hdSetManual } from './_hdref.js';
 import { statementsRead, compareAll, applyPaid, LAST_KEY as STMT_LAST_KEY } from './_statements.js';
 
 const redis = new Redis({
@@ -265,6 +265,13 @@ export default async function handler(req, res) {
         // Prix de référence Home Depot pour UN produit du catalogue (recherche web limitée à homedepot.ca)
         const pr = (body || {}).product || {};
         try { return res.status(200).json({ ok: true, ref: await hdLookup(redis, { code: pr.code, name: String(pr.name || '').slice(0, 120), dim: String(pr.dim || '').slice(0, 30), category: String(pr.category || '').slice(0, 40) }) }); }
+        catch (e) { return res.status(200).json({ ok: false, error: e.message || 'Erreur' }); }
+      }
+
+      if (action === 'hdManual') {
+        // Prix Home Depot noté à la main (« ✏️ Noter le prix vu »)
+        const b = body || {};
+        try { return res.status(200).json({ ok: true, ref: await hdSetManual(redis, b.code, b.price, String(b.name || '').slice(0, 120)) }); }
         catch (e) { return res.status(200).json({ ok: false, error: e.message || 'Erreur' }); }
       }
 

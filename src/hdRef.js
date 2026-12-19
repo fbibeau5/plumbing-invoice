@@ -23,6 +23,15 @@ export async function lookupHd(product) {
   return d.ref;
 }
 
+// Prix vu sur homedepot.ca, entré à la main
+export async function saveHdManual(product, price) {
+  const r = await fetch("/api/receipts-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "hdManual", code: product.code, name: product.name, price }) });
+  const d = await r.json().catch(() => ({}));
+  if (!d.ok) throw new Error(d.error || "Erreur");
+  cache = { ...(cache || {}), [String(product.code)]: d.ref }; emit();
+  return d.ref;
+}
+
 const confColor = (c) => (c >= 0.85 ? "#16a34a" : c >= 0.6 ? "#ca8a04" : "#c2410c");
 
 // Ligne « 🏠 Home Depot (référence) » de la fiche d'un produit
@@ -33,6 +42,14 @@ export function HdRefRow({ C, product }) {
   const r = refs ? refs[String(product.code)] : undefined;
   const run = async () => { setBusy(true); setErr(""); try { await lookupHd(product); } catch (e) { setErr(e.message); } setBusy(false); };
   const fullCost = (Number(product.cost) || 0) + (Number(product.ringCost) || 0);
+  const noteManual = async () => {
+    const m = String(product.name || "").match(/(?:paquet|pqt|bo[iî]te|pack|sac)\s*(?:de|of)?\s*(\d{1,4})|\((\d{1,4})\s*(?:pk|pcs?|mcx|morceaux)\)/i);
+    const n = m ? parseInt(m[1] || m[2], 10) : 1;
+    const v = window.prompt(`Prix vu sur homedepot.ca pour ${n > 1 ? `ton paquet de ${n}` : "UNE pièce"} (ex. 4,29):`, r && r.f && !r.np ? String(r.p).replace(".", ",") : "");
+    if (v == null || !String(v).trim()) return;
+    setErr("");
+    try { await saveHdManual(product, String(v).replace(/[^\d.,]/g, "")); } catch (e) { setErr(e.message); }
+  };
   const diff = r && r.f && !r.np && product.cost > 0 ? (r.p - product.cost) / product.cost : null;
   return (
     <div style={{ borderTop: `1px solid ${C.border}`, padding: "10px 0" }}>
@@ -49,14 +66,14 @@ export function HdRefRow({ C, product }) {
       )}
       {r && r.f && !r.np && (
         <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2, lineHeight: 1.45 }}>
-          {(r.v && r.ps !== "page") || (r.c || 0) < 0.85 ? <div style={{ color: "#b45309", fontWeight: 700, marginBottom: 2 }}>⚠️ Prix à vérifier: l'IA n'a pas pu lire le prix du jour sur la page{r.u ? " (ouvre le lien)" : ""}.</div> : null}
+          {r.ps !== "manuel" && ((r.v && r.ps !== "page") || (r.c || 0) < 0.85) ? <div style={{ color: "#b45309", fontWeight: 700, marginBottom: 2 }}>⚠️ Prix à vérifier: l'IA n'a pas pu lire le prix du jour sur la page{r.u ? " (ouvre le lien)" : ""}.</div> : null}
           {r.ou > 1 && <div style={{ fontWeight: 600, color: C.text }}>Prix pour ton paquet de {r.ou}</div>}
           {r.n}{r.b ? " · " + r.b : ""}{r.pk > 1 ? ` · vendu en paquet de ${r.pk}${r.pp ? " à " + money(r.pp) : ""}` : r.pp ? ` · ${money(r.pp)} l'unité` : ""}
           {diff != null && <span style={{ fontWeight: 700, color: diff >= 0 ? "#c2410c" : "#16a34a" }}> · {diff >= 0 ? "+" : "−"}{Math.abs(diff * 100).toFixed(0)} % vs ton coût</span>}
           {product.sell > 0 && <span> · ton prix de vente {money(product.sell)}{fullCost !== product.cost ? " (bagues incl.)" : ""}</span>}
           <div>
-            <span style={{ color: confColor(r.c), fontWeight: 700 }}>Confiance {Math.round((r.c || 0) * 100)} %</span>
-            {r.x ? " · " + r.x : ""} · vérifié le {String(r.at || "").slice(0, 10)}
+            {r.ps === "manuel" ? <span style={{ color: "#16a34a", fontWeight: 700 }}>✏️ Prix noté à la main le {String(r.at || "").slice(0, 10)}</span> : <><span style={{ color: confColor(r.c), fontWeight: 700 }}>Confiance {Math.round((r.c || 0) * 100)} %</span>
+            {r.x ? " · " + r.x : ""} · vérifié le {String(r.at || "").slice(0, 10)}</>}
             {r.u && <> · <a href={r.u} target="_blank" rel="noopener noreferrer" style={{ color: C.accent }}>voir sur homedepot.ca</a></>}
           </div>
         </div>
@@ -65,6 +82,9 @@ export function HdRefRow({ C, product }) {
       {err && <div style={{ fontSize: 12, color: "#c2410c", marginTop: 2 }}>{err}</div>}
       <button onClick={run} disabled={busy} style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.accent, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
         {busy ? "Recherche sur homedepot.ca… (≈ 20 s)" : r ? "🔄 Revérifier le prix Home Depot" : "🌐 Chercher le prix Home Depot"}
+      </button>
+      <button onClick={noteManual} disabled={busy} style={{ marginTop: 6, marginLeft: 6, padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.text, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+        ✏️ Noter le prix vu
       </button>
     </div>
   );
@@ -89,7 +109,7 @@ export function HdTrial({ C, catalog }) {
   const prods = Object.values(catalog || {}).filter((p) => p && p.code && p.name);
   const packOf = (name) => { const m = String(name || "").match(/(?:paquet|pqt|bo[iî]te|pack|sac)\s*(?:de|of)?\s*(\d{1,4})|\((\d{1,4})\s*(?:pk|pcs?|mcx|morceaux)\)|(\d{1,4})\s*(?:-|\s)?pack\b/i); const n = m ? parseInt(m[1] || m[2] || m[3], 10) : 1; return n > 1 ? n : 1; }; // copie de api/_hdref.js
   // même règle que le serveur (hdBatch): absent, vieux de 30 jours, ou ancien résultat incertain / en paquet
-  const left = prods.filter((p) => { const r = refs && refs[String(p.code)]; if (!r || Date.now() - Date.parse(r.at || 0) >= STALE) return true; return (!r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85)) || (!r.f && /prix|price/i.test(r.x || "") && String(r.at) < "2026-12-19T02:44:52Z"); }).length;
+  const left = prods.filter((p) => { const r = refs && refs[String(p.code)]; if (r && r.ps === "manuel") return false; if (!r || Date.now() - Date.parse(r.at || 0) >= STALE) return true; return (!r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85)) || (!r.f && /prix|price/i.test(r.x || "") && String(r.at) < "2026-12-19T02:44:52Z"); }).length;
   // Pendant la recherche sur le serveur, on relit les résultats aux 15 s
   useEffect(() => {
     if (!running) return;

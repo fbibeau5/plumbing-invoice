@@ -23,7 +23,7 @@ export async function hdBatch(redis, catalog, parallel = 5) {
   // Un produit par recherche en parallèle (≈ 20-30 s), pour rester sous la limite de 60 s de Vercel
   const refs = await hdAll(redis);
   const now = Date.now();
-  const fresh = (p) => { const r = refs[String(p.code)]; if (!r || now - Date.parse(r.at || 0) >= HD_STALE_MS) return false; if (!r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85)) return false; if (!r.f && /prix|price/i.test(r.x || '') && String(r.at) < '2026-12-19T02:44:52Z') return false; return true; }; // « trouvé mais prix illisible » d'avant le 2026-12-19: refait une fois pour garder le lien // ancien format: refait les paquets et les prix incertains
+  const fresh = (p) => { const r = refs[String(p.code)]; if (r && r.ps === 'manuel') return true; if (!r || now - Date.parse(r.at || 0) >= HD_STALE_MS) return false; if (!r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85)) return false; if (!r.f && /prix|price/i.test(r.x || '') && String(r.at) < '2026-12-19T02:44:52Z') return false; return true; }; // « trouvé mais prix illisible » d'avant le 2026-12-19: refait une fois pour garder le lien // ancien format: refait les paquets et les prix incertains
   const todo = Object.values(catalog).filter((p) => p && p.code && p.name && !fresh(p));
   let done = 0, errors = 0, lastError = '';
   await Promise.all(todo.slice(0, parallel).map(async (p) => {
@@ -46,6 +46,19 @@ export const packOf = (name) => {
   const n = m ? parseInt(m[1] || m[2] || m[3], 10) : 1;
   return n > 1 && n < 10000 ? n : 1;
 };
+
+// « ✏️ Noter le prix vu »: prix lu à la main sur homedepot.ca (pour l'unité de NOTRE produit). Garde le lien et le nom trouvés.
+// Une entrée manuelle n'est jamais remplacée par la relance mensuelle (seulement par « Revérifier »).
+export async function hdSetManual(redis, code, price, name) {
+  const k = String(code || '').replace(/[^\w-]/g, '');
+  const p = Math.round(Number(String(price).replace(',', '.')) * 100) / 100;
+  if (!k || !(p > 0 && p < 100000)) throw new Error('Prix invalide');
+  const all = await hdAll(redis);
+  const old = all[k] || {};
+  const res = { v: 2, f: true, p, ou: packOf(name), ps: 'manuel', c: 1, n: old.n || '', b: old.b || '', u: old.u || '', x: '', at: new Date().toISOString() };
+  await redis.hset(HD_HASH, { [k]: JSON.stringify(res) });
+  return res;
+}
 
 export async function hdLookup(redis, prod) {
   const code = String(prod && prod.code || '').replace(/[^\w-]/g, '');
