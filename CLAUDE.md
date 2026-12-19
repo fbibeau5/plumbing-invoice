@@ -471,6 +471,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Consommation CPU Vercel (déc. 2026)
 
 - 17 déc. 2026: courriel Vercel « 75 % du Fluid Active CPU gratuit (4 h) utilisé » (forfait Hobby; au-delà, le projet est **mis en pause**). Réductions faites: les relectures de catalogue / historique / horaire (aux 60 s) et le journal ne tournent plus quand l'app est cachée (`document.visibilityState`), relecture immédiate au retour (≥ 30 s depuis la dernière); liste « À commander » relue aux 30 s (avant 10 s). Si ça ne suffit pas: regarder Vercel → Usage (par fonction), puis réduire `pushcheck` (QStash aux 10 min), la chaîne `normalize` ou passer à Pro.
+- 19 déc. 2026: quota atteint à 100 % (pause annoncée pour le 20 déc.). 2e réduction: relecture catalogue + historique aux 5 min, horaire aux 2 min, « À commander » aux 2 min, journal aux 5 min, relecture au retour dans l'app si ≥ 2 min; prix Home Depot relus du serveur au plus aux 12 h (`hdRefs_at`); chaîne `normalize` de nuit limitée à 8 passages (avant 80). Décision Pro / rester gratuit: à Bibe.
 
 ## Fiche d'item cliquable + dessins par type (déc. 2026)
 

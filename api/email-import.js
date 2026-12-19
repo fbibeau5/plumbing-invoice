@@ -240,7 +240,7 @@ export default async function handler(req, res) {
       }
       const r = await runNormalize(redis, started);
       let chained = false;
-      if (req.query.chain && !req.query.auto && !r.busy && r.remaining > 0 && r.processed > 0 && n < 80 && secret) {
+      if (req.query.chain && !req.query.auto && !r.busy && r.remaining > 0 && r.processed > 0 && n < 8 && secret) { /* 8 passages max par soir (avant 80): économise le CPU Vercel, le reste continue le lendemain */
         // Relance du prochain passage depuis le serveur: aucun onglet à garder ouvert
         const url = `https://${req.headers.host}/api/email-import?normalize=1&chain=1&n=${n}`;
         const c = new AbortController();

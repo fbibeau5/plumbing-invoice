@@ -4,7 +4,7 @@ import { getWho } from "./Identity";
 // Liste « à commander » partagée (style liste d'épicerie), en haut de l'Agenda.
 // Rafraîchie toute seule aux ~30 s tant que l'écran est visible; l'autre personne reçoit un push à chaque ajout.
 const SUPPLIERS = ["Emco", "Noble", "Main", "Deschênes", "Sutton", "Wolseley", "Home Depot", "Pierre-Berger"];
-const POLL_MS = 30000; // 30 s (10 s coûtait trop de CPU Vercel); relu aussi dès que l'app redevient visible
+const POLL_MS = 120000; // 2 min (10 s puis 30 s coûtaient trop de CPU Vercel); relu aussi dès que l'app redevient visible
 const API = "/api/schedule-data";
 
 async function post(body) {

@@ -9,9 +9,12 @@ try { const d = JSON.parse(localStorage.getItem(LS_KEY) || "null"); if (d && typ
 const subs = new Set();
 const persist = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(cache || {})); } catch (e) { /* plein: tant pis */ } };
 const emit = () => { persist(); subs.forEach((f) => f(cache)); };
+// Copie locale de moins de 12 h = pas de relecture serveur (économise le CPU Vercel; « Revérifier » force la relecture)
+const AT_KEY = "hdRefs_at";
+const recent = () => { try { return Date.now() - (+localStorage.getItem(AT_KEY) || 0) < 12 * 3600000; } catch (e) { return false; } };
 export function loadHdRefs(force) {
-  if (cache && fresh && !force) return Promise.resolve(cache);
-  if (!loading || force) loading = fetch("/api/receipts-data?hdref=1").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { if (d && typeof d === "object" && !d.error) { cache = d; fresh = true; emit(); } return cache || {}; }).catch(() => { cache = cache || {}; return cache; }).finally(() => { loading = null; });
+  if (cache && !force && (fresh || recent())) return Promise.resolve(cache);
+  if (!loading || force) loading = fetch("/api/receipts-data?hdref=1").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => { if (d && typeof d === "object" && !d.error) { cache = d; fresh = true; try { localStorage.setItem(AT_KEY, String(Date.now())); } catch (e) { /* ignore */ } emit(); } return cache || {}; }).catch(() => { cache = cache || {}; return cache; }).finally(() => { loading = null; });
   return loading;
 }
 export const loadingNow = () => !!loading && !fresh;
