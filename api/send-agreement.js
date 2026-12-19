@@ -1,4 +1,6 @@
 import { requireAuth } from './_auth.js';
+import { Redis } from '@upstash/redis';
+import { createQuote, quoteStatus } from './_quote.js';
 const UPSTASH_URL = process.env.UPSTASH_REDIS_REST_URL;
 const UPSTASH_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
 const nodemailer = require('nodemailer');
@@ -58,6 +60,17 @@ function generateEmailHtml(ag, signingUrl) {
 
 export default async function handler(req, res) {
   if (!requireAuth(req, res)) return;
+  // Soumissions au client (api/_quote.js)
+  if (req.query && (req.query.quote || req.query.quoteFor)) {
+    const redis = new Redis({ url: UPSTASH_URL, token: UPSTASH_TOKEN });
+    try {
+      if (req.method === 'GET' && req.query.quoteFor) return res.status(200).json({ quote: await quoteStatus(redis, req.query.quoteFor) });
+      if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+      let body = req.body; if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
+      const r = await createQuote(redis, body || {});
+      return res.status(r.status).json(r);
+    } catch (e) { console.error('quote error:', e); return res.status(500).json({ error: e.message }); }
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   try {
     var body = req.body || {};
