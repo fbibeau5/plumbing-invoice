@@ -1,6 +1,7 @@
 import { Redis } from '@upstash/redis';
 import { requireAuth } from './_auth.js';
 import { webIdentify, webDecide, webDecideMin } from './_webid.js';
+import { hdLookup, HD_KEY } from './_hdref.js';
 import { statementsRead, compareAll, applyPaid, LAST_KEY as STMT_LAST_KEY } from './_statements.js';
 
 const redis = new Redis({
@@ -70,6 +71,7 @@ export default async function handler(req, res) {
       if (req.query && req.query.statements) {
         return res.status(200).json((await redis.get(STMT_LAST_KEY)) || null);
       }
+      if (req.query && req.query.hdref) return res.status(200).json((await redis.get(HD_KEY)) || {}); // prix de référence Home Depot
       if (req.query && req.query.translator) {
         return res.status(200).json((await redis.get(TR_KEY)) || []);
       }
@@ -257,6 +259,13 @@ export default async function handler(req, res) {
           if (ch) await redis.set(key, items);
         }
         return res.status(200).json({ ok: true, rule, reset });
+      }
+
+      if (action === 'hdRef') {
+        // Prix de référence Home Depot pour UN produit du catalogue (recherche web limitée à homedepot.ca)
+        const pr = (body || {}).product || {};
+        try { return res.status(200).json({ ok: true, ref: await hdLookup(redis, { code: pr.code, name: String(pr.name || '').slice(0, 120), dim: String(pr.dim || '').slice(0, 30), category: String(pr.category || '').slice(0, 40) }) }); }
+        catch (e) { return res.status(200).json({ ok: false, error: e.message || 'Erreur' }); }
       }
 
       if (action === 'webId') {

@@ -3,6 +3,7 @@ import { ProdIcon } from "./productIcons";
 import { useSupplierIndex } from "./SupplierRefs";
 import { SHEET_EVENT, openProductSheet } from "./sheetBus";
 import { explainTerms } from "./sizeGuard";
+import { HdRefRow } from "./hdRef";
 import { ringInfo, ringDims, ringLabel, isRingProduct } from "./rings";
 
 const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
@@ -111,6 +112,7 @@ function ProductBody({ C, product, products, index, onClose, onAdd, onUpdateCost
         );
       })}
       {done && <div style={{ marginTop: 8, fontSize: 13, fontWeight: 700, color: "#16a34a" }}>{done}</div>}
+      <HdRefRow C={C} product={product} />
       {onAdd && (
         <button onClick={() => { onAdd(product.code); onClose(); }} style={{ marginTop: 14, width: "100%", padding: "12px", borderRadius: 10, border: "none", background: C.accent, color: "white", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>➕ Ajouter à la liste de matériel</button>
       )}

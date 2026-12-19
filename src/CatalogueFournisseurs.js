@@ -1,4 +1,5 @@
 import { sizeOk, leadSizes } from "./sizeGuard";
+import { HdTrial } from "./hdRef";
 import { useEffect, useMemo, useState } from "react";
 import { EmailPdfs } from "./PdfPages";
 import { AddToCatalogModal } from "./SupplierToCatalog";
@@ -372,6 +373,7 @@ export default function CatalogueFournisseurs({ C, catalog = {}, onUpdateCost, o
           </div>
         </div>
       ))}
+      {mode === "hd" && <HdTrial C={C} catalog={catalog} />}
       {mode === "hd" && hdItems === null && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Chargement…</div>}
       {mode === "hd" && hdItems && !hdItems.length && <div style={{ color: C.textMuted, fontSize: 13, padding: 8 }}>Aucun achat Home Depot trouvé pour l'instant. Les factures de Home Depot reçues par courriel (PDF) s'ajoutent ici automatiquement.</div>}
       {mode === "hd" && hdItems && hdItems.map((it) => {

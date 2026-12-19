@@ -1,0 +1,117 @@
+import React, { useEffect, useState } from "react";
+
+// Prix de référence Home Depot (api/_hdref.js): affichage dans la fiche + essai sur 20 items.
+const money = (n) => (Number(n) || 0).toLocaleString("fr-CA", { style: "currency", currency: "CAD" });
+let cache = null, loading = null;
+const subs = new Set();
+const emit = () => subs.forEach((f) => f(cache));
+export function loadHdRefs(force) {
+  if (cache && !force) return Promise.resolve(cache);
+  if (!loading || force) loading = fetch("/api/receipts-data?hdref=1").then((r) => r.json()).then((d) => { cache = d && typeof d === "object" ? d : {}; emit(); return cache; }).catch(() => { cache = cache || {}; return cache; }).finally(() => { loading = null; });
+  return loading;
+}
+export function useHdRefs(enabled = true) {
+  const [v, setV] = useState(cache);
+  useEffect(() => { if (!enabled) return; subs.add(setV); loadHdRefs(); return () => subs.delete(setV); }, [enabled]);
+  return v;
+}
+export async function lookupHd(product) {
+  const r = await fetch("/api/receipts-data", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "hdRef", product: { code: product.code, name: product.name, dim: product.dim, category: product.category } }) });
+  const d = await r.json().catch(() => ({}));
+  if (!d.ok) throw new Error(d.error || "Erreur");
+  cache = { ...(cache || {}), [String(product.code)]: d.ref }; emit();
+  return d.ref;
+}
+
+const confColor = (c) => (c >= 0.85 ? "#16a34a" : c >= 0.6 ? "#ca8a04" : "#c2410c");
+
+// Ligne « 🏠 Home Depot (référence) » de la fiche d'un produit
+export function HdRefRow({ C, product }) {
+  const refs = useHdRefs(true);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const r = refs ? refs[String(product.code)] : undefined;
+  const run = async () => { setBusy(true); setErr(""); try { await lookupHd(product); } catch (e) { setErr(e.message); } setBusy(false); };
+  const fullCost = (Number(product.cost) || 0) + (Number(product.ringCost) || 0);
+  const diff = r && r.f && product.cost > 0 ? (r.p - product.cost) / product.cost : null;
+  return (
+    <div style={{ borderTop: `1px solid ${C.border}`, padding: "10px 0" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
+        <span style={{ fontWeight: 700 }}>🏠 Home Depot <span style={{ fontWeight: 400, fontSize: 12, color: C.textMuted }}>(référence, prix en magasin)</span></span>
+        {r && r.f && <span style={{ fontWeight: 700, fontSize: 16 }}>{money(r.p)}</span>}
+      </div>
+      {r && r.f && (
+        <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2, lineHeight: 1.45 }}>
+          {r.n}{r.b ? " · " + r.b : ""}{r.pk > 1 ? ` · paquet de ${r.pk}${r.pp ? " à " + money(r.pp) : ""}` : ""}
+          {diff != null && <span style={{ fontWeight: 700, color: diff >= 0 ? "#c2410c" : "#16a34a" }}> · {diff >= 0 ? "+" : "−"}{Math.abs(diff * 100).toFixed(0)} % vs ton coût</span>}
+          {product.sell > 0 && <span> · ton prix de vente {money(product.sell)}{fullCost !== product.cost ? " (bagues incl.)" : ""}</span>}
+          <div>
+            <span style={{ color: confColor(r.c), fontWeight: 700 }}>Confiance {Math.round((r.c || 0) * 100)} %</span>
+            {r.x ? " · " + r.x : ""} · vérifié le {String(r.at || "").slice(0, 10)}
+            {r.u && <> · <a href={r.u} target="_blank" rel="noopener noreferrer" style={{ color: C.accent }}>voir sur homedepot.ca</a></>}
+          </div>
+        </div>
+      )}
+      {r && !r.f && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Pas trouvé chez Home Depot ({r.x || "aucun équivalent"}) · {String(r.at || "").slice(0, 10)}</div>}
+      {err && <div style={{ fontSize: 12, color: "#c2410c", marginTop: 2 }}>{err}</div>}
+      <button onClick={run} disabled={busy} style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.card, color: C.accent, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+        {busy ? "Recherche sur homedepot.ca… (≈ 20 s)" : r ? "🔄 Revérifier le prix Home Depot" : "🌐 Chercher le prix Home Depot"}
+      </button>
+    </div>
+  );
+}
+
+// Choix des 20 items de l'essai: PEX expansion (UPONOR), ProPress, ABS — raccords courants, sans bagues ni tuyaux déjà cherchés
+export function pickTrial(catalog, refs, n = 20) {
+  const all = Object.values(catalog || {}).filter((p) => p && p.name && p.cost > 0 && !/bague|j-clip/i.test(p.name) && !(refs && refs[String(p.code)]));
+  const by = (re) => all.filter((p) => re.test(p.category || "") || re.test(p.name || "")).sort((a, b) => Number(a.code) - Number(b.code));
+  const groups = [by(/uponor/i), by(/propress/i), by(/rough abs/i)];
+  const quota = [7, 7, 6], out = [];
+  groups.forEach((g, i) => out.push(...g.slice(0, quota[i])));
+  return out.slice(0, n);
+}
+
+// Bouton d'essai + résultats (onglet 🏠 Home Depot du catalogue fournisseurs)
+export function HdTrial({ C, catalog }) {
+  const refs = useHdRefs(true);
+  const [run, setRun] = useState(null); // { list, done, errors }
+  const start = async () => {
+    const list = pickTrial(catalog, refs);
+    if (!list.length) return alert("Rien à chercher: les items de l'essai ont déjà un prix Home Depot.");
+    if (!window.confirm(`Chercher le prix Home Depot de ${list.length} items (PEX expansion, ProPress, ABS)?\nDurée: quelques minutes. Coût: environ 2 à 4 ¢ par item en crédits Anthropic.`)) return;
+    const st = { list, done: 0, errors: 0 };
+    setRun({ ...st });
+    let i = 0;
+    const worker = async () => { while (i < list.length) { const p = list[i++]; try { await lookupHd(p); } catch (e) { st.errors++; } st.done++; setRun({ ...st }); } };
+    await Promise.all([worker(), worker()]);
+  };
+  const tried = Object.entries(refs || {}).map(([code, r]) => ({ code, r, p: (catalog || {})[code] })).filter((x) => x.p).sort((a, b) => String(b.r.at).localeCompare(String(a.r.at)));
+  return (
+    <div style={{ background: C.inputBg, border: `1px solid ${C.border}`, borderRadius: 10, padding: 12, marginBottom: 12 }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>🌐 Prix de référence Home Depot (essai)</div>
+      <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>L'IA cherche l'équivalent de tes produits sur homedepot.ca (même type, même diamètre). Ce n'est qu'une référence: tes coûts ne changent pas. Le prix s'affiche aussi dans la fiche de chaque produit.</div>
+      <button onClick={start} disabled={run && run.done < run.list.length} style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "#ea580c", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
+        {run && run.done < run.list.length ? `Recherche… ${run.done}/${run.list.length}` : "🌐 Essai: chercher 20 items chez Home Depot"}
+      </button>
+      {run && run.done === run.list.length && <div style={{ fontSize: 13, color: "#16a34a", marginTop: 6 }}>✓ Terminé: {run.list.length - run.errors} cherché(s){run.errors ? `, ${run.errors} erreur(s)` : ""}.</div>}
+      {tried.length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          {tried.slice(0, 60).map(({ code, r, p }) => {
+            const diff = r.f && p.cost > 0 ? (r.p - p.cost) / p.cost : null;
+            return (
+              <div key={code} style={{ borderTop: `1px solid ${C.border}`, padding: "6px 0", fontSize: 13 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                  <span style={{ fontWeight: 600 }}>{p.name} <span style={{ color: C.textMuted, fontWeight: 400 }}>{p.dim}</span></span>
+                  <span style={{ whiteSpace: "nowrap" }}>coût {money(p.cost)} → <strong>{r.f ? money(r.p) : "—"}</strong></span>
+                </div>
+                <div style={{ fontSize: 12, color: C.textMuted }}>
+                  {r.f ? <>{r.n}{r.b ? " · " + r.b : ""}{r.pk > 1 ? ` · paquet de ${r.pk}` : ""} · <span style={{ color: confColor(r.c), fontWeight: 700 }}>{Math.round(r.c * 100)} %</span>{diff != null && <span style={{ fontWeight: 700, color: diff >= 0 ? "#c2410c" : "#16a34a" }}> · {diff >= 0 ? "+" : "−"}{Math.abs(diff * 100).toFixed(0)} %</span>}{r.u && <> · <a href={r.u} target="_blank" rel="noopener noreferrer" style={{ color: C.accent }}>lien</a></>}</> : <>Pas trouvé · {r.x}</>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
