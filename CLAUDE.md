@@ -549,3 +549,12 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Image d'une liste depuis le rendez-vous (déc. 2026)
 
 - Fiche du rendez-vous → `JobCosts`: bouton « 📸 Image » à côté de « ↩ Ouvrir / modifier » sur chaque liste (`ImgBtn`): même PNG que « 📸 Image du matériel » (`shareListImage` de `src/listImage.js`), mais pour **cette liste seulement**. iPhone = menu de partage (Enregistrer dans Fichiers / Photos), ordinateur = téléchargement. Pour joindre à la facture Sage.
+
+## Assistant de bureau (déc. 2026)
+
+- `api/_assistant.js` via `api/catalog-data.js?assist=1` (requireAuth): GET = état; POST `scan`, `done` `{tid, undo?}`, `draft` `{tid, hint}`, `ask` `{question, history}`. Redis `plombinvoice_assist_v1` = `{at, me, items, cls (tri Claude par "thread:dernier message"), done, pushed, slot, ignored}`.
+- **Suivi**: boîte info@ (jeton `google_gmail_refresh_token`), `in:inbox newer_than:14d` sans promotions/réseaux/forums ni fournisseurs (`SUPPLIERS`). Une conversation est « à répondre » si son dernier message n'est pas de nous (label `SENT` / adresse du profil / plomberierevolution). Tri par Claude Haiku (`need`, `cat`, `sum`, `act`, `urg` 1–3), seulement pour les nouveaux messages. « ✓ Réglé » cache la conversation jusqu'au prochain message reçu.
+- **Alerte**: `mailWatch` dans `pushcheck`, relecture à 8 h et 13 h seulement (CPU), push aux deux téléphones une fois par message sans réponse depuis 24 h; clic → `/?tab=schedule&mail=1`.
+- **Brouillons**: `draftReply` (Sonnet) crée un BROUILLON Gmail dans la conversation (In-Reply-To/References). **Jamais d'envoi automatique.** Exige la permission `gmail.compose` (ajoutée à `SCOPE` de `api/google-auth.js`): tant que Gmail n'est pas reconnecté via `/api/google-auth`, la réponse revient `needScope` et l'app montre le texte à copier + « 🔗 Reconnecter Gmail ».
+- **Questions** (`ask`): Claude Sonnet avec l'horaire (−21/+45 jours), À facturer, À commander, courriels en attente, et outils `search_emails`, `read_email`, `search_schedule`. Lecture seulement (ne modifie rien).
+- Client `src/Assistant.js`: `MailCard` (Agenda, sous « Aujourd'hui », relecture auto si > 3 h) et `AssistantChat` (bouton 💬 flottant, caché quand un champ texte a le focus; micro = `webkitSpeechRecognition` fr-CA si offert, sinon le 🎤 du clavier; réponse lue à voix haute si la question a été dictée, ou « 🔊 Lire »). Historique local `localStorage.assistChat_v1`.

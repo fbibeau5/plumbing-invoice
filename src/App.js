@@ -6,6 +6,7 @@ import LinkToEvent from './LinkToEvent';
 import ToInvoice from "./ToInvoice";
 import TodayCard from "./TodayCard";
 import OrderList from "./OrderList";
+import { MailCard, AssistantChat } from "./Assistant";
 import BottomNav, { NavIcon } from "./BottomNav";
 import SheetHost from "./ProductSheet";
 import { ProdIcon } from "./productIcons";
@@ -1937,6 +1938,7 @@ export default function App() {
                 </div>
 {/* Vue */}
                 <TodayCard C={C} events={listSchedule} today={today} onOpen={openEventDay} onGoStock={() => setTab('stock')} />
+                <MailCard C={C} />
                 <OrderList C={C} />
                 <ToInvoice C={C} events={listSchedule} today={today} history={liveHistory} products={{ ...PRODUCTS, ...customProducts }} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
@@ -2194,6 +2196,7 @@ export default function App() {
         {/* MODALS HORAIRE - mobile */}
         {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
         <WhoPrompt C={C} />
+        <AssistantChat C={C} isMobile={true} />
         {showAccounts && <AccountMenu C={C} onClose={() => setShowAccounts(false)} onLogout={doLogout} />}
         <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onSetRings={setProductRings} onSetMargin={setProductMargin} catMargin={(cat) => categoryMargins[cat] ?? DEFAULT_MARGINS[cat] ?? 0.30} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />
@@ -2619,6 +2622,7 @@ export default function App() {
                   <button onClick={() => { let m=calMonth+1,y=calYear; if(m>11){m=0;y++;} setCalMonth(m);setCalYear(y);setSelectedDay(null); }} style={{ padding:'8px 16px', background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, color:C.text, fontSize:20, cursor:'pointer' }}>›</button>
                 </div>
                 <TodayCard C={C} events={listSchedule} today={today} onOpen={openEventDay} onGoStock={() => setTab('stock')} />
+                <MailCard C={C} />
                 <OrderList C={C} />
                 <ToInvoice C={C} events={listSchedule} today={today} history={liveHistory} products={{ ...PRODUCTS, ...customProducts }} onUpdate={updateScheduleEvent} onOpen={openEventDay} />
                 <div style={{ display:'flex', gap:6, marginBottom:12 }}>
@@ -3229,6 +3233,7 @@ export default function App() {
       {/* MODALS HORAIRE - desktop */}
       {showEvForm && <EventFormModal C={C} evForm={evForm} setEvForm={setEvForm} editingEvId={editingEvId} saveEventForm={saveEventForm} events={listSchedule} onClose={()=>{setShowEvForm(false);setEditingEvId(null);setEvForm(EMPTY_EV_FORM);}} />}
       <WhoPrompt C={C} />
+      <AssistantChat C={C} isMobile={false} />
         {showAccounts && <AccountMenu C={C} onClose={() => setShowAccounts(false)} onLogout={doLogout} />}
         <SheetHost C={C} products={{ ...PRODUCTS, ...customProducts }} onUpdateCost={updateProductCost} onSetRings={setProductRings} onSetMargin={setProductMargin} catMargin={(cat) => categoryMargins[cat] ?? DEFAULT_MARGINS[cat] ?? 0.30} onAdd={(code) => { addProduct(code, 1); if (pendingReviewRef.current.length === 0) setTab('invoice'); }} />
         <ArriveAssistant C={C} events={listSchedule} today={new Date().toLocaleDateString('en-CA')} onArrive={arriveAt} onLeave={leaveAt} onOpenEvent={openEventDay} />

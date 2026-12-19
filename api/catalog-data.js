@@ -2,6 +2,7 @@ import { Redis } from '@upstash/redis';
 import { requireAuth, handleAuth } from './_auth.js';
 import { handleStock } from './_stock.js';
 import { handleFinance } from './_finance.js';
+import { handleAssistant } from './_assistant.js';
 
 export const config = { maxDuration: 60 };
 
@@ -21,6 +22,7 @@ export default async function handler(req, res) {
   try {
     if (req.query && req.query.stock) return await handleStock(req, res, redis);
     if (req.query && req.query.fin) return await handleFinance(req, res, redis);
+    if (req.query && req.query.assist) return await handleAssistant(req, res, redis);
 
     // Marges par catégorie partagées entre les appareils
     if (req.query && req.query.margins) {

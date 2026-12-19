@@ -1,7 +1,7 @@
 import { requireAuth } from './_auth.js';
 import { Redis } from '@upstash/redis';
 
-// Connexion unique à Gmail (lecture seule). À faire une seule fois depuis un ordinateur:
+// Connexion unique à Gmail (lecture + brouillons). À faire une seule fois depuis un ordinateur:
 // ouvrir https://<ton-site>/api/google-auth dans le navigateur et accepter.
 // Le jeton de rafraîchissement est gardé dans Redis (clé google_gmail_refresh_token).
 
@@ -14,7 +14,8 @@ const TOKEN_KEY = 'google_gmail_refresh_token';
 // Deuxième boîte (factures de ventes): /api/google-auth?account=ventes — jeton gardé à part, la boîte info@ n'est pas touchée
 const VENTES_KEY = 'google_gmail_refresh_token_ventes';
 const VENTES_EMAIL = 'service.plomberierevolution@gmail.com';
-const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
+// gmail.compose = créer des BROUILLONS de réponse (assistant de bureau); l'app n'envoie jamais de courriel par Gmail toute seule
+const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose';
 
 const page = (msg) =>
   `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
