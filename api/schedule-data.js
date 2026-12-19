@@ -38,7 +38,11 @@ const torontoNow = () => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, min: +p.hour * 60 + +p.minute };
 };
-async function sendAll(payload, exceptWho, onlyWho) {
+// Pause des vacances (demande de Bibe, 19 déc. 2026): aucune notification push avant cette date (heure de Toronto).
+// Les rappels pendant la pause sont marqués comme traités par les appelants: pas de rafale au retour.
+const PUSH_PAUSE_UNTIL = '2027-01-06';
+async function sendAll(payload, exceptWho, onlyWho, force) {
+  if (!force && torontoNow().date < PUSH_PAUSE_UNTIL) return { sent: 0, devices: 0, paused: true };
   await vapid();
   const webpush = await getWp();
   const subs = (await redis.get(PUSH_SUBS_KEY)) || [];
@@ -294,7 +298,7 @@ export default async function handler(req, res) {
       }
 
       if (action === 'pushTest') {
-        const r = await sendAll({ title: 'Test des rappels', body: 'Ça fonctionne! Tu recevras un rappel avant chaque rendez-vous.', tag: 'test', url: '/' });
+        const r = await sendAll({ title: 'Test des rappels', body: 'Ça fonctionne! Tu recevras un rappel avant chaque rendez-vous.', tag: 'test', url: '/' }, '', '', true);
         return res.status(200).json({ ok: true, ...r });
       }
 
