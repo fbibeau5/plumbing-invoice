@@ -82,6 +82,11 @@ const readTicket = (t) => {
 
 // ── Mots de passe ──────────────────────────────────────────────────────────
 const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
+// Ce qu'un copier-coller peut ajouter: espaces / retours de ligne au bout, espace insécable, caractères invisibles
+const clean = (pw) => String(pw).replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').replace(/\u00A0/g, ' ').trim();
+// Le mot de passe tel quel, nettoyé, et sous ses deux formes d'accents (é composé ou e + accent selon l'appareil)
+const pwVariants = (pw) => [...new Set([String(pw), clean(pw), clean(pw).normalize('NFC'), clean(pw).normalize('NFD')])].filter(Boolean);
+const pwMatches = (u, pw) => !!u && !!u.hash && pwVariants(pw).some((v) => safeEq(hashPw(v, u.salt), u.hash));
 
 // ── TOTP (RFC 6238, 30 s, 6 chiffres, SHA-1: compatible app Mots de passe d'iPhone et Google Authenticator) ──
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -167,20 +172,25 @@ export async function handleAuth(req, res, redis) {
     const name = String(body.name || '').trim().slice(0, 30);
     const id = userId(name);
     const users = await loadUsers(redis);
-    const u = id && users[id];
-    if (u) {
-      // Copier-coller (ex. depuis l'app Mots de passe) peut ajouter une espace ou un retour de ligne au bout: on essaie aussi sans
-      const raw = String(body.password || ''), trimmed = raw.trim();
-      const pwOk = safeEq(hashPw(raw, u.salt), u.hash) || (trimmed !== raw && safeEq(hashPw(trimmed, u.salt), u.hash));
-      if (!pwOk) { await addFail(redis, req); return res.status(401).json({ error: 'Nom ou mot de passe incorrect' }); }
+    const raw = String(body.password || '');
+    // 1) Le compte au nom écrit. 2) Sinon, le compte dont c'est le mot de passe: le navigateur (Chrome sur le laptop)
+    //    remplit souvent un vieux nom enregistré (« Plomberie Révolution ») à la place de « Bibe ».
+    //    Sans risque: le mot de passe + le code à 6 chiffres sont quand même exigés.
+    let uid = id && users[id] && pwMatches(users[id], raw) ? id : '';
+    if (!uid) uid = Object.keys(users).find((k) => k !== id && pwMatches(users[k], raw)) || '';
+    if (uid) {
       await clearFail(redis, req);
-      setCookie(res, makeToken(id, 0), MAX_AGE); // mot de passe OK: il reste le code
-      return res.status(200).json({ need2fa: true, name: u.name });
+      setCookie(res, makeToken(uid, 0), MAX_AGE); // mot de passe OK: il reste le code
+      return res.status(200).json({ need2fa: true, name: users[uid].name });
     }
+    if (id && users[id]) { await addFail(redis, req); return res.status(401).json({ error: 'Mot de passe incorrect pour « ' + users[id].name + ' ». Touche 👁 pour voir ce qui a été collé.' }); }
     // Pas encore de compte à ce nom: création avec l'ancien mot de passe commun (tant qu'il reste une place)
-    const legacyOk = safeEq(digest(String(body.password || '').trim()), digest(String(process.env.APP_PASSWORD || '').trim()));
-    if (id && Object.keys(users).length >= MAX_USERS) { await addFail(redis, req); return res.status(401).json({ error: 'Aucun compte au nom « ' + name + ' ». Vérifie l\'orthographe du nom.' }); }
-    if (!id || id.length < 2 || Object.keys(users).length >= MAX_USERS || !legacyOk) { await addFail(redis, req); return res.status(401).json({ error: 'Nom ou mot de passe incorrect' }); }
+    const legacyOk = safeEq(digest(clean(raw)), digest(clean(process.env.APP_PASSWORD || '')));
+    const known = Object.values(users).map((u) => u.name).join(' ou ');
+    if (id && Object.keys(users).length >= MAX_USERS) { await addFail(redis, req); return res.status(401).json({ error: 'Aucun compte au nom « ' + name + ' » (comptes: ' + known + '). Touche ✕ et écris ton nom.' }); }
+    // Jamais de compte au nom de l'entreprise (nom rempli par le navigateur): ça prendrait la place de l'associé
+    if (legacyOk && /plomberie|revolution/.test(id)) { await addFail(redis, req); return res.status(401).json({ error: '« ' + name + ' » a été rempli par le navigateur. Touche ✕ et écris ton prénom.' }); }
+    if (!id || id.length < 2 || !legacyOk) { await addFail(redis, req); return res.status(401).json({ error: known ? 'Aucun compte au nom « ' + name + ' » (comptes: ' + known + ') et mot de passe incorrect.' : 'Nom ou mot de passe incorrect' }); }
     await clearFail(redis, req);
     return res.status(200).json({ setup: true, name, ticket: makeTicket({ k: 'setup', id, name }, 20 * 60 * 1000) });
   }
