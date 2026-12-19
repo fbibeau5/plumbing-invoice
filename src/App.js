@@ -1879,8 +1879,8 @@ export default function App() {
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
                           <div style={{ fontSize: 16, fontWeight: 700, color: C.accent }}>{fmt(p.sell)}</div>
                           <div style={{display:'flex',alignItems:'center',gap:6}}>
-                          <input type="number" min="1" value={catQtyMap[p.code]||1} onChange={e=>setCatQtyMap(prev=>({...prev,[p.code]:Math.max(1,parseInt(e.target.value)||1)}))} style={{width:46,padding:'6px 4px',borderRadius:6,border:`1px solid ${C.border}`,background:C.inputBg,color:C.text,fontSize:13,textAlign:'center',fontFamily:'inherit',touchAction:'manipulation'}}/>
-                          <button onClick={()=>{addProduct(p.code,catQtyMap[p.code]||1);setCatQtyMap(prev=>{const n={...prev};delete n[p.code];return n;});setTab('invoice');}} style={{padding:'8px 14px',background:C.accent,border:'none',borderRadius:8,color:'white',cursor:'pointer',fontFamily:'inherit',fontSize:13,fontWeight:700,touchAction:'manipulation'}}>+ Ajouter</button>
+                          <input type="number" min="1" inputMode="numeric" value={catQtyMap[p.code] ?? 1} onFocus={e=>e.target.select()} onChange={e=>{const v=e.target.value;setCatQtyMap(prev=>({...prev,[p.code]:v}));}} onBlur={e=>{if(!(parseInt(e.target.value)>0))setCatQtyMap(prev=>{const n={...prev};delete n[p.code];return n;});}} style={{width:46,padding:'6px 4px',borderRadius:6,border:`1px solid ${C.border}`,background:C.inputBg,color:C.text,fontSize:13,textAlign:'center',fontFamily:'inherit',touchAction:'manipulation'}}/>
+                          <button onClick={()=>{addProduct(p.code,Math.max(1,parseInt(catQtyMap[p.code])||1));setCatQtyMap(prev=>{const n={...prev};delete n[p.code];return n;});setTab('invoice');}} style={{padding:'8px 14px',background:C.accent,border:'none',borderRadius:8,color:'white',cursor:'pointer',fontFamily:'inherit',fontSize:13,fontWeight:700,touchAction:'manipulation'}}>+ Ajouter</button>
                         </div>
                         </div>
                       </div>
@@ -3033,8 +3033,8 @@ export default function App() {
                         {isCustom && (
                           <button onClick={() => deleteCustomProduct(String(p.code))} style={{ padding: "4px 8px", background: "#fdecea", border: "1px solid #f5c6c6", borderRadius: 5, color: "#c0392b", cursor: "pointer", fontFamily: "inherit", fontSize: 11 }}>✕</button>
                         )}
-                        <input type="number" min="1" value={catQtyMap[p.code]||1} onChange={e=>setCatQtyMap(prev=>({...prev,[p.code]:Math.max(1,parseInt(e.target.value)||1)}))} style={{width:42,padding:'3px 2px',borderRadius:4,border:`1px solid ${C.border}`,background:C.inputBg,color:C.text,fontSize:11,textAlign:'center',fontFamily:'inherit'}}/>
-                        <button onClick={()=>{addProduct(p.code,catQtyMap[p.code]||1);setCatQtyMap(prev=>{const n={...prev};delete n[p.code];return n;});setTab("invoice");}} style={{padding:"5px 10px",background:C.accent,border:"none",borderRadius:5,color:"white",cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:600,flex:1,whiteSpace:"nowrap"}}>+ Ajouter</button>
+                        <input type="number" min="1" inputMode="numeric" value={catQtyMap[p.code] ?? 1} onFocus={e=>e.target.select()} onChange={e=>{const v=e.target.value;setCatQtyMap(prev=>({...prev,[p.code]:v}));}} onBlur={e=>{if(!(parseInt(e.target.value)>0))setCatQtyMap(prev=>{const n={...prev};delete n[p.code];return n;});}} style={{width:42,padding:'3px 2px',borderRadius:4,border:`1px solid ${C.border}`,background:C.inputBg,color:C.text,fontSize:11,textAlign:'center',fontFamily:'inherit'}}/>
+                        <button onClick={()=>{addProduct(p.code,Math.max(1,parseInt(catQtyMap[p.code])||1));setCatQtyMap(prev=>{const n={...prev};delete n[p.code];return n;});setTab("invoice");}} style={{padding:"5px 10px",background:C.accent,border:"none",borderRadius:5,color:"white",cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:600,flex:1,whiteSpace:"nowrap"}}>+ Ajouter</button>
                       </div>
                     </div>
                   </div>
