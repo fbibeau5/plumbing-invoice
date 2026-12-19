@@ -42,7 +42,9 @@ export function HdRefRow({ C, product }) {
       </div>
       {r && r.f && (
         <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2, lineHeight: 1.45 }}>
-          {r.n}{r.b ? " · " + r.b : ""}{r.pk > 1 ? ` · paquet de ${r.pk}${r.pp ? " à " + money(r.pp) : ""}` : ""}
+          {(r.v && r.ps !== "page") || (r.c || 0) < 0.85 ? <div style={{ color: "#b45309", fontWeight: 700, marginBottom: 2 }}>⚠️ Prix à vérifier: l'IA n'a pas pu lire le prix du jour sur la page{r.u ? " (ouvre le lien)" : ""}.</div> : null}
+          {r.ou > 1 && <div style={{ fontWeight: 600, color: C.text }}>Prix pour ton paquet de {r.ou}</div>}
+          {r.n}{r.b ? " · " + r.b : ""}{r.pk > 1 ? ` · vendu en paquet de ${r.pk}${r.pp ? " à " + money(r.pp) : ""}` : r.pp ? ` · ${money(r.pp)} l'unité` : ""}
           {diff != null && <span style={{ fontWeight: 700, color: diff >= 0 ? "#c2410c" : "#16a34a" }}> · {diff >= 0 ? "+" : "−"}{Math.abs(diff * 100).toFixed(0)} % vs ton coût</span>}
           {product.sell > 0 && <span> · ton prix de vente {money(product.sell)}{fullCost !== product.cost ? " (bagues incl.)" : ""}</span>}
           <div>
@@ -78,7 +80,9 @@ export function HdTrial({ C, catalog }) {
   const [msg, setMsg] = useState("");
   const STALE = 30 * 24 * 3600 * 1000;
   const prods = Object.values(catalog || {}).filter((p) => p && p.code && p.name);
-  const left = prods.filter((p) => { const r = refs && refs[String(p.code)]; return !(r && Date.now() - Date.parse(r.at || 0) < STALE); }).length;
+  const packOf = (name) => { const m = String(name || "").match(/(?:paquet|pqt|bo[iî]te|pack|sac)\s*(?:de|of)?\s*(\d{1,4})|\((\d{1,4})\s*(?:pk|pcs?|mcx|morceaux)\)|(\d{1,4})\s*(?:-|\s)?pack\b/i); const n = m ? parseInt(m[1] || m[2] || m[3], 10) : 1; return n > 1 ? n : 1; }; // copie de api/_hdref.js
+  // même règle que le serveur (hdBatch): absent, vieux de 30 jours, ou ancien résultat incertain / en paquet
+  const left = prods.filter((p) => { const r = refs && refs[String(p.code)]; if (!r || Date.now() - Date.parse(r.at || 0) >= STALE) return true; return !r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85); }).length;
   // Pendant la recherche sur le serveur, on relit les résultats aux 15 s
   useEffect(() => {
     if (!running) return;

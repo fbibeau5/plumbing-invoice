@@ -23,7 +23,8 @@ export async function hdBatch(redis, catalog, parallel = 5) {
   // Un produit par recherche en parallèle (≈ 20-30 s), pour rester sous la limite de 60 s de Vercel
   const refs = await hdAll(redis);
   const now = Date.now();
-  const todo = Object.values(catalog).filter((p) => p && p.code && p.name && !(refs[String(p.code)] && now - Date.parse(refs[String(p.code)].at || 0) < HD_STALE_MS));
+  const fresh = (p) => { const r = refs[String(p.code)]; if (!r || now - Date.parse(r.at || 0) >= HD_STALE_MS) return false; if (!r.v && r.f && (packOf(p.name) > 1 || (r.c || 0) < 0.85)) return false; return true; }; // ancien format: refait les paquets et les prix incertains
+  const todo = Object.values(catalog).filter((p) => p && p.code && p.name && !fresh(p));
   let done = 0, errors = 0, lastError = '';
   await Promise.all(todo.slice(0, parallel).map(async (p) => {
     try { await hdLookup(redis, p); done++; } catch (e) {
@@ -39,6 +40,13 @@ export async function hdBatch(redis, catalog, parallel = 5) {
   return { done, errors, lastError, remaining: Math.max(0, todo.length - done), total: Object.keys(catalog).length };
 }
 
+// Nombre de pièces dans NOTRE produit (« paquet de 3 », « pack of 10 », « (3 pk) »): 1 si vendu à l'unité
+export const packOf = (name) => {
+  const m = String(name || '').match(/(?:paquet|pqt|bo[iî]te|pack|sac)\s*(?:de|of)?\s*(\d{1,4})|\((\d{1,4})\s*(?:pk|pcs?|mcx|morceaux)\)|(\d{1,4})\s*(?:-|\s)?pack\b/i);
+  const n = m ? parseInt(m[1] || m[2] || m[3], 10) : 1;
+  return n > 1 && n < 10000 ? n : 1;
+};
+
 export async function hdLookup(redis, prod) {
   const code = String(prod && prod.code || '').replace(/[^\w-]/g, '');
   if (!code || !prod.name) throw new Error('Produit invalide');
@@ -48,29 +56,38 @@ export async function hdLookup(redis, prod) {
 - « PROPRESS » = raccord de cuivre à sertir Viega ProPress (ou équivalent à sertir pour cuivre).
 - « ABS » = raccord ABS DWV (drain); « PVC » = PVC; « PEX » seul = PEX ordinaire.
 Dimensions: Demi = 1/2 po, Trois-Quart = 3/4 po, POUCE = 1 po, 1.5 = 1 1/2 po; un nombre seul = pouces.
-Donne le prix pour UNE pièce: si l'article est vendu en paquet, divise le prix du paquet par le nombre de pièces.
+PRIX: il doit venir de la page produit ACTUELLE de homedepot.ca. Trouve la page avec la recherche, puis OUVRE-LA avec l'outil web_fetch pour lire le prix affiché aujourd'hui.
+Les extraits de recherche contiennent souvent de vieux prix: ne t'y fie pas. Si tu n'as pas pu lire le prix sur la page elle-même, ou si deux prix se contredisent, mets "conf" à 0.4 au maximum et "priceSource": "extrait".
+Indique le prix tel qu'affiché ("packPrice" = prix affiché pour l'article vendu, "pack" = nombre de pièces de cet article); le calcul par pièce est fait ensuite.
 Réponds UNIQUEMENT par un objet JSON (sans texte autour):
 {"found": true|false, "price": prix d'UNE pièce en $ (nombre), "pack": nombre de pièces dans le paquet (1 si vendu à l'unité), "packPrice": prix affiché du paquet,
  "name": nom exact du produit chez Home Depot, "brand": marque, "url": lien homedepot.ca de la page produit,
- "conf": confiance 0 à 1 que c'est le même article ET le bon prix (0.9+ seulement si la page/résultat montre clairement l'article et son prix),
+ "conf": confiance 0 à 1 que c'est le même article ET le bon prix d'aujourd'hui (0.9+ seulement si tu as lu le prix sur la page produit elle-même), "priceSource": "page" ou "extrait",
  "note": courte précision en français si utile (ex. "marque différente", "paquet de 10", "prix non affiché"), sinon ""}
 Si tu ne trouves pas d'équivalent fiable sur homedepot.ca, réponds {"found": false, "note": "raison courte"}.`;
-  const item = { produit: prod.name, dimension: dimText(prod.dim), categorie: prod.category || '' };
+  const ourPack = packOf(prod.name);
+  const item = { produit: prod.name, dimension: dimText(prod.dim), categorie: prod.category || '', vendu_par: ourPack > 1 ? `paquet de ${ourPack}` : 'unité' };
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 50000);
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
+  const timer = setTimeout(() => ctl.abort(), 52000);
+  const messages = [{ role: 'user', content: rules + '\n\nPRODUIT:\n' + JSON.stringify(item) }];
+  const call = () => fetch('https://api.anthropic.com/v1/messages', {
     signal: ctl.signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({
       model: 'claude-sonnet-5-5',
-      max_tokens: 1500,
-      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, allowed_domains: ['homedepot.ca'] }],
-      messages: [{ role: 'user', content: rules + '\n\nPRODUIT:\n' + JSON.stringify(item) }],
+      max_tokens: 4000,
+      tools: [
+        { type: 'web_search_20260318', name: 'web_search', max_uses: 3, allowed_domains: ['homedepot.ca'] },
+        // Ouvre la page produit pour lire le prix du jour (les extraits de recherche gardent de vieux prix)
+        { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 2, allowed_domains: ['homedepot.ca'], max_content_tokens: 20000, use_cache: false },
+      ],
+      messages,
     }),
-  });
+  }).then((x) => x.json());
+  let d = await call();
+  for (let k = 0; k < 2 && d && d.stop_reason === 'pause_turn'; k++) { messages.push({ role: 'assistant', content: d.content }); d = await call(); }
   clearTimeout(timer);
-  const d = await r.json();
   if (d.error) throw new Error(d.error.message || 'Erreur Anthropic');
   const raw = (d.content || []).filter((b) => b.type === 'text').map((b) => b.text || '').join('');
   const a = raw.indexOf('{'), z = raw.lastIndexOf('}');
@@ -79,9 +96,15 @@ Si tu ne trouves pas d'équivalent fiable sur homedepot.ca, réponds {"found": f
   const num = (v) => { const n = Number(String(v ?? '').replace(',', '.').replace(/[^\d.]/g, '')); return n > 0 && n < 100000 ? Math.round(n * 100) / 100 : null; };
   let url = String(o.url || '').trim();
   if (!/^https:\/\/(www\.)?homedepot\.ca\//i.test(url)) url = '';
-  const res = o.found && num(o.price)
-    ? { f: true, p: num(o.price), pk: Math.max(1, parseInt(o.pack, 10) || 1), pp: num(o.packPrice), n: String(o.name || '').slice(0, 140), b: String(o.brand || '').slice(0, 40), u: url.slice(0, 400), c: Math.max(0, Math.min(1, Number(o.conf) || 0)), x: String(o.note || '').slice(0, 120), at: new Date().toISOString() }
-    : { f: false, x: String(o.note || 'Rien trouvé').slice(0, 120), at: new Date().toISOString() };
+  const pk = Math.max(1, parseInt(o.pack, 10) || 1);
+  const pp = num(o.packPrice) || (num(o.price) ? Math.round(num(o.price) * pk * 100) / 100 : null);
+  // Prix ramené à NOTRE unité: même paquet → prix du paquet; sinon prix par pièce × pièces de notre produit
+  const unit = pp ? Math.round((pp / pk) * ourPack * 100) / 100 : null;
+  let conf = Math.max(0, Math.min(1, Number(o.conf) || 0));
+  if (String(o.priceSource || '') !== 'page') conf = Math.min(conf, 0.4);
+  const res = o.found && unit
+    ? { v: 2, f: true, p: unit, ou: ourPack, ps: String(o.priceSource || '') === 'page' ? 'page' : 'extrait', pk, pp, n: String(o.name || '').slice(0, 140), b: String(o.brand || '').slice(0, 40), u: url.slice(0, 400), c: conf, x: String(o.note || '').slice(0, 120), at: new Date().toISOString() }
+    : { v: 2, f: false, x: String(o.note || 'Rien trouvé').slice(0, 120), at: new Date().toISOString() };
   await redis.hset(HD_HASH, { [code]: JSON.stringify(res) });
   return res;
 }
