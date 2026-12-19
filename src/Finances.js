@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import MaterialCheck from "./MaterialCheck";
 import { detailMO, detailMat, buildMonths, monthKeys, buildAlerts, margeMateriel, taxesEstimees, sortiesRecurrentes, resume, addMonths, monthName, shortMonth, money, money2 } from "./financeCalc";
 
 // Page Finances: tableau de bord du mois, alertes, trésorerie et taxes. Données: /api/catalog-data?fin=1
@@ -309,6 +310,7 @@ export default function Finances({ C, isMobile }) {
           )}
 
           {/* Trésorerie et taxes */}
+          <MaterialCheck C={C} month={key || curKey} />
           <div style={h2}>Trésorerie et taxes à venir</div>
           <div style={card}>
             {meta.balance && meta.balance.cheque && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: C.text, padding: "3px 0" }}><span>Solde chèques ({meta.balance.cheque.date})</span><b>{money2(meta.balance.cheque.amt)}</b></div>}
