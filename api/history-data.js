@@ -56,6 +56,18 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
+      // Nettoyage des listes 100 % vides (demande de Bibe, 19 déc. 2026): aucun item, aucun client,
+      // aucune description, aucun rendez-vous, et pas une version d'une autre liste. dry:true = compte seulement.
+      if (action === 'purgeEmpty') {
+        const isEmpty = (e) => !(e.items || []).length && !String(e.clientName || '').trim() && !String(e.jobDesc || '').trim() && !e.eventId && !e.prevId && !existing.some(o => o.prevId === e.id);
+        const ids = existing.filter(isEmpty).map(e => e.id);
+        if (body.dry) return res.status(200).json({ ok: true, count: ids.length });
+        const drop = new Set(ids);
+        const updated = existing.filter(e => !drop.has(e.id));
+        await redis.set(HISTORY_KEY, updated);
+        return res.status(200).json({ ok: true, removed: ids.length, ids, count: updated.length });
+      }
+
       return res.status(400).json({ error: 'Action invalide' });
     }
 
