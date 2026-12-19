@@ -530,6 +530,14 @@ export default function App() {
   React.useEffect(() => { listSchedule.forEach(function(ev){ checkAgreementStatus(ev.id); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => { registerSW(); }, []);
 
+  // Nom affiché d'une liste dans l'Historique: client, sinon titre du rendez-vous relié, sinon description du travail
+  const histLabel = (entry) => {
+    if (String(entry.clientName || '').trim()) return entry.clientName;
+    const ev = entry.eventId && listSchedule.find(e => e.id === entry.eventId);
+    if (ev && (ev.clientName || ev.title)) return '📅 ' + (ev.clientName || ev.title);
+    if (String(entry.jobDesc || '').trim()) return entry.jobDesc;
+    return 'Sans client';
+  };
   const saveToHistory = (items, client, job, num, bonus = 0, eventId = '') => {
     if (!items || items.length === 0) return;
     const subBase = items.reduce((s, i) => s + i.qty * i.product.sell, 0);
@@ -2070,7 +2078,7 @@ export default function App() {
                           <>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
                               <div>
-                                <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{entry.clientName || 'Sans client'}</div>
+                                <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{histLabel(entry)}</div>
                                 {entry.jobDesc && <div style={{ fontSize: 11, color: C.textMuted, marginTop: 1 }}>{entry.jobDesc}</div>}
                                 {entry.invoiceNum && <div style={{ fontSize: 11, color: C.textLight, marginTop: 1 }}>Facture #{entry.invoiceNum}</div>}
                                 <div style={{ fontSize: 11, color: C.textLight, marginTop: 2 }}>{dateStr} à {timeStr} · {entry.items.length} items</div>
@@ -2730,7 +2738,7 @@ export default function App() {
                         <>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
                             <div>
-                              <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{entry.clientName || 'Sans client'}</div>
+                              <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{histLabel(entry)}</div>
                               {entry.jobDesc && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>{entry.jobDesc}</div>}
                               {entry.invoiceNum && <div style={{ fontSize: 11, color: C.textLight, marginTop: 2 }}>Facture #{entry.invoiceNum}</div>}
                               <div style={{ fontSize: 11, color: C.textLight, marginTop: 4 }}>{dateStr} à {timeStr} · {entry.items.length} articles</div>
