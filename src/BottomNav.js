@@ -80,7 +80,7 @@ export default function BottomNav({ C, tab, tabs, mainIds, badges = {}, onSelect
           </div>
         </div>
       )}
-      <nav className="no-print" aria-label="Navigation" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 55, background: C.header, borderTop: `1px solid rgba(${fg},.12)`, boxShadow: "0 -4px 18px rgba(0,0,0,.12)", display: "flex", paddingBottom: "env(safe-area-inset-bottom)", transform: kb ? "translate3d(0,110%,0)" : "translate3d(0,0,0)", transition: "transform .2s ease", willChange: "transform" }}>
+      <nav className="no-print app-nav" aria-label="Navigation" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 55, background: C.headerBg || C.header, borderTop: `1px solid rgba(${fg},.12)`, boxShadow: "0 -4px 18px rgba(0,0,0,.12)", display: "flex", paddingBottom: "env(safe-area-inset-bottom)", transform: kb ? "translate3d(0,110%,0)" : "translate3d(0,0,0)", transition: "transform .2s ease", willChange: "transform" }}>
         {main.map((t) => <Item key={t.id} id={t.id} label={t.label} active={t.id === tab} badge={badges[t.id]} onClick={() => { setMore(false); onSelect(t.id); }} />)}
         <Item id="more" label="Plus" active={more || inMore} onClick={() => setMore((v) => !v)} />
       </nav>

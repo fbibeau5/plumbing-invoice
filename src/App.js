@@ -207,6 +207,18 @@ const THEMES = {
     accent: "#e91e8c", text: "#4a0028", textMuted: "#a0426e", textLight: "#c77fa0",
     inputBg: "#fff5f9", rowAlt: "#fff0f6", rowBorder: "#fce4ec",
   },
+  neon: {
+    name: "🌌 Néon",
+    bg: "#050a17", header: "#0a1226", headerBg: "rgba(6,12,30,0.78)", card: "#0c1630", border: "#1b2b55",
+    accent: "#0891b2", text: "#e6f1ff", textMuted: "#8aa4c8", textLight: "#4f668c",
+    inputBg: "#08112a", rowAlt: "#0a142e", rowBorder: "#15244a",
+  },
+  clair: {
+    name: "✨ Clair épuré",
+    bg: "#eef1fb", header: "#4338ca", headerBg: "linear-gradient(120deg, rgba(67,56,202,0.94), rgba(124,58,237,0.92) 60%, rgba(219,39,119,0.9))", card: "#ffffff", border: "#dde2f4",
+    accent: "#5b4fe0", text: "#1b1d3a", textMuted: "#5a5f86", textLight: "#9aa0c3",
+    inputBg: "#f6f7fe", rowAlt: "#f7f8fe", rowBorder: "#eceffa",
+  },
 };
 
 function SigningPage({ token }) {
@@ -1559,9 +1571,9 @@ export default function App() {
   const _signToken = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('sign') : null;
   if (_signToken) return React.createElement(SigningPage, { token: _signToken });
     return (
-      <div style={{ minHeight: '100dvh', background: C.bg, fontFamily: 'system-ui,-apple-system,sans-serif', color: C.text, paddingBottom: 'calc(84px + env(safe-area-inset-bottom))' }}>
+      <div className={'app-root theme-' + themeName} style={{ minHeight: '100dvh', background: C.bg, fontFamily: 'system-ui,-apple-system,sans-serif', color: C.text, paddingBottom: 'calc(84px + env(safe-area-inset-bottom))' }}>
         {/* Mobile Header */}
-        <div style={{ background: C.header, padding: 'calc(8px + env(safe-area-inset-top)) 14px 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: 0, zIndex: 50, boxShadow: '0 1px 0 rgba(255,255,255,0.08), 0 4px 14px rgba(0,0,0,0.14)' }}>
+        <div className="app-hdr" style={{ background: C.headerBg || C.header, padding: 'calc(8px + env(safe-area-inset-top)) 14px 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: 0, zIndex: 50, boxShadow: '0 1px 0 rgba(255,255,255,0.08), 0 4px 14px rgba(0,0,0,0.14)' }}>
           <img src={process.env.PUBLIC_URL + '/logo-wide.svg'} alt="Révolution Plomberie" style={{ height: 34, filter: 'brightness(0) invert(1)', display: 'block' }} />
           <div className="no-print" style={{ display: 'flex', gap: 6 }}>
             {[[() => setShowThemes(p => !p), '🎨', 'Thème'], [() => setMobileView('desktop'), '🖥️', 'Version bureau'], [() => setShowAccounts(true), '🔒', 'Comptes / se déconnecter']].map(([fn, ic, lb]) => (
@@ -2299,9 +2311,9 @@ export default function App() {
 
   // ── DESKTOP LAYOUT ────────────────────────────────────────────────────────
   return (
-    <div style={{ minHeight: "100vh", background: C.bg, fontFamily: "system-ui, -apple-system, sans-serif", color: C.text }}>
+    <div className={"app-root theme-" + themeName} style={{ minHeight: "100vh", background: C.bg, fontFamily: "system-ui, -apple-system, sans-serif", color: C.text }}>
       {/* Header */}
-      <div style={{ background: C.header, padding: "0 24px", boxShadow: "0 2px 8px rgba(0,0,0,0.15)" }}>
+      <div className="app-hdr" style={{ background: C.headerBg || C.header, padding: "0 24px", boxShadow: "0 2px 8px rgba(0,0,0,0.15)" }}>
         <div style={{ maxWidth: 1360, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, height: 60 }}>
           <img src={process.env.PUBLIC_URL + '/logo-wide.svg'} alt="Révolution Plomberie" style={{ height: 40, filter: 'brightness(0) invert(1)', display: 'block' }} />
           <div style={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "nowrap" }}>
