@@ -194,3 +194,27 @@ export function detailMat({ sales, bank, visa, M, key }) {
   const months = last12(key).map((k) => { const m = M[k]; const mmk = margeMateriel(M, k); return { key: k, vendu: m ? m.mat : 0, achete: m ? m.achatsMat : 0, marge6: mmk ? mmk.marge : null }; });
   return { inv, achats, months, mm: margeMateriel(M, key) };
 }
+
+// ── Période de plusieurs mois (de `from` à `to`, inclus) ────────────────────────────────────────────
+const SUMF = ['ventes', 'mo', 'mat', 'hrs', 'hq', 'nFact', 'tpsC', 'encaisse', 'achatsMat', 'paie', 'retenues', 'ccq', 'assurance', 'loyer', 'vehicule', 'autres', 'depenses', 'resultat', 'taxesRemises', 'pret', 'visaPaye', 'margeAvances'];
+export function periodKeys(from, to) {
+  if (!from || !to) return [];
+  const [a, b] = from <= to ? [from, to] : [to, from];
+  const out = [];
+  for (let k = a; k <= b && out.length < 120; k = addMonths(k, 1)) out.push(k);
+  return out;
+}
+export function sumPeriod(M, from, to) {
+  const ks = periodKeys(from, to);
+  const t = blank(ks[0] || from);
+  t.months = ks.map((k) => M[k] || blank(k));
+  t.noBank = []; t.noVisa = [];
+  for (const m of t.months) {
+    for (const f of SUMF) t[f] += m[f] || 0;
+    if (m.hasBank) t.hasBank = true; else t.noBank.push(m.key);
+    if (m.hasVisa) t.hasVisa = true; else t.noVisa.push(m.key);
+  }
+  return t;
+}
+// Libellé court d'un mois avec l'année: « sept. 2025 »
+export const monthYear = (key) => shortMonth(key) + '. ' + key.slice(0, 4);

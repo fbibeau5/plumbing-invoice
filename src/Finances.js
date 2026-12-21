@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MaterialCheck from "./MaterialCheck";
-import { detailMO, detailMat, buildMonths, monthKeys, buildAlerts, margeMateriel, taxesEstimees, sortiesRecurrentes, resume, addMonths, monthName, shortMonth, money, money2 } from "./financeCalc";
+import { detailMO, detailMat, buildMonths, monthKeys, buildAlerts, margeMateriel, taxesEstimees, sortiesRecurrentes, resume, addMonths, monthName, shortMonth, money, money2, sumPeriod, monthYear } from "./financeCalc";
 
 // Page Finances: tableau de bord du mois, alertes, trésorerie et taxes. Données: /api/catalog-data?fin=1
 const BLUE = "#257de0"; // main-d'œuvre
@@ -25,6 +25,10 @@ export default function Finances({ C, isMobile }) {
   const fileRef = useRef(null);
   const histRef = useRef(null);
   const [detail, setDetail] = useState(""); // "" | "mo" | "mat"
+  const [mode, setMode] = useState(() => localStorage.getItem("finMode") || "mois"); // "mois" | "periode"
+  const [from, setFrom] = useState(() => localStorage.getItem("finFrom") || "");
+  const [to, setTo] = useState(() => localStorage.getItem("finTo") || "");
+  useEffect(() => { localStorage.setItem("finMode", mode); if (from) localStorage.setItem("finFrom", from); if (to) localStorage.setItem("finTo", to); }, [mode, from, to]);
 
   const load = useCallback(async () => {
     try {
@@ -38,6 +42,15 @@ export default function Finances({ C, isMobile }) {
   const keys = useMemo(() => monthKeys(M).filter((k) => k >= "2025-10"), [M]);
   const curKey = today().slice(0, 7);
   useEffect(() => { if (!key && keys.length) setKey(keys.includes(curKey) ? curKey : keys[keys.length - 1]); }, [keys, key, curKey]);
+  // Période: par défaut, l'année fiscale en cours (1er oct. → aujourd'hui), bornée aux mois connus
+  useEffect(() => {
+    if (!keys.length) return;
+    const first = keys[0], last = keys[keys.length - 1];
+    const clamp = (k) => (k < first ? first : k > last ? last : k);
+    if (!from || !keys.includes(from)) { const y = +curKey.slice(0, 4) - (+curKey.slice(5, 7) >= 10 ? 0 : 1); setFrom(clamp(`${y}-10`)); }
+    if (!to || !keys.includes(to)) setTo(clamp(curKey));
+  }, [keys, from, to, curKey]);
+  const P = useMemo(() => (mode === "periode" && from && to ? sumPeriod(M, from, to) : null), [mode, M, from, to]);
 
   const m = M[key];
   const prev = M[addMonths(key || curKey, -1)];
@@ -238,6 +251,87 @@ export default function Finances({ C, isMobile }) {
     );
   }
 
+  // ── Vue « Une période » (plusieurs mois additionnés) ──
+  function periodView() {
+    if (!P) return null;
+    const n = P.months.length;
+    const sel = { padding: "8px 10px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.inputBg, color: C.text, fontFamily: "inherit", fontSize: 14, flex: "1 1 120px", minWidth: 0 };
+    const first = keys[0], last = keys[keys.length - 1];
+    const clamp = (k) => (k < first ? first : k > last ? last : k);
+    const fy = (y) => [clamp(`${y}-10`), clamp(`${y + 1}-09`)];
+    const yNow = +curKey.slice(0, 4) - (+curKey.slice(5, 7) >= 10 ? 0 : 1);
+    const presets = [
+      ["Année fiscale en cours", [clamp(`${yNow}-10`), clamp(curKey)]],
+      [`Année fiscale ${yNow - 1}-${String(yNow).slice(2)}`, fy(yNow - 1)],
+      ["12 derniers mois", [clamp(addMonths(curKey, -11)), clamp(curKey)]],
+      [`Année ${curKey.slice(0, 4)}`, [clamp(`${curKey.slice(0, 4)}-01`), clamp(`${curKey.slice(0, 4)}-12`)]],
+    ].filter(([, [a, b]], i, arr) => a < b && arr.findIndex(([, [c, d]]) => c === a && d === b) === i);
+    const mx = Math.max(1, ...P.months.map((x) => Math.max(x.ventes, x.depenses)));
+    const signed = (v) => (v < 0 ? "−" : "") + money(Math.abs(v));
+    const missing = [...new Set([...P.noBank, ...P.noVisa])].sort();
+    const mmP = P.mat > 0 ? 1 - P.achatsMat / P.mat : null;
+    return (
+      <>
+        <div style={{ ...card, marginBottom: 8 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <span style={{ fontSize: 13, color: C.textMuted }}>De</span>
+            <select value={from} onChange={(e) => setFrom(e.target.value)} style={sel}>{keys.map((k) => <option key={k} value={k}>{monthName(k)}</option>)}</select>
+            <span style={{ fontSize: 13, color: C.textMuted }}>à</span>
+            <select value={to} onChange={(e) => setTo(e.target.value)} style={sel}>{keys.map((k) => <option key={k} value={k}>{monthName(k)}</option>)}</select>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+            {presets.map(([l, [a, b]]) => <button key={l} onClick={() => { setFrom(a); setTo(b); }} style={{ ...btn(from === a && to === b), padding: "6px 10px", fontSize: 12 }}>{l}</button>)}
+          </div>
+          <div style={{ fontSize: 11, color: C.textMuted, marginTop: 6 }}>Données disponibles depuis {monthName(first)}.</div>
+        </div>
+        <div style={{ fontSize: 14, color: C.text, margin: "0 2px 10px" }}>
+          <b style={{ textTransform: "capitalize" }}>{monthYear(P.months[0].key)} → {monthYear(P.months[n - 1].key)}</b> ({n} mois): ventes de {money(P.ventes)}{(P.hasBank || P.hasVisa) ? `; résultat estimé ${P.resultat >= 0 ? "+" : "−"}${money(Math.abs(P.resultat))}` : ""}.
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {tile("Ventes (avant taxes)", money(P.ventes), `${P.nFact} factures · moyenne ${money(P.ventes / n)}/mois`)}
+          {tile("Résultat estimé", signed(P.resultat), `ventes − dépenses · ${signed(P.resultat / n)}/mois`, P.resultat < 0 ? "#dc2626" : "#16a34a")}
+          {tile("Main-d'œuvre", money(P.mo), P.hrs ? `${Math.round(P.hq)} h facturées · ${money(P.mo / P.hrs)}/h par plombier` : "—")}
+          {tile("Matériel vendu", money(P.mat), mmP !== null ? `acheté ${money(P.achatsMat)} · marge ${Math.round(mmP * 100)} %` : "—")}
+          {tile("Encaissé", money(P.encaisse), "dépôts de clients")}
+          {tile("Dépenses", money(P.depenses), `moyenne ${money(P.depenses / n)}/mois`)}
+        </div>
+        {missing.length > 0 && <div style={{ ...card, marginTop: 10, fontSize: 12, color: "#b45309" }}>⚠️ Relevé manquant pour {missing.map(monthYear).join(", ")} ({P.noBank.length ? `chèques: ${P.noBank.length} mois` : ""}{P.noBank.length && P.noVisa.length ? ", " : ""}{P.noVisa.length ? `Visa: ${P.noVisa.length} mois` : ""}): les dépenses de la période sont sous-estimées et le résultat paraît meilleur qu'en réalité.</div>}
+        {P.depenses > 0 && (
+          <>
+            <div style={h2}>Où va l'argent sur la période</div>
+            <div style={card}>
+              {[["Matériel acheté", P.achatsMat], ["Paie / retraits", P.paie], ["Retenues à la source", P.retenues], ["CCQ", P.ccq], ["Véhicules et essence", P.vehicule], ["Assurances", P.assurance], ["Loyer", P.loyer], ["Autres", P.autres]].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([l, v]) => (
+                <div key={l} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: C.text, padding: "3px 0" }}><span>{l}</span><span><b>{money(v)}</b> <span style={{ fontSize: 12, color: C.textMuted }}>({Math.round((v / P.depenses) * 100)} %)</span></span></div>
+              ))}
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: C.text, padding: "6px 0 0", borderTop: `1px solid ${C.border}`, marginTop: 4 }}><span>Total des dépenses</span><b>{money(P.depenses)}</b></div>
+              <div style={{ fontSize: 12, color: C.textMuted, marginTop: 6 }}>Hors dépenses (pour info): remises TPS/TVQ {money(P.taxesRemises)} · prêt {money(P.pret)}.</div>
+            </div>
+          </>
+        )}
+        <div style={h2}>Mois par mois</div>
+        <div style={card}>
+          <div style={{ display: "flex", gap: 14, fontSize: 12, color: C.textMuted, marginBottom: 4 }}>
+            <span><span style={{ display: "inline-block", width: 10, height: 10, background: BLUE, borderRadius: 2, marginRight: 4 }} />Ventes</span>
+            <span><span style={{ display: "inline-block", width: 10, height: 10, background: C.textMuted, borderRadius: 2, marginRight: 4 }} />Dépenses</span>
+            <span style={{ marginLeft: "auto" }}>touchez un mois</span>
+          </div>
+          {P.months.map((x) => (
+            <div key={x.key} onClick={() => { if (keys.includes(x.key)) { setKey(x.key); setMode("mois"); } }} style={{ padding: "4px 0", cursor: "pointer", borderBottom: `1px solid ${C.border}` }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 13, color: C.text }}>
+                <span style={{ textTransform: "capitalize", whiteSpace: "nowrap" }}>{monthYear(x.key)}</span>
+                <span style={{ textAlign: "right" }}>{money(x.ventes)} / {money(x.depenses)} · <b style={{ color: x.resultat < 0 ? "#dc2626" : "#16a34a" }}>{signed(x.resultat)}</b>{!x.hasBank || !x.hasVisa ? " ⚠️" : ""}</span>
+              </div>
+              <div style={{ height: 5, width: `${Math.max(1, (x.ventes / mx) * 100)}%`, background: BLUE, borderRadius: 3, marginTop: 2 }} />
+              <div style={{ height: 5, width: `${Math.max(1, (x.depenses / mx) * 100)}%`, background: C.textMuted, borderRadius: 3, marginTop: 2 }} />
+            </div>
+          ))}
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: C.text, padding: "6px 0 0", fontWeight: 700 }}><span>Total</span><span>{money(P.ventes)} / {money(P.depenses)} · <span style={{ color: P.resultat < 0 ? "#dc2626" : "#16a34a" }}>{signed(P.resultat)}</span></span></div>
+          <div style={{ fontSize: 11, color: C.textMuted, marginTop: 4 }}>Ventes / dépenses · résultat. ⚠️ = relevé chèques ou Visa manquant ce mois-là.</div>
+        </div>
+      </>
+    );
+  }
+
   return (
     <div style={{ paddingBottom: 24 }}>
       {/* Actions */}
@@ -258,6 +352,13 @@ export default function Finances({ C, isMobile }) {
 
       {!empty && (
         <>
+          {/* Un mois / une période */}
+          <div style={{ display: "flex", gap: 6, margin: "4px 0 6px" }}>
+            {[["mois", "📅 Un mois"], ["periode", "🗓️ Une période"]].map(([v, l]) => (
+              <button key={v} onClick={() => { setMode(v); setDetail(""); }} style={{ ...btn(mode === v), flex: 1, padding: "8px 10px" }}>{l}</button>
+            ))}
+          </div>
+          {mode === "periode" ? periodView() : (<>
           {/* Sélecteur de mois */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "6px 0" }}>
             <button onClick={() => keys.includes(addMonths(key, -1)) && setKey(addMonths(key, -1))} style={{ ...btn(false), padding: "8px 14px" }} aria-label="Mois précédent">‹</button>
@@ -335,6 +436,7 @@ export default function Finances({ C, isMobile }) {
             <button disabled={!!busy} onClick={() => histRef.current && histRef.current.click()} style={{ background: "none", border: "none", color: C.accent, padding: 0, fontFamily: "inherit", fontSize: 11, cursor: "pointer", textDecoration: "underline" }}>📥 Charger un fichier d'historique</button><br />
             Estimations: dépenses = relevés chèques + Visa; achats ramenés avant taxes; paiements Visa, avances de marge, prêt et remises de taxes ne sont pas des dépenses. La paie inclut les virements hebdomadaires (à confirmer avec les comptables). Relevés chargés — chèques: {(meta.cheque || []).length} mois, Visa: {(meta.visa || []).length} mois.
           </div>
+          </>)}
           </>)}
         </>
       )}
