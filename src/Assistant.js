@@ -149,7 +149,7 @@ export function MailCard({ C }) {
 
 // ---------- Questions à l'assistant ----------
 const CHAT_KEY = "assistChat_v1";
-const SUGGEST = ["Qu'est-ce que j'ai demain?", "Quels courriels attendent une réponse?", "Qu'est-ce qui reste à facturer?", "Qu'est-ce qu'on doit commander?"];
+const SUGGEST = ["Qu'est-ce que j'ai demain?", "Combien d'heures par plombier cette semaine?", "Combien on a facturé ce mois-ci?", "Quels courriels attendent une réponse?", "Combien on a payé le dernier T UPONOR 1/2?"];
 const SR = typeof window !== "undefined" ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
 
 function speak(text) {
@@ -251,7 +251,7 @@ export function AssistantChat({ C, isMobile }) {
         </div>
         <div style={{ flex: 1, overflowY: "auto", padding: "8px 12px" }}>
           {!msgs.length && <div style={{ fontSize: 13, color: C.textMuted, padding: "8px 2px" }}>
-            Pose-moi une question sur l'horaire, les courriels, ce qui reste à facturer ou à commander. Je peux aussi chercher dans les courriels (ex. « Est-ce que Tremblay a répondu à la soumission? »). Je ne modifie rien et je n'envoie rien.
+            Pose-moi une question sur n'importe quoi dans l'app : horaire, heures par plombier, finances, factures, listes de matériel, achats, catalogue, prix fournisseurs, stock ou courriels. Je ne modifie rien et je n'envoie rien.
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
               {SUGGEST.map((s) => <button key={s} onClick={() => send(s)} style={{ padding: "6px 10px", borderRadius: 16, border: `1px solid ${C.border}`, background: C.inputBg, color: C.text, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>{s}</button>)}
             </div>

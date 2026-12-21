@@ -6,11 +6,20 @@
 //    et peut chercher/lire des courriels. Lecture seulement: il ne modifie rien.
 // Appelé par api/catalog-data.js?assist=1 (requireAuth) et par pushcheck (api/schedule-data.js) deux fois par jour.
 import { lateToInvoice } from './_invoiceRemind.js';
+import { catBank, catVisa } from './_finance.js';
+import BASE_CATALOG from './_catalogBase.js';
 
 const TOKEN_KEY = 'google_gmail_refresh_token';
 const STATE_KEY = 'plombinvoice_assist_v1';
 const SCHEDULE_KEY = 'plombinvoice_schedule_v1';
 const ORDERS_KEY = 'plombinvoice_order_list_v1';
+const HISTORY_KEY = 'plombinvoice_history_v1';
+const RECEIPTS_KEY = 'plombinvoice_receipts_v1';
+const CATALOG_KEY = 'revfact_custom_catalog_v1';
+const STOCK_KEY = 'plombinvoice_stock_v1';
+const SUP_INDEX_KEY = 'plombinvoice_supplier_index_v1';
+const supItemsKey = (slug) => `plombinvoice_supplier_items_v1_${slug}`;
+const FIN_KEYS = ['plombinvoice_fin_sales_v1', 'plombinvoice_fin_bank_v1', 'plombinvoice_fin_visa_v1', 'plombinvoice_fin_meta_v1'];
 const FAST_MODEL = 'claude-haiku-4-5-20251001'; // tri des courriels (peu coûteux)
 const MODEL = 'claude-sonnet-5-5'; // brouillons + questions
 const WAIT_ALERT_MS = 24 * 3600 * 1000; // alerte après 24 h sans réponse
@@ -250,7 +259,65 @@ const TOOLS = [
   { name: 'search_emails', description: "Cherche dans la boîte courriel de l'entreprise (syntaxe de recherche Gmail: from:, to:, subject:, newer_than:7d, in:sent, etc.). Retourne jusqu'à 10 courriels (id, de, à, sujet, date, extrait).", input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
   { name: 'read_email', description: "Lit le texte complet d'un courriel par son id (obtenu avec search_emails).", input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'search_schedule', description: "Cherche dans TOUT l'horaire (y compris les anciens rendez-vous) par mot (nom de client, adresse, titre). Retourne jusqu'à 25 rendez-vous.", input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
+  { name: 'hours_summary', description: "Heures travaillées par plombier (personne qui a pointé ou saisi les heures) et par semaine (lundi), entre deux dates, avec le détail par rendez-vous et si le rendez-vous est facturé.", input_schema: { type: 'object', properties: { from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } }, required: ['from', 'to'] } },
+  { name: 'finance_summary', description: "Finances par mois (onglet Finances): ventes facturées dans Sage (sous-total, main-d'œuvre, matériaux, heures facturées), dépenses du compte chèques et de la Visa par catégorie, solde. Mois au format YYYY-MM.", input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] } },
+  { name: 'search_sales', description: "Liste des factures de vente (Sage) par client ou numéro, entre deux dates optionnelles.", input_schema: { type: 'object', properties: { text: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' } } } },
+  { name: 'search_lists', description: "Listes de matériel (onglet Historique / Liste): par client, chantier ou description, entre deux dates optionnelles. Retourne id, date, client, chantier relié, sous-total avant taxes, nombre d'items.", input_schema: { type: 'object', properties: { text: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' } } } },
+  { name: 'read_list', description: "Détail d'une liste de matériel (items, quantités, prix) par son id (obtenu avec search_lists).", input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+  { name: 'search_receipts', description: "Reçus d'achats (onglet Achats): factures fournisseurs et photos, par fournisseur / numéro / mot, entre deux dates optionnelles. Retourne aussi les totaux par fournisseur et ce qui reste à payer.", input_schema: { type: 'object', properties: { text: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' } } } },
+  { name: 'search_catalog', description: "Catalogue Plomberie Révolution (Mon catalogue): produits par mot, avec code, dimension, catégorie, coût et prix de vente.", input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
+  { name: 'supplier_prices', description: "Prix payés chez les fournisseurs (catalogue fournisseurs): items par mot ou code, avec dernier prix payé, date, fournisseur et historique récent.", input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
+  { name: 'stock', description: "Inventaire (onglet Stock): lignes par mot (vide = tout), quantités, minimum, et lignes sous le minimum.", input_schema: { type: 'object', properties: { text: { type: 'string' } } } },
 ];
+
+// ---------- Outils de lecture sur les données de l'app ----------
+const money = (n) => (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
+const hasWords = (hay, text) => { const ws = norm(text).split(/\s+/).filter(Boolean); const h = norm(hay); return ws.every((w) => h.includes(w)); };
+const inRange = (d, from, to) => (!from || String(d || '') >= from) && (!to || String(d || '').slice(0, to.length) <= to);
+const mondayOf = (d) => { const x = new Date(d + 'T12:00:00Z'); const wd = (x.getUTCDay() + 6) % 7; return new Date(x.getTime() - wd * 86400000).toISOString().slice(0, 10); };
+const torontoDay = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
+const clip = (rows, n = 60) => rows.length > n ? rows.slice(0, n).join('\n') + `\n… et ${rows.length - n} autre(s)` : rows.join('\n');
+
+function hoursSummary(events, from, to) {
+  const per = {}; const detail = [];
+  const add = (who, day, h, e) => {
+    if (!(h > 0) || !inRange(day, from, to)) return;
+    const w = who || '(sans nom)'; const wk = mondayOf(day);
+    per[w] = per[w] || {}; per[w][wk] = (per[w][wk] || 0) + h;
+    detail.push(`${day} | ${w} | ${h.toFixed(2)} h | ${e.title || e.clientName || ''}${e.invoiced ? ' | facturé' : e.noInvoice ? ' | non facturable' : ' | pas facturé'}`);
+  };
+  for (const e of events) {
+    if (!e || e.status === 'cancelled') continue;
+    if (parseFloat(e.hoursManual) > 0) add('', e.date, parseFloat(e.hoursManual), e);
+    else for (const t of e.timeLog || []) if (t && t.s && t.e) add(t.w, torontoDay(t.s), (new Date(t.e) - new Date(t.s)) / 3600000, e);
+    for (const x of e.hoursLog || []) add(x.w, x.d || e.date, parseFloat(x.h) || 0, e);
+  }
+  const lines = Object.entries(per).map(([w, wks]) => `${w}: ` + Object.entries(wks).sort().map(([k, h]) => `semaine du ${k}: ${h.toFixed(2)} h`).join('; ') + ` (total ${Object.values(wks).reduce((a, b) => a + b, 0).toFixed(2)} h)`);
+  return (lines.join('\n') || 'Aucune heure dans cette période.') + '\n\nDétail:\n' + clip(detail.sort(), 80);
+}
+
+async function financeSummary(redis, from, to) {
+  const [sales, bank, visa, meta] = await Promise.all(FIN_KEYS.map((k) => redis.get(k)));
+  const m = {};
+  const mon = (d) => String(d || '').slice(0, 7);
+  const get = (k) => (m[k] = m[k] || { ventes: 0, mo: 0, ma: 0, hq: 0, n: 0, cheques: {}, visa: {} });
+  for (const s of sales || []) { const k = mon(s.d); if (!inRange(k, from, to)) continue; const x = get(k); x.ventes += +s.s || 0; x.mo += +s.mo || 0; x.ma += +s.ma || 0; x.hq += +s.hq || +s.h || 0; x.n++; }
+  for (const t of bank || []) { const k = mon(t.d); if (!inRange(k, from, to)) continue; const c = catBank(t.t, t.a); const x = get(k); x.cheques[c] = (x.cheques[c] || 0) + (+t.a || 0); }
+  for (const t of visa || []) { const k = mon(t.d); if (!inRange(k, from, to)) continue; const c = catVisa(t.t, t.a); const x = get(k); x.visa[c] = (x.visa[c] || 0) + (+t.a || 0); }
+  const fmt = (o) => Object.entries(o).map(([c, a]) => `${c} ${money(a)}`).join(', ') || '—';
+  const rows = Object.keys(m).sort().map((k) => { const x = m[k]; return `${k}: ventes avant taxes ${money(x.ventes)} $ (${x.n} factures; main-d'œuvre ${money(x.mo)}, matériaux ${money(x.ma)}, heures facturées ${x.hq.toFixed(1)}) | compte chèques: ${fmt(x.cheques)} | Visa: ${fmt(x.visa)}`; });
+  const bal = meta && meta.balance ? `\nSoldes connus: ${JSON.stringify(meta.balance)}` : '';
+  return (rows.join('\n') || 'Aucune donnée pour ces mois.') + bal + `\nRelevés chargés: chèques ${((meta && meta.cheque) || []).join(', ') || 'aucun'}; Visa ${((meta && meta.visa) || []).join(', ') || 'aucun'}.\nRègles: dépenses = sorties du compte chèques + lignes Visa (montants négatifs); les catégories visa (paiement de la carte), marge, pret, taxes/remb_taxes ne sont PAS des dépenses; paie = virements EOP.`;
+}
+
+const catalogAll = async (redis) => {
+  const custom = (await redis.get(CATALOG_KEY)) || {};
+  const all = {};
+  for (const [k, v] of Object.entries(BASE_CATALOG)) all[k] = { code: k, name: v[0], dim: v[1], category: v[2], cost: v[3], sell: v[4] };
+  for (const [k, p] of Object.entries(custom)) if (p) all[k] = { ...(all[k] || {}), ...p, code: k };
+  return all;
+};
+const listLine = (e, evs) => { const ev = e.eventId && evs.find((x) => x.id === e.eventId); return `id: ${e.id} | ${String(e.savedAt || e.updatedAt || '').slice(0, 10)} | client: ${e.clientName || (ev && (ev.clientName || ev.title)) || '?'}${ev ? ' | chantier: ' + (ev.title || '') + ' (' + ev.date + ')' : ''}${e.jobDesc ? ' | ' + e.jobDesc : ''} | ${(e.items || []).length} items | sous-total ${money(e.subtotal)} $${e.margeBonus ? ' | bonification ' + Math.round(e.margeBonus * 100) + ' %' : ''}${e.ver ? ' | V' + e.ver : ''}`; };
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 async function runTool(name, input, ctx) {
@@ -260,6 +327,55 @@ async function runTool(name, input, ctx) {
       const hits = ctx.events.filter((e) => { const h = norm([e.title, e.clientName, e.address, e.notes, e.clientEmail].join(' ')); return words.every((w) => h.includes(w)); })
         .sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 25);
       return hits.length ? hits.map(evLine).join('\n') : 'Aucun rendez-vous trouvé.';
+    }
+    if (name === 'hours_summary') return hoursSummary(ctx.events, String(input.from || ''), String(input.to || ''));
+    if (name === 'finance_summary') return await financeSummary(ctx.redis, String(input.from || '').slice(0, 7), String(input.to || '').slice(0, 7));
+    if (name === 'search_sales') {
+      const sales = (await ctx.redis.get(FIN_KEYS[0])) || [];
+      const hits = sales.filter((x) => inRange(x.d, input.from, input.to) && (!input.text || hasWords(`${x.f} ${x.cl}`, input.text))).sort((a, b) => (a.d < b.d ? 1 : -1));
+      const tot = hits.reduce((a, x) => a + (+x.s || 0), 0);
+      return `${hits.length} facture(s), total avant taxes ${money(tot)} $\n` + clip(hits.map((x) => `${x.d} | n° ${x.f} | ${x.cl} | avant taxes ${money(x.s)} | total ${money(x.tt)} | main-d'œuvre ${money(x.mo)} | matériaux ${money(x.ma)} | heures ${x.hq || x.h || 0}`), 60);
+    }
+    if (name === 'search_lists' || name === 'read_list') {
+      const hist = ((await ctx.redis.get(HISTORY_KEY)) || []).filter((e) => e && (e.items || []).length);
+      if (name === 'read_list') {
+        const e = hist.find((x) => String(x.id) === String(input.id));
+        if (!e) return 'Liste introuvable.';
+        const b = 1 + (+e.margeBonus || 0);
+        return listLine(e, ctx.events) + '\n' + e.items.map((i) => `${i.qty} × ${(i.product && i.product.name) || '?'} ${(i.product && i.product.dim && i.product.dim !== 'n/a') ? i.product.dim : ''} | prix ${money(((i.product && i.product.sell) || 0) * b)} | coût ${money((i.product && i.product.cost) || 0)}${i.note ? ' | note: ' + i.note : ''}`).join('\n');
+      }
+      const hits = hist.filter((e) => inRange(String(e.savedAt || '').slice(0, 10), input.from, input.to) && (!input.text || hasWords(listLine(e, ctx.events), input.text)))
+        .sort((a, b) => (String(a.savedAt) < String(b.savedAt) ? 1 : -1));
+      return hits.length ? clip(hits.map((e) => listLine(e, ctx.events)), 40) : 'Aucune liste trouvée.';
+    }
+    if (name === 'search_receipts') {
+      const all = (await ctx.redis.get(RECEIPTS_KEY)) || [];
+      const hits = all.filter((r) => r && inRange(r.date, input.from, input.to) && (!input.text || hasWords(`${r.supplier} ${r.invoiceNumber || ''} ${r.category || ''} ${r.note || ''}`, input.text)))
+        .sort((a, b) => (a.date < b.date ? 1 : -1));
+      const bySup = {}; let due = 0;
+      for (const r of hits) { bySup[r.supplier || '?'] = (bySup[r.supplier || '?'] || 0) + (+r.total || 0); if (r.source === 'email' && r.status === 'approved' && !r.paid) due += +r.total || 0; }
+      return `${hits.length} reçu(s). Totaux (taxes incluses) par fournisseur: ${Object.entries(bySup).map(([k, v]) => `${k} ${money(v)}`).join(', ') || '—'}. Factures approuvées non payées: ${money(due)} $.\n`
+        + clip(hits.map((r) => `${r.date} | ${r.supplier || '?'} | n° ${r.invoiceNumber || '—'} | total ${money(r.total)} (avant taxes ${money(r.subtotal || (r.total - (r.tps || 0) - (r.tvq || 0)))}) | ${r.category || ''} | ${r.status === 'approved' ? 'approuvé' : 'à vérifier'}${r.paid ? ' | payé' : ''}${r.eventId ? ' | relié à un chantier' : ''}`), 50);
+    }
+    if (name === 'search_catalog') {
+      const all = await catalogAll(ctx.redis);
+      const hits = Object.values(all).filter((p) => hasWords(`${p.code} ${p.name} ${p.dim} ${p.category}`, input.text)).slice(0, 40);
+      return hits.length ? hits.map((p) => `#${p.code} | ${p.name} | ${p.dim || ''} | ${p.category || ''} | coût ${money(p.cost)}${p.ringCost ? ' + bagues ' + money(p.ringCost) : ''} | vente ${money(p.sell)}${p.overrideMargin ? ' | marge perso ' + Math.round(p.overrideMargin * 100) + ' %' : ''}`).join('\n') : 'Aucun produit trouvé.';
+    }
+    if (name === 'supplier_prices') {
+      const idx = (await ctx.redis.get(SUP_INDEX_KEY)) || {};
+      const slugs = Object.keys(idx);
+      const lists = await Promise.all(slugs.map((sl) => ctx.redis.get(supItemsKey(sl)).catch(() => [])));
+      const rows = [];
+      slugs.forEach((sl, i) => { for (const it of lists[i] || []) if (it && hasWords(`${it.c || ''} ${it.d || ''} ${it.s || ''}`, input.text)) rows.push({ sup: (idx[sl] && idx[sl].name) || sl, it }); });
+      rows.sort((a, b) => (String(a.it.dt) < String(b.it.dt) ? 1 : -1));
+      return rows.length ? clip(rows.map(({ sup, it }) => `${sup} | ${it.c || ''} | ${it.d}${it.s ? ' (= ' + it.s + ')' : ''} | dernier prix ${money(it.p)} $/${it.u || 'unité'} le ${it.dt || '?'}${it.sc ? ' | produit #' + it.sc : ''} | achats récents: ${(it.h || []).slice(0, 4).map((h) => `${h[0]} ${money(h[1])}×${h[2]}`).join(', ')}`), 30) : 'Aucun item fournisseur trouvé.';
+    }
+    if (name === 'stock') {
+      const st = (await ctx.redis.get(STOCK_KEY)) || [];
+      const hits = st.filter((x) => !input.text || hasWords(x.text || '', input.text));
+      const low = st.filter((x) => x.min != null && +x.qty < +x.min);
+      return `${hits.length} ligne(s). Sous le minimum: ${low.map((x) => `${x.text} (${x.qty}/${x.min})`).join('; ') || 'aucune'}\n` + clip(hits.map((x) => `${x.text} | qté ${x.qty}${x.min != null ? ' | min ' + x.min : ''}`), 80);
     }
     if (!ctx.token) ctx.token = await getAccessToken(ctx.redis);
     if (name === 'search_emails') {
@@ -291,7 +407,7 @@ export async function ask(redis, question, history, who) {
   const system = `${CONTEXT}
 Tu es l'assistant de bureau de l'entreprise, dans leur application de gestion. Tu parles à ${who || "l'utilisateur"}. Nous sommes le ${today} (${now.toLocaleDateString('fr-CA', { timeZone: 'America/Toronto', weekday: 'long' })}), il est ${time} (heure de Montréal).
 Réponds en français, court et concret (souvent lu sur un téléphone ou à voix haute): quelques phrases ou une petite liste. Pas de tableaux Markdown.
-Tu peux consulter l'horaire, la liste À facturer, la liste À commander, les courriels en attente de réponse, et chercher/lire des courriels avec les outils. Tu ne peux RIEN modifier ni envoyer: si on te demande d'agir (ajouter un rendez-vous, envoyer un courriel…), explique où le faire dans l'app (ex. « Agenda → + », « 📬 Courriels à répondre → ✍️ Préparer une réponse »). N'invente jamais un rendez-vous, un montant ou un courriel.
+Tu connais l'horaire, la liste À facturer, la liste À commander et les courriels en attente (ci-dessous). Avec les outils, tu peux aussi consulter: les heures par plombier et par semaine, les finances (ventes Sage, dépenses chèques/Visa par mois), les factures de vente, les listes de matériel, les reçus d'achats, le catalogue (coûts et prix), les prix payés chez les fournisseurs, le stock, et chercher/lire des courriels. Utilise les outils plutôt que de deviner; pour une période (« ce mois-ci », « la semaine passée »), calcule les dates à partir d'aujourd'hui. Donne les montants en dollars avec 2 décimales. Tu ne peux RIEN modifier ni envoyer: si on te demande d'agir (ajouter un rendez-vous, envoyer un courriel…), explique où le faire dans l'app (ex. « Agenda → + », « 📬 Courriels à répondre → ✍️ Préparer une réponse »). N'invente jamais un rendez-vous, un montant ou un courriel.
 
 HORAIRE (21 jours passés → 45 jours à venir; plus ancien: outil search_schedule):
 ${near.map(evLine).join('\n') || '(vide)'}
@@ -310,7 +426,7 @@ ${mails.map((m) => `- ${m.from} <${m.fromEmail}> | ${m.subject} | reçu ${new Da
   while (msgs.length && msgs[0].role !== 'user') msgs.shift();
   msgs.push({ role: 'user', content: String(question).slice(0, 2000) });
   const ctx = { redis, events: evs, token: null };
-  for (let round = 0; round < 6; round++) {
+  for (let round = 0; round < 8; round++) {
     const left = 55000 - (Date.now() - started);
     if (left < 8000) break;
     const d = await claude({ model: MODEL, max_tokens: 1500, system, tools: TOOLS, messages: msgs }, left - 2000);
