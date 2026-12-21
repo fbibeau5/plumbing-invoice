@@ -562,3 +562,7 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Pause des notifications (vacances, déc. 2026)
 
 - Demande de Bibe (19 déc. 2026): aucune notification push du 19 déc. 2026 au 5 janv. 2027 inclus. `PUSH_PAUSE_UNTIL = '2027-01-06'` dans `sendAll` (`api/schedule-data.js`, seul point d'envoi de tous les push): avant cette date (Toronto), rien n'est envoyé et les rappels sont marqués traités (pas de rafale le 6). Le bouton « Test » des rappels passe quand même (`force`). Les courriels de rappel aux **clients** ne sont pas en pause. Pour finir plus tôt ou refaire une pause: changer la date.
+
+## Profit au bas de la liste (déc. 2026)
+
+- Demande de Bibe: sous le TOTAL de la liste/facture (onglet Liste, mobile + bureau), encadré « 💰 Profit » = sous-total avant taxes (bonification/rabais compris) − coûtant (`qty × (cost + ringCost)`), avec le % et le coûtant (`profitRow` dans `App.js`). Classe `no-print` + absent de `printInvoice`, de la soumission et des images: **jamais visible par le client**. La main-d'œuvre compte avec son propre `cost` du catalogue.

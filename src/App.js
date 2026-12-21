@@ -369,6 +369,17 @@ export default function App() {
   const tps = subtotal * TPS;
   const tvq = subtotal * TVQ;
   const total = subtotal + tps + tvq;
+  // Profit de la liste (interne, jamais imprimé): vente avant taxes − coûtant (raccord + bagues UPONOR)
+  const costTotal = invoiceItems.reduce((s, i) => s + i.qty * ((Number(i.product.cost) || 0) + (Number(i.product.ringCost) || 0)), 0);
+  const profit = subtotal - costTotal;
+  const profitRow = (big) => invoiceItems.length > 0 && (
+    <div className="no-print" style={{ marginTop: big ? 12 : 14, padding: big ? '10px 12px' : '8px 10px', borderRadius: 8, background: profit >= 0 ? 'rgba(22,163,74,0.10)' : 'rgba(220,38,38,0.10)', border: `1px dashed ${profit >= 0 ? '#16a34a' : '#dc2626'}` }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: big ? 17 : 15, fontWeight: 700, color: profit >= 0 ? '#16a34a' : '#dc2626' }}>
+        <span>💰 Profit</span><span>{fmt(profit)}{subtotal > 0 ? ` (${Math.round(profit / subtotal * 100)} %)` : ''}</span>
+      </div>
+      <div style={{ fontSize: 11, color: C.textMuted, marginTop: 3 }}>Avant taxes · coûtant {fmt(costTotal)} · visible seulement dans l'app (jamais imprimé)</div>
+    </div>
+  );
 
   const getSellPrice = (cost, category, overrideMargin, ringCost = 0) => { // ringCost = bagues UPONOR comprises (rings.js)
     const margin = overrideMargin != null ? overrideMargin : (categoryMargins[category] ?? DEFAULT_MARGINS[category] ?? 0.30);
@@ -1708,6 +1719,7 @@ export default function App() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 12, fontSize: 22, fontWeight: 700 }}>
                   <span>TOTAL</span><span style={{ color: C.accent }}>{fmt(total)}</span>
                 </div>
+                {profitRow(true)}
               </div>
 
               {/* Marge bonus buttons - visible app seulement */}
@@ -2561,6 +2573,7 @@ export default function App() {
                   <div style={{ display: "flex", justifyContent: "space-between", padding: "14px 0 0", fontSize: 20, fontWeight: 700 }}>
                     <span style={{ color: C.text }}>TOTAL</span><span style={{ color: C.accent }}>{fmt(total)}</span>
                   </div>
+                  {profitRow(false)}
                 </div>
               </div>
             </div>
