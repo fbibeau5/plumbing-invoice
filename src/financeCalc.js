@@ -10,7 +10,8 @@ const TAXRATE = 0.14975 / 1.14975;
 const HT = new Set(['fournisseur', 'comptoir', 'materiel', 'essence', 'vehicule', 'abonnements']); // catégories avec taxes (on les ramène avant taxes)
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 export const monthName = (key) => MOIS[parseInt(key.slice(5, 7), 10) - 1] + ' ' + key.slice(0, 4);
-export const shortMonth = (key) => MOIS[parseInt(key.slice(5, 7), 10) - 1].slice(0, 3);
+const COURT = ['jan', 'fév', 'mar', 'avr', 'mai', 'juin', 'juil', 'aoû', 'sep', 'oct', 'nov', 'déc']; // juin ≠ juillet
+export const shortMonth = (key) => COURT[parseInt(key.slice(5, 7), 10) - 1];
 export const addMonths = (key, n) => { const d = new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 export const money = (n) => (Number(n) || 0).toLocaleString('fr-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 });
 export const money2 = (n) => (Number(n) || 0).toLocaleString('fr-CA', { style: 'currency', currency: 'CAD' });
@@ -217,4 +218,5 @@ export function sumPeriod(M, from, to) {
   return t;
 }
 // Libellé court d'un mois avec l'année: « sept. 2025 »
-export const monthYear = (key) => shortMonth(key) + '. ' + key.slice(0, 4);
+const ABR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+export const monthYear = (key) => ABR[parseInt(key.slice(5, 7), 10) - 1] + ' ' + key.slice(0, 4);
