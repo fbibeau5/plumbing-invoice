@@ -2306,7 +2306,7 @@ export default function App() {
 
 
         {/* Bottom Nav */}
-        <BottomNav C={C} tab={tab} tabs={mTabs} mainIds={['parse', 'invoice', 'schedule', 'catalog']} badges={{ invoice: invoiceItems.length }}
+        <BottomNav C={C} themeName={themeName} tab={tab} tabs={mTabs} mainIds={['parse', 'invoice', 'schedule', 'catalog']} badges={{ invoice: invoiceItems.length }}
           onSelect={(id) => { setTab(id); if (id === 'history') syncHistory(); if (id === 'catalog') syncCatalog(); if (id === 'schedule') syncSchedule(); }} />
       </div>
     );

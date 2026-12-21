@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 // Barre du bas (iPhone): 4 onglets principaux + « Plus ». Basse, sans emojis, et masquée quand le clavier est ouvert
 // (c'est le clavier qui la faisait flotter au milieu de l'écran).
@@ -35,7 +36,7 @@ const TEXT_INPUT = (el) => {
   return !!el.isContentEditable;
 };
 
-export default function BottomNav({ C, tab, tabs, mainIds, badges = {}, onSelect }) {
+export default function BottomNav({ C, tab, tabs, mainIds, badges = {}, onSelect, themeName = "" }) {
   const [more, setMore] = useState(false);
   const [kb, setKb] = useState(false); // clavier ouvert → la barre se cache
   useEffect(() => {
@@ -63,7 +64,9 @@ export default function BottomNav({ C, tab, tabs, mainIds, badges = {}, onSelect
     </button>
   );
 
-  return (
+  // Rendue directement dans <body> (portail): sur iPhone, une barre fixe avec flou (backdrop-filter) placée
+  // dans un parent « isolation: isolate » restait parfois figée au milieu de l'écran pendant le défilement.
+  const ui = (
     <>
       {more && (
         <div onClick={() => setMore(false)} style={{ position: "fixed", inset: 0, zIndex: 54, background: "rgba(0,0,0,.45)" }}>
@@ -80,10 +83,11 @@ export default function BottomNav({ C, tab, tabs, mainIds, badges = {}, onSelect
           </div>
         </div>
       )}
-      <nav className="no-print app-nav" aria-label="Navigation" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 55, background: C.headerBg || C.header, borderTop: `1px solid rgba(${fg},.12)`, boxShadow: "0 -4px 18px rgba(0,0,0,.12)", display: "flex", paddingBottom: "env(safe-area-inset-bottom)", transform: kb ? "translate3d(0,110%,0)" : "translate3d(0,0,0)", transition: "transform .2s ease", willChange: "transform" }}>
+      <nav className={"no-print app-nav nav-theme-" + themeName} aria-label="Navigation" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 55, background: C.headerBg || C.header, borderTop: `1px solid rgba(${fg},.12)`, boxShadow: "0 -4px 18px rgba(0,0,0,.12)", display: "flex", paddingBottom: "env(safe-area-inset-bottom)", transform: kb ? "translateY(110%)" : "none", transition: "transform .2s ease" }}>
         {main.map((t) => <Item key={t.id} id={t.id} label={t.label} active={t.id === tab} badge={badges[t.id]} onClick={() => { setMore(false); onSelect(t.id); }} />)}
         <Item id="more" label="Plus" active={more || inMore} onClick={() => setMore((v) => !v)} />
       </nav>
     </>
   );
+  return typeof document !== "undefined" ? createPortal(ui, document.body) : ui;
 }

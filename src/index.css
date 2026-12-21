@@ -59,8 +59,8 @@ code {
 }
 .theme-neon .app-hdr, .theme-clair .app-hdr { -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); }
 .theme-neon .app-hdr { border-bottom: 1px solid rgba(34,211,238,.25); box-shadow: 0 0 24px rgba(34,211,238,.12) !important; }
-.theme-neon ~ .app-nav, .app-root.theme-neon .app-nav { -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border-top: 1px solid rgba(34,211,238,.3) !important; box-shadow: 0 -6px 26px rgba(34,211,238,.12) !important; }
-.app-root.theme-clair .app-nav { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.app-nav.nav-theme-neon { -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border-top: 1px solid rgba(34,211,238,.3) !important; box-shadow: 0 -6px 26px rgba(34,211,238,.12) !important; }
+.app-nav.nav-theme-clair { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 /* Boutons principaux (couleur d'accent): lueur */
 .theme-neon button[style*="background: rgb(8, 145, 178)"] { background: linear-gradient(135deg, #06b6d4, #2563eb) !important; box-shadow: 0 0 18px rgba(34,211,238,.45), inset 0 1px 0 rgba(255,255,255,.25); }
 .theme-clair button[style*="background: rgb(91, 79, 224)"] { background: linear-gradient(135deg, #6366f1, #a855f7) !important; box-shadow: 0 6px 18px rgba(99,102,241,.35); }
