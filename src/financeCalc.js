@@ -220,3 +220,17 @@ export function sumPeriod(M, from, to) {
 // Libellé court d'un mois avec l'année: « sept. 2025 »
 const ABR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 export const monthYear = (key) => ABR[parseInt(key.slice(5, 7), 10) - 1] + ' ' + key.slice(0, 4);
+
+// ── Heures facturées par plombier par semaine ──
+// m.hrs = heures-plombier facturées (2 plombiers sur place = 2 h). Mois en cours: semaines écoulées seulement.
+export const PLOMBIERS = 2; // plombiers payés 40 h/semaine (Bibe + associé)
+export const HEURES_PAYEES = 40;
+const daysIn = (key) => new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7), 0)).getUTCDate();
+export function weeksOf(keys, today = todayKey()) {
+  const cur = today.slice(0, 7);
+  return keys.reduce((s, k) => s + (k > cur ? 0 : k === cur ? Math.max(1, +today.slice(8, 10)) : daysIn(k)), 0) / 7;
+}
+export function hPerWeek(hrs, keys, today) {
+  const w = weeksOf(keys, today);
+  return w > 0 && hrs > 0 ? hrs / PLOMBIERS / w : null;
+}

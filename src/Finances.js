@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MaterialCheck from "./MaterialCheck";
-import { detailMO, detailMat, buildMonths, monthKeys, buildAlerts, margeMateriel, taxesEstimees, sortiesRecurrentes, resume, addMonths, monthName, shortMonth, money, money2, sumPeriod, monthYear } from "./financeCalc";
+import { detailMO, detailMat, buildMonths, monthKeys, buildAlerts, margeMateriel, taxesEstimees, sortiesRecurrentes, resume, addMonths, monthName, shortMonth, money, money2, sumPeriod, monthYear, hPerWeek, HEURES_PAYEES } from "./financeCalc";
 
 // Page Finances: tableau de bord du mois, alertes, trésorerie et taxes. Données: /api/catalog-data?fin=1
 const BLUE = "#257de0"; // main-d'œuvre
@@ -153,6 +153,11 @@ export default function Finances({ C, isMobile }) {
       <div style={{ fontSize: 12, color: C.textMuted }}>{sub}</div>
     </div>
   );
+  const hwTile = (hrs, ks) => {
+    const hw = hPerWeek(hrs, ks);
+    const pct = hw ? Math.round((hw / HEURES_PAYEES) * 100) : null;
+    return tile("Heures facturées par plombier", hw ? `${hw.toFixed(1).replace(".", ",")} h / sem.` : "—", hw ? `${pct} % des ${HEURES_PAYEES} h payées` : "aucune heure facturée", hw ? (pct < 70 ? "#dc2626" : pct < 85 ? "#d97706" : "#16a34a") : undefined);
+  };
   const vsTxt = (cur, p, label) => { const d = delta(cur, p); return d === null ? "" : `${d >= 0 ? "▲" : "▼"} ${Math.abs(d)} % ${label}`; };
 
   // ── Détail main-d'œuvre / matériel ──
@@ -291,6 +296,7 @@ export default function Finances({ C, isMobile }) {
           {tile("Ventes (avant taxes)", money(P.ventes), `${P.nFact} factures · moyenne ${money(P.ventes / n)}/mois`)}
           {tile("Résultat estimé", signed(P.resultat), `ventes − dépenses · ${signed(P.resultat / n)}/mois`, P.resultat < 0 ? "#dc2626" : "#16a34a")}
           {tile("Main-d'œuvre", money(P.mo), P.hrs ? `${Math.round(P.hq)} h facturées · ${money(P.mo / P.hrs)}/h par plombier` : "—")}
+          {hwTile(P.hrs, P.months.map((x) => x.key))}
           {tile("Matériel vendu", money(P.mat), mmP !== null ? `acheté ${money(P.achatsMat)} · marge ${Math.round(mmP * 100)} %` : "—")}
           {tile("Encaissé", money(P.encaisse), "dépôts de clients")}
           {tile("Dépenses", money(P.depenses), `moyenne ${money(P.depenses / n)}/mois`)}
@@ -321,12 +327,13 @@ export default function Finances({ C, isMobile }) {
                 <span style={{ textTransform: "capitalize", whiteSpace: "nowrap" }}>{monthYear(x.key)}</span>
                 <span style={{ textAlign: "right" }}>{money(x.ventes)} / {money(x.depenses)} · <b style={{ color: x.resultat < 0 ? "#dc2626" : "#16a34a" }}>{signed(x.resultat)}</b>{!x.hasBank || !x.hasVisa ? " ⚠️" : ""}</span>
               </div>
+              {hPerWeek(x.hrs, [x.key]) && <div style={{ fontSize: 11, color: C.textMuted }}>{hPerWeek(x.hrs, [x.key]).toFixed(1).replace(".", ",")} h facturées / plombier / sem.</div>}
               <div style={{ height: 5, width: `${Math.max(1, (x.ventes / mx) * 100)}%`, background: BLUE, borderRadius: 3, marginTop: 2 }} />
               <div style={{ height: 5, width: `${Math.max(1, (x.depenses / mx) * 100)}%`, background: C.textMuted, borderRadius: 3, marginTop: 2 }} />
             </div>
           ))}
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: C.text, padding: "6px 0 0", fontWeight: 700 }}><span>Total</span><span>{money(P.ventes)} / {money(P.depenses)} · <span style={{ color: P.resultat < 0 ? "#dc2626" : "#16a34a" }}>{signed(P.resultat)}</span></span></div>
-          <div style={{ fontSize: 11, color: C.textMuted, marginTop: 4 }}>Ventes / dépenses · résultat. ⚠️ = relevé chèques ou Visa manquant ce mois-là.</div>
+          <div style={{ fontSize: 11, color: C.textMuted, marginTop: 4 }}>Heures par plombier = heures-plombier facturées ÷ 2 plombiers ÷ semaines du mois. Ventes / dépenses · résultat. ⚠️ = relevé chèques ou Visa manquant ce mois-là.</div>
         </div>
       </>
     );
@@ -384,6 +391,7 @@ export default function Finances({ C, isMobile }) {
             {tile("Ventes (avant taxes)", money(m ? m.ventes : 0), [vsTxt(m ? m.ventes : 0, prev ? prev.ventes : 0, "vs mois préc."), lastYear && lastYear.ventes && m ? vsTxt(m.ventes, lastYear.ventes, "vs l'an passé") : ""].filter(Boolean).join(" · ") || `${m ? m.nFact : 0} factures`)}
             {tile("Résultat estimé", (m && m.resultat < 0 ? "−" : "") + money(Math.abs(m ? m.resultat : 0)), "ventes − dépenses du mois", m && m.resultat < 0 ? "#dc2626" : "#16a34a")}
             {tile("Main-d'œuvre", money(m ? m.mo : 0), m && m.hrs ? `${Math.round(m.hq)} h facturées · ${money(m.mo / m.hrs)}/h par plombier` : "—", undefined, () => setDetail("mo"))}
+            {hwTile(m ? m.hrs : 0, [key])}
             {tile("Matériel vendu", money(m ? m.mat : 0), mm ? `Marge 6 mois: ${Math.round(mm.marge * 100)} %` : "—", undefined, () => setDetail("mat"))}
             {tile("Encaissé", money(m ? m.encaisse : 0), m && m.hasBank ? "dépôts de clients" : "relevé manquant")}
           </div>
