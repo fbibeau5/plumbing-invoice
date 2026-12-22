@@ -84,7 +84,7 @@ export default function Login() {
   );
   const error = err && <div style={{ color: "#ff7b6b", fontSize: 13, marginBottom: 10 }}>{err}</div>;
   const codeInput = (onEnter) => (
-    <input value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, "").slice(0, 6)); setErr(""); }} onKeyDown={(e) => e.key === "Enter" && onEnter()}
+    <input className="big-input" value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, "").slice(0, 6)); setErr(""); }} onKeyDown={(e) => e.key === "Enter" && onEnter()}
       inputMode="numeric" autoComplete="one-time-code" placeholder="123456" autoFocus
       style={{ ...inp(!!err), fontSize: 26, letterSpacing: 8, textAlign: "center" }} />
   );

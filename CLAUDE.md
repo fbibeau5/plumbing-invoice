@@ -568,3 +568,9 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 ## Profit au bas de la liste (déc. 2026)
 
 - Demande de Bibe: sous le TOTAL de la liste/facture (onglet Liste, mobile + bureau), encadré « 💰 Profit » = sous-total avant taxes (bonification/rabais compris) − coûtant (`qty × (cost + ringCost)`), avec le % et le coûtant (`profitRow` dans `App.js`). Classe `no-print` + absent de `printInvoice`, de la soumission et des images: **jamais visible par le client**. La main-d'œuvre compte avec son propre `cost` du catalogue.
+
+## Fenêtres sur iPhone: bouton caché et zoom (22 déc. 2026)
+
+- Bogue: formulaire de rendez-vous impossible à enregistrer (thèmes Néon / Clair). La barre du bas est rendue dans `<body>`; `isolation: isolate` sur `.app-root` faisait passer toutes les fenêtres (z-index 150–300) **sous** la barre (55). **Ne jamais remettre `isolation`, `transform` ou `filter` sur `.app-root`.** Le fond des thèmes est peint par `::before` avec `--app-bg`.
+- Un champ de moins de 16 px fait zoomer l'iPhone, et la page reste zoomée/décalée: `src/index.css` force 16 px sur les écrans tactiles (classe `big-input` = exception, code à 6 chiffres).
+- `EventFormModal`: titre et boutons Annuler/Enregistrer toujours visibles, seuls les champs défilent.

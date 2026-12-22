@@ -1583,7 +1583,7 @@ export default function App() {
   const _signToken = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('sign') : null;
   if (_signToken) return React.createElement(SigningPage, { token: _signToken });
     return (
-      <div className={'app-root theme-' + themeName} style={{ minHeight: '100dvh', background: C.bg, fontFamily: 'system-ui,-apple-system,sans-serif', color: C.text, paddingBottom: 'calc(84px + env(safe-area-inset-bottom))' }}>
+      <div className={'app-root theme-' + themeName} style={{ '--app-bg': C.bg, minHeight: '100dvh', background: C.bg, fontFamily: 'system-ui,-apple-system,sans-serif', color: C.text, paddingBottom: 'calc(84px + env(safe-area-inset-bottom))' }}>
         {/* Mobile Header */}
         <div className="app-hdr" style={{ background: C.headerBg || C.header, padding: 'calc(8px + env(safe-area-inset-top)) 14px 8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: 0, zIndex: 50, boxShadow: '0 1px 0 rgba(255,255,255,0.08), 0 4px 14px rgba(0,0,0,0.14)' }}>
           <img src={process.env.PUBLIC_URL + '/logo-wide.svg'} alt="Révolution Plomberie" style={{ height: 34, filter: 'brightness(0) invert(1)', display: 'block' }} />
@@ -2326,7 +2326,7 @@ export default function App() {
 
   // ── DESKTOP LAYOUT ────────────────────────────────────────────────────────
   return (
-    <div className={"app-root theme-" + themeName} style={{ minHeight: "100vh", background: C.bg, fontFamily: "system-ui, -apple-system, sans-serif", color: C.text }}>
+    <div className={"app-root theme-" + themeName} style={{ "--app-bg": C.bg, minHeight: "100vh", background: C.bg, fontFamily: "system-ui, -apple-system, sans-serif", color: C.text }}>
       {/* Header */}
       <div className="app-hdr" style={{ background: C.headerBg || C.header, padding: "0 24px", boxShadow: "0 2px 8px rgba(0,0,0,0.15)" }}>
         <div style={{ maxWidth: 1360, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, height: 60 }}>
@@ -3260,6 +3260,7 @@ function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, even
   const f = (k,v) => setEvForm(p => ({ ...p, [k]: v }));
   // Avertissement de double réservation (n'empêche jamais d'enregistrer)
   const overlaps = findOverlaps({ ...evForm, id: editingEvId || '__new__', endDate: evForm.endDate && evForm.endDate > evForm.date ? evForm.endDate : '', time: evForm.allDay ? '' : evForm.time, allDay: !!evForm.allDay }, events || []);
+  const canSave = !!evForm.title.trim() && !!evForm.date && (!!evForm.allDay || !!evForm.time);
   const inp = (label, key, type='text', extra={}) => (
     <div style={{ marginBottom:12 }}>
       <label style={{ fontSize:12, fontWeight:700, color:C.textMuted, display:'block', marginBottom:4 }}>{label}</label>
@@ -3268,12 +3269,14 @@ function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, even
     </div>
   );
   return (
-    <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.7)', zIndex:200, display:'flex', alignItems:'center', justifyContent:'center', padding:16 }}>
-      <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:16, padding:24, width:'100%', maxWidth:520, maxHeight:'90vh', overflowY:'auto' }}>
-        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:20 }}>
+    <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.7)', zIndex:200, display:'flex', alignItems:'center', justifyContent:'center', padding:'calc(env(safe-area-inset-top, 0px) + 10px) 12px calc(env(safe-area-inset-bottom, 0px) + 10px)', boxSizing:'border-box' }}>
+      {/* Titre et boutons toujours visibles; seuls les champs défilent */}
+      <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:16, width:'100%', maxWidth:520, maxHeight:'100%', display:'flex', flexDirection:'column', overflow:'hidden', boxSizing:'border-box' }}>
+        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'14px 20px', borderBottom:`1px solid ${C.border}`, flexShrink:0 }}>
           <div style={{ fontSize:16, fontWeight:700, color:C.text }}>{editingEvId ? '✏️ Modifier le rendez-vous' : '+ Nouveau rendez-vous'}</div>
-          <button onClick={onClose} style={{ background:'transparent', border:'none', color:C.textMuted, fontSize:20, cursor:'pointer' }}>✕</button>
+          <button onClick={onClose} style={{ background:'transparent', border:'none', color:C.textMuted, fontSize:20, cursor:'pointer', padding:'4px 8px' }}>✕</button>
         </div>
+        <div style={{ flex:'1 1 auto', minHeight:0, overflowY:'auto', WebkitOverflowScrolling:'touch', overscrollBehavior:'contain', padding:'16px 20px' }}>
         {inp('Titre *', 'title')}
         <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
           <div style={{ marginBottom:12 }}>
@@ -3369,13 +3372,14 @@ function EventFormModal({ C, evForm, setEvForm, editingEvId, saveEventForm, even
             <div style={{ fontSize:11, color:C.textMuted, marginTop:4 }}>Tu peux enregistrer quand même (ex. deux chantiers en même temps).</div>
           </div>
         )}
-        <label style={{ display:'flex', alignItems:'center', gap:10, marginBottom:20, cursor:'pointer' }}>
+        <label style={{ display:'flex', alignItems:'center', gap:10, cursor:'pointer' }}>
           <input type="checkbox" checked={evForm.needsSignature} onChange={e=>f('needsSignature',e.target.checked)} style={{ width:18, height:18 }} />
           <span style={{ fontSize:14, color:C.text }}>✍️ Entente de service — signature requise</span>
         </label>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10 }}>
+        </div>
+        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, padding:'12px 20px', borderTop:`1px solid ${C.border}`, flexShrink:0 }}>
           <button onClick={onClose} style={{ padding:12, background:C.inputBg, border:`1px solid ${C.border}`, borderRadius:8, color:C.textMuted, cursor:'pointer', fontFamily:'inherit', fontSize:14 }}>Annuler</button>
-          <button onClick={saveEventForm} disabled={!evForm.title.trim()||!evForm.date||(!evForm.allDay&&!evForm.time)} style={{ padding:12, background:(!evForm.title.trim()||!evForm.date||(!evForm.allDay&&!evForm.time))?C.inputBg:C.accent, border:'none', borderRadius:8, color:(!evForm.title.trim()||!evForm.date||!evForm.time)?C.textLight:'white', cursor:(!evForm.title.trim()||!evForm.date||!evForm.time)?'not-allowed':'pointer', fontFamily:'inherit', fontSize:14, fontWeight:700 }}>
+          <button onClick={saveEventForm} disabled={!canSave} style={{ padding:12, background:!canSave?C.inputBg:C.accent, border:'none', borderRadius:8, color:!canSave?C.textLight:'white', cursor:!canSave?'not-allowed':'pointer', fontFamily:'inherit', fontSize:14, fontWeight:700 }}>
             {overlaps.length > 0 ? '⚠️ Enregistrer quand même' : editingEvId ? '✓ Enregistrer' : '+ Créer'}
           </button>
         </div>

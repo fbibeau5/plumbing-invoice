@@ -15,6 +15,11 @@ button, input, textarea, select {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* iPhone: un champ de moins de 16 px fait zoomer la page au toucher, et elle reste zoomée (écran décalé, impossible à bouger) */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not(.big-input), textarea, select { font-size: 16px !important; }
+}
+
 /* Empêche le scroll horizontal involontaire */
 html, body {
   overflow-x: hidden;
@@ -40,10 +45,12 @@ code {
 }
 
 /* ── Thèmes « futuristes » (🌌 Néon, ✨ Clair épuré): toile de tuyauterie + verre ── */
-.app-root.theme-neon, .app-root.theme-clair { position: relative; isolation: isolate; }
+/* Pas de « isolation: isolate » ici: la barre du bas est dans <body>, elle passerait par-dessus toutes les fenêtres
+   (bouton Enregistrer caché, 22 déc. 2026). Le fond est donc peint par ::before, derrière une racine transparente. */
+.app-root.theme-neon, .app-root.theme-clair { position: relative; background: transparent !important; }
 .app-root.theme-neon::before, .app-root.theme-clair::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background-repeat: no-repeat; background-position: center; background-size: cover;
+  background-color: var(--app-bg); background-repeat: no-repeat; background-position: center; background-size: cover;
 }
 .app-root.theme-neon::before {
   background-image:
