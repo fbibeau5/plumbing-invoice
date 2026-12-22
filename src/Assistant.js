@@ -77,6 +77,19 @@ export function MailCard({ C }) {
     catch (e) { setD(it.tid, { busy: false, err: e.message }); }
   };
 
+  const PUBLIC = /@(gmail|hotmail|outlook|live|yahoo|icloud|me|videotron|sympatico|bell|msn|aol|proton(mail)?)\./i;
+  const spam = async (it) => {
+    const domain = !PUBLIC.test(it.fromEmail || "");
+    const who = domain ? "@" + String(it.fromEmail).split("@")[1] : it.fromEmail;
+    if (!window.confirm(`Pourriel: ne plus montrer les courriels de ${who} dans le suivi?\n(Rien n'est effacé dans Gmail.)`)) return;
+    setData((d) => ({ ...d, items: (d.items || []).filter((x) => x.tid !== it.tid) }));
+    try { const j = await post({ action: "block", tid: it.tid, domain }); if (j.ok) setData((d) => ({ ...d, items: j.items, block: j.block, spam: (d.spam || 0) + 1 })); }
+    catch (e) { setErr("Pas réussi à enregistrer — réessaie."); }
+  };
+  const unblock = async (b) => {
+    try { const j = await post({ action: "block", unblock: b }); if (j.ok) setData((d) => ({ ...d, block: j.block })); } catch (e) { setErr("Pas réussi — réessaie."); }
+  };
+  const [showBlock, setShowBlock] = useState(false);
   const items = (data && data.items) || [];
   const me = (data && data.me) || "";
   const btn = (bg, fg) => ({ padding: "7px 11px", borderRadius: 8, border: bg === "transparent" ? `1px solid ${C.border}` : "none", background: bg, color: fg, fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", textDecoration: "none", display: "inline-block" });
@@ -97,6 +110,7 @@ export function MailCard({ C }) {
           <button onClick={() => setD(it.tid, { show: !st.show })} style={btn(C.accent, "white")}>✍️ Préparer une réponse</button>
           <a href={gmailLink(me, it.tid)} target="_blank" rel="noreferrer" style={btn("transparent", C.text)}>Ouvrir</a>
           <button onClick={() => done(it)} style={btn("transparent", C.textMuted)}>✓ Réglé</button>
+          <button onClick={() => spam(it)} style={btn("transparent", C.textMuted)}>🚫 Pourriel</button>
         </div>
         {st.show && (
           <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: C.inputBg, border: `1px solid ${C.border}` }}>
@@ -138,7 +152,9 @@ export function MailCard({ C }) {
         {err && <div style={{ color: "#dc2626", fontSize: 12, padding: "4px 0" }}>{err}</div>}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, borderTop: `1px solid ${C.border}`, paddingTop: 6, marginTop: 2 }}>
           <div style={{ fontSize: 11, color: C.textMuted }}>
-            {data && data.at ? `Vérifié ${ago(data.at)}` : "Pas encore vérifié"}{data && data.ignored ? ` · ${data.ignored} sans réponse requise (pubs, avis…)` : ""}
+            {data && data.at ? `Vérifié ${ago(data.at)}` : "Pas encore vérifié"}{data && data.ignored ? ` · ${data.ignored} sans réponse requise (pubs, avis…)` : ""}{data && data.spam ? ` · 🚫 ${data.spam} pourriel${data.spam > 1 ? "s" : ""} caché${data.spam > 1 ? "s" : ""}` : ""}
+            {data && (data.block || []).length > 0 && <span> · <span role="button" onClick={() => setShowBlock(!showBlock)} style={{ textDecoration: "underline", cursor: "pointer" }}>bloqués ({data.block.length})</span></span>}
+            {showBlock && (data.block || []).map((b) => <div key={b} style={{ marginTop: 3 }}>🚫 {b} <span role="button" onClick={() => unblock(b)} style={{ textDecoration: "underline", cursor: "pointer", marginLeft: 6 }}>↩ Débloquer</span></div>)}
           </div>
           <button disabled={scanning} onClick={scan} style={{ ...btn("transparent", C.text), padding: "5px 9px", fontSize: 12 }}>{scanning ? "…" : "🔄 Vérifier"}</button>
         </div>

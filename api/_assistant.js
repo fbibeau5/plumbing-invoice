@@ -25,6 +25,12 @@ const MODEL = 'claude-sonnet-5-5'; // brouillons + questions
 const WAIT_ALERT_MS = 24 * 3600 * 1000; // alerte après 24 h sans réponse
 const SUPPLIERS = (process.env.SUPPLIER_SENDERS || 'mainmateriaux@gmail.com,nobleqc.ca,deschenes.ca,emcoltd.com,suttonplumbing.ca,wolseley,homedepot,outilspierreberger.com,pierreberger,pierre-berger').split(',').map((s) => s.trim()).filter(Boolean);
 
+// Pourriels connus (expéditeur ou nom), en plus des expéditeurs bloqués à la main (« 🚫 Pourriel », state.block)
+const SPAM_RX = /(^|[@.])bark\.com$|bark team/i;
+const CLS_V = 2; // changer ce numéro refait le tri de tous les courriels (ex.: nouvelles règles de pourriels)
+const isBlocked = (fromEmail, fromName, block) => SPAM_RX.test(fromEmail) || SPAM_RX.test(fromName)
+  || (block || []).some((b) => b && (fromEmail === b || (b.startsWith('@') && fromEmail.endsWith(b))));
+
 // ---------- Gmail ----------
 async function getAccessToken(redis) {
   const refresh = await redis.get(TOKEN_KEY);
@@ -99,7 +105,8 @@ async function classify(rows) {
 Voici des conversations de la boîte courriel de l'entreprise dont le DERNIER message vient de l'extérieur (personne n'a répondu après).
 Pour chacune, dis si quelqu'un de l'entreprise doit répondre ou agir.
 Retourne UNIQUEMENT un tableau JSON, un objet par conversation, dans le même ordre:
-[{"i": index, "cat": "client" | "fournisseur" | "admin" | "pub" | "autre", "need": true si une personne attend une réponse ou une action de l'entreprise (demande de service, soumission, question, rendez-vous, plainte, document à signer…), false pour une infolettre, publicité, notification automatique, reçu, facture fournisseur déjà envoyée, confirmation sans question, "sum": résumé en une phrase courte (max 18 mots), "act": action suggérée en quelques mots (ex. « Appeler pour fixer un rendez-vous », « Envoyer une soumission »), "urg": 1 (peut attendre) à 3 (urgent: fuite, dégât d'eau, pas d'eau chaude, client fâché)}]
+POURRIELS (cat "pourriel", need false): sollicitation commerciale non demandée, même si elle a l'air personnelle ou pose une question: plateformes qui vendent des « leads » / demandes de clients contre paiement (Bark, HomeStars, Houzz Pro, Thumbtack, Angi, etc.), offres de SEO, site web, avis Google, marketing, publicité, financement / prêt / avance de fonds, recrutement de fournisseurs, crypto, faux « suivi de votre demande » d'une entreprise inconnue, hameçonnage. Un vrai client écrit à propos de SA maison / SON chantier.
+[{"i": index, "cat": "client" | "fournisseur" | "admin" | "pub" | "pourriel" | "autre", "need": true si une personne attend une réponse ou une action de l'entreprise (demande de service, soumission, question, rendez-vous, plainte, document à signer…), false pour une infolettre, publicité, notification automatique, reçu, facture fournisseur déjà envoyée, confirmation sans question, "sum": résumé en une phrase courte (max 18 mots), "act": action suggérée en quelques mots (ex. « Appeler pour fixer un rendez-vous », « Envoyer une soumission »), "urg": 1 (peut attendre) à 3 (urgent: fuite, dégât d'eau, pas d'eau chaude, client fâché)}]
 
 ${rows.map((r, i) => `#${i} De: ${r.from} | Sujet: ${r.subject} | ${r.count} message(s)\n${r.snippet}`).join('\n\n')}`;
   const d = await claude({ model: FAST_MODEL, max_tokens: 4000, messages: [{ role: 'user', content: prompt }] }, 40000);
@@ -107,7 +114,7 @@ ${rows.map((r, i) => `#${i} De: ${r.from} | Sujet: ${r.subject} | ${r.count} mes
   const out = {};
   for (const x of Array.isArray(arr) ? arr : []) {
     const r = rows[Number(x.i)];
-    if (r) out[r.key] = { cat: String(x.cat || 'autre'), need: !!x.need, sum: String(x.sum || '').slice(0, 200), act: String(x.act || '').slice(0, 120), urg: Math.min(3, Math.max(1, Number(x.urg) || 1)) };
+    if (r) out[r.key] = { cat: String(x.cat || 'autre'), need: !!x.need && x.cat !== 'pourriel', sum: String(x.sum || '').slice(0, 200), act: String(x.act || '').slice(0, 120), urg: Math.min(3, Math.max(1, Number(x.urg) || 1)) };
   }
   return out;
 }
@@ -124,6 +131,7 @@ export async function scanInbox(redis) {
     gmail(token, `threads/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`).catch(() => null));
 
   const rows = [];
+  let spamN = 0;
   for (const t of threads) {
     if (!t || !(t.messages || []).length) continue;
     const msgs = t.messages.filter((m) => !(m.labelIds || []).includes('DRAFT'));
@@ -134,6 +142,7 @@ export async function scanInbox(redis) {
     const mine = (last.labelIds || []).includes('SENT') || (me && fromEmail === me) || /plomberierevolution/i.test(fromEmail);
     if (mine) continue; // dernier message = nous → répondu
     if (SUPPLIERS.some((s) => fromEmail.includes(s.toLowerCase()))) continue;
+    if (isBlocked(fromEmail, nameOf(from), state.block)) { spamN++; continue; }
     const firstSubject = hdr(msgs[0], 'Subject') || hdr(last, 'Subject');
     rows.push({
       key: t.id + ':' + last.id, tid: t.id, mid: last.id, from: nameOf(from), fromEmail,
@@ -143,7 +152,7 @@ export async function scanInbox(redis) {
     });
   }
 
-  const cls = state.cls || {};
+  const cls = state.clsV === CLS_V ? (state.cls || {}) : {};
   const fresh = rows.filter((r) => !cls[r.key]);
   if (fresh.length) {
     try { Object.assign(cls, await classify(fresh.slice(0, 30))); } catch (e) { console.error('assistant classify:', e.message); }
@@ -154,14 +163,31 @@ export async function scanInbox(redis) {
   const items = rows.map((r) => ({ ...r, ...(keep[r.key] || { cat: 'autre', need: true, sum: r.snippet.slice(0, 140), act: '', urg: 1, pending: true }) }))
     .filter((r) => r.need && done[r.tid] !== r.mid)
     .sort((a, b) => b.urg - a.urg || a.at - b.at);
-  const next = { ...state, me, at: Date.now(), items, cls: keep, ignored: rows.length - items.length };
+  spamN += rows.filter((r) => keep[r.key] && keep[r.key].cat === 'pourriel').length;
+  const next = { ...state, me, at: Date.now(), items, cls: keep, clsV: CLS_V, ignored: rows.length - items.length, spam: spamN };
   await redis.set(STATE_KEY, next);
   return next;
 }
 
 export async function getState(redis) {
   const s = (await redis.get(STATE_KEY)) || {};
-  return { at: s.at || 0, me: s.me || '', items: s.items || [], ignored: s.ignored || 0 };
+  return { at: s.at || 0, me: s.me || '', items: s.items || [], ignored: s.ignored || 0, spam: s.spam || 0, block: s.block || [] };
+}
+
+// « 🚫 Pourriel »: bloque l'expéditeur (ou tout son domaine) pour le suivi; rien n'est changé dans Gmail
+export async function blockSender(redis, tid, domain, unblock) {
+  const s = (await redis.get(STATE_KEY)) || {};
+  let block = s.block || [];
+  if (unblock) block = block.filter((b) => b !== unblock);
+  else {
+    const it = (s.items || []).find((x) => x.tid === tid);
+    if (!it || !it.fromEmail) return { ok: false, error: 'Courriel introuvable' };
+    const v = domain ? '@' + it.fromEmail.split('@')[1] : it.fromEmail;
+    if (!block.includes(v)) block = [...block, v].slice(-200);
+  }
+  const items = (s.items || []).filter((x) => !isBlocked(x.fromEmail, x.from, block));
+  await redis.set(STATE_KEY, { ...s, block, items, spam: (s.spam || 0) + ((s.items || []).length - items.length) });
+  return { ok: true, items, block };
 }
 
 export async function markDone(redis, tid, undo) {
@@ -446,7 +472,8 @@ export async function handleAssistant(req, res, redis) {
   b = b || {};
   const who = String(b.by || '').slice(0, 40);
   try {
-    if (b.action === 'scan') { const s = await scanInbox(redis); return res.status(200).json({ at: s.at, me: s.me, items: s.items, ignored: s.ignored }); }
+    if (b.action === 'scan') { await scanInbox(redis); return res.status(200).json(await getState(redis)); }
+    if (b.action === 'block') return res.status(200).json(await blockSender(redis, String(b.tid || ''), !!b.domain, b.unblock ? String(b.unblock) : ''));
     if (b.action === 'done') return res.status(200).json(await markDone(redis, String(b.tid || ''), !!b.undo));
     if (b.action === 'draft') return res.status(200).json(await draftReply(redis, String(b.tid || ''), String(b.hint || '').slice(0, 600), who));
     if (b.action === 'ask') {
