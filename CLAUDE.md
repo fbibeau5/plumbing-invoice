@@ -575,3 +575,8 @@ a new type of Mojibake. Always use `fixMojibake()` + `hasMojibake()` as a safety
 - Bogue: formulaire de rendez-vous impossible à enregistrer (thèmes Néon / Clair). La barre du bas est rendue dans `<body>`; `isolation: isolate` sur `.app-root` faisait passer toutes les fenêtres (z-index 150–300) **sous** la barre (55). **Ne jamais remettre `isolation`, `transform` ou `filter` sur `.app-root`.** Le fond des thèmes est peint par `::before` avec `--app-bg`.
 - Un champ de moins de 16 px fait zoomer l'iPhone, et la page reste zoomée/décalée: `src/index.css` force 16 px sur les écrans tactiles (classe `big-input` = exception, code à 6 chiffres).
 - `EventFormModal`: titre et boutons Annuler/Enregistrer toujours visibles, seuls les champs défilent.
+
+## Enregistrer la facture en PDF dans le téléphone (22 déc. 2026)
+
+- Demande de Bibe: « Imprimer / PDF » ouvre sur iPhone une page `blob:` que le menu de partage ne peut pas enregistrer. Bouton **« 📲 Enregistrer la facture (PDF) »** (onglet Liste, mobile + bureau) et **« 📲 PDF »** sur chaque liste de l'Historique (`src/invoicePdf.js`, module `jspdf`): vrai fichier `Facture_<n°>_<client>_<date>.pdf`, mêmes montants que `printInvoice` (garder les deux synchronisés). Depuis la liste ouverte, la facture est aussi sauvegardée dans l'Historique (`handleSaveInvoice`).
+- iPhone: menu de partage → « Enregistrer dans Fichiers » (obligatoire, une page web ne peut pas écrire seule dans Fichiers); ordinateur: téléchargement. `jspdf` et `public/logo-pdf.jpg` sont **préchargés** à l'affichage du bouton pour que le partage suive directement le toucher. Polices de base du PDF = alphabet latin seulement (`clean()` retire les emoji et remplace les caractères spéciaux).

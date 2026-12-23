@@ -33,6 +33,7 @@ import { ringInfo, ringPrices } from "./rings";
 import { loadHdRefs } from "./hdRef";
 import { currentLists, supersededIds, headOf, verOf, chainOf } from "./listVersions";
 import QuoteButton from "./QuoteButton";
+import InvoicePdfButton from "./invoicePdf";
 import { CatalogSections, SharedSearch, SupplierGroup, searchSupplierRows, wordsOf, hasAllWords } from "./CatalogSections";
 // Brouillon de la liste en cours (sauvegarde automatique sur l'appareil): restauré au démarrage, effacé par « Nouvelle facture »
 const DRAFT_KEY = 'invoiceDraft_v1';
@@ -1257,6 +1258,15 @@ export default function App() {
     } catch (e) { openFallback(); }
   };
 
+  // « 📲 Enregistrer la facture (PDF) »: liste ouverte (onglet Liste) ou liste sauvegardée (Historique)
+  const pdfData = (e, date) => {
+    const ev = e.eventId ? listSchedule.find(x => x.id === e.eventId) : null;
+    return { items: e.items || [], margeBonus: e.margeBonus || 0, clientName: e.clientName || (ev && (ev.clientName || ev.title)) || '', address: e.address || (ev && ev.address) || '', jobDesc: e.jobDesc || '', num: e.invoiceNum || '', date };
+  };
+  const pdfBtn = (style) => <InvoicePdfButton label="📲 Enregistrer la facture (PDF)" disabled={invoiceItems.length === 0} style={style} onSave={handleSaveInvoice}
+    getInvoice={() => pdfData({ items: invoiceItems, margeBonus, clientName, address: jobAddress, jobDesc, invoiceNum, eventId: invoiceEventId }, new Date())} />;
+  const pdfHistBtn = (entry, style) => <InvoicePdfButton label="📲 PDF" style={style} getInvoice={() => pdfData(entry, new Date(entry.savedAt))} />;
+
   const C = THEMES[themeName] || THEMES.blue;
 
   // Connexion vérifiée par le serveur (cookie de session 30 jours). authed: null = vérification en cours
@@ -1748,6 +1758,7 @@ export default function App() {
                   {invoiceSaved ? (invoiceEditId ? '✅ Liste mise à jour !' : '✅ Sauvegardé !') : (invoiceEditId ? '💾 Mettre à jour la liste' : '💾 Sauvegarder la facture')}
                 </button>
                 {invoiceEditId && <button onClick={saveAsNewCopy} style={{ padding: 10, background: 'transparent', border: `1px dashed ${C.border}`, borderRadius: 8, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12 }}>📄 Enregistrer comme nouvelle copie (ne pas modifier l'originale)</button>}
+                {pdfBtn({ padding: 15, borderRadius: 10, fontSize: 15 })}
                 {quoteBtn(false)}
                 <button onClick={printInvoice} style={{ padding: 15, background: C.accent, border: 'none', borderRadius: 10, color: 'white', cursor: 'pointer', fontFamily: 'inherit', fontSize: 15, fontWeight: 700 }}>
                   🖨️ Imprimer / PDF
@@ -2160,6 +2171,7 @@ export default function App() {
                               <button onClick={() => loadFromHistory(entry)} style={{ flex: 1, padding: '10px', background: C.accent, border: 'none', borderRadius: 8, color: 'white', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 700, touchAction: 'manipulation' }}>
                                 ↩ Charger
                               </button>
+                              {pdfHistBtn(entry, { padding: '10px 12px', borderRadius: 8, fontSize: 13 })}
                               <button onClick={() => { setEditingHistoryId(entry.id); setEditHistoryForm({ clientName: entry.clientName || '', jobDesc: entry.jobDesc || '', invoiceNum: entry.invoiceNum || '' }); }} style={{ padding: '10px 12px', background: C.card, border: `1px solid ${C.border}`, borderRadius: 8, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, touchAction: 'manipulation' }}>
                                 ✏️
                               </button>
@@ -2598,6 +2610,7 @@ export default function App() {
                 {invoiceSaved ? (invoiceEditId ? '✅ Liste mise à jour !' : '✅ Sauvegardé !') : (invoiceEditId ? '💾 Mettre à jour la liste' : '💾 Sauvegarder la facture')}
               </button>
               {invoiceEditId && <button onClick={saveAsNewCopy} style={{ padding: 10, background: 'transparent', border: `1px dashed ${C.border}`, borderRadius: 8, color: C.textMuted, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12 }}>📄 Enregistrer comme nouvelle copie (ne pas modifier l'originale)</button>}
+              {pdfBtn({ padding: '10px 20px', borderRadius: 6, fontSize: 13 })}
                 {quoteBtn(true)}
               <button onClick={printInvoice} style={{ padding: "10px 24px", background: C.accent, border: "none", borderRadius: 6, color: "white", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, boxShadow: "0 2px 6px rgba(26,107,181,0.3)" }}>
                 🖨️ Imprimer / PDF
@@ -2825,6 +2838,7 @@ export default function App() {
                             <button onClick={() => loadFromHistory(entry)} style={{ flex: 1, padding: "8px 14px", background: C.accent, border: "none", borderRadius: 6, color: "white", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700 }}>
                               ↩ Charger cette liste
                             </button>
+                            {pdfHistBtn(entry, { padding: '8px 12px', borderRadius: 6, fontSize: 13 })}
                             <button onClick={() => { setEditingHistoryId(entry.id); setEditHistoryForm({ clientName: entry.clientName || '', jobDesc: entry.jobDesc || '', invoiceNum: entry.invoiceNum || '' }); }} style={{ padding: "8px 12px", background: C.card, border: `1px solid ${C.border}`, borderRadius: 6, color: C.textMuted, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
                               ✏️ Modifier
                             </button>
